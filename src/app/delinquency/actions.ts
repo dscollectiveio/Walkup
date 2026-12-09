@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * The RPC (record_payment, 0015) has existed with no way to call it from the
@@ -19,6 +20,8 @@ import { createClient } from "@/lib/supabase/server";
  * purpose, as a genuine prepayment.
  */
 export async function recordPayment(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const unitId = String(formData.get("unit_id") ?? "");
   const amount = Number(formData.get("amount") ?? "");
   const receivedOn = String(formData.get("received_on") ?? "");

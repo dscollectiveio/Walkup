@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient, getUser } from "@/lib/supabase/server";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Sets (or clears) the association's reserve savings goal. An ordinary
@@ -10,6 +11,8 @@ import { createClient, getUser } from "@/lib/supabase/server";
  * authorization, not this function.
  */
 export async function setReserveTarget(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const raw = String(formData.get("target") ?? "").trim();
   const target = raw === "" ? null : Number(raw);
   if (target !== null && (!Number.isFinite(target) || target < 0)) {
@@ -44,6 +47,8 @@ export async function setReserveTarget(_prev: unknown, formData: FormData) {
  * setReserveTarget above.
  */
 export async function dismissSetupGuide() {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data: associations } = await supabase.from("associations").select("id").limit(1);
   const associationId = associations?.[0]?.id;
@@ -64,6 +69,8 @@ export async function dismissSetupGuide() {
 
 /** Brings the setup guide back after "Skip for now". Board admin only, like hiding it. */
 export async function restoreSetupGuide() {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data: associations } = await supabase.from("associations").select("id").limit(1);
   const associationId = associations?.[0]?.id;
@@ -89,6 +96,8 @@ export async function restoreSetupGuide() {
  * authorization.
  */
 export async function setSetupStepOverride(stepKey: string, mode: "done" | "not_done" | "auto") {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!/^[a-z0-9_]{1,60}$/.test(stepKey)) return { error: "Couldn't change that step." };
   if (mode !== "done" && mode !== "not_done" && mode !== "auto") return { error: "Couldn't change that step." };
 
@@ -117,6 +126,8 @@ export async function setSetupStepOverride(stepKey: string, mode: "done" | "not_
 }
 
 export async function addBoardTask(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const title = String(formData.get("title") ?? "").trim();
   const ownerPersonId = String(formData.get("owner_person_id") ?? "").trim() || null;
   if (!title) return { error: "Give the task a name." };
@@ -138,6 +149,8 @@ export async function addBoardTask(_prev: unknown, formData: FormData) {
 }
 
 export async function toggleBoardTask(taskId: string, completed: boolean) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const user = await getUser();
   if (!user) return { error: "Not signed in." };
 

@@ -28,6 +28,7 @@ import { parsePeriod } from "@/lib/statements/period";
 import { loadCollections } from "@/lib/collections/data";
 import { previewRule, previewSentence } from "@/lib/collections/rule-preview";
 import { centsFromNumeric } from "@/lib/collections/build";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Email server actions (money spec 6). Each one starts from the caller's own
@@ -80,6 +81,8 @@ async function finishPrepare(
 }
 
 export async function prepareReminders(input: { unitIds: string[] }): Promise<Prepared> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await boardViewer();
   if ("error" in who) return who;
   const units = validateUnitIds(input?.unitIds);
@@ -95,6 +98,8 @@ export async function prepareReminders(input: { unitIds: string[] }): Promise<Pr
 }
 
 export async function prepareStatements(input: { unitIds: string[]; from: string; to: string }): Promise<Prepared> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await boardViewer();
   if ("error" in who) return who;
   const units = validateUnitIds(input?.unitIds);
@@ -115,6 +120,8 @@ export async function prepareStatements(input: { unitIds: string[]; from: string
 }
 
 export async function prepareLateFeeNotice(input: { feeChargeId: string }): Promise<Prepared> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await boardViewer();
   if ("error" in who) return who;
   if (!isUuid(input?.feeChargeId)) return { error: SOMETHING_WRONG };
@@ -130,6 +137,8 @@ export async function prepareLateFeeNotice(input: { feeChargeId: string }): Prom
 }
 
 export async function prepareAnnouncementEmail(input: { announcementId: string }): Promise<Prepared> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await boardViewer();
   if ("error" in who) return who;
   if (!isUuid(input?.announcementId)) return { error: SOMETHING_WRONG };
@@ -147,6 +156,8 @@ export async function prepareAnnouncementEmail(input: { announcementId: string }
 // ---- Reviewing a batch --------------------------------------------------------------
 
 export async function saveDraftNote(outboxId: string, note: string): Promise<{ ok: true } | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await boardViewer();
   if ("error" in who) return who;
   if (!isUuid(outboxId)) return { error: SOMETHING_WRONG };
@@ -160,6 +171,8 @@ export async function saveDraftNote(outboxId: string, note: string): Promise<{ o
 }
 
 export async function leaveOut(outboxId: string): Promise<{ ok: true } | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await boardViewer();
   if ("error" in who) return who;
   if (!isUuid(outboxId)) return { error: SOMETHING_WRONG };
@@ -171,6 +184,8 @@ export async function leaveOut(outboxId: string): Promise<{ ok: true } | Err> {
 }
 
 export async function cancelBatch(batchId: string): Promise<{ ok: true } | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await boardViewer();
   if ("error" in who) return who;
   if (!isUuid(batchId)) return { error: SOMETHING_WRONG };
@@ -189,6 +204,8 @@ export async function cancelBatch(batchId: string): Promise<{ ok: true } | Err> 
 export async function approveBatch(
   batchId: string,
 ): Promise<{ ok: true; queued: number; skipped: number } | { error: string; hint?: "sending_off" | "no_reply_to" }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   // Before any database call: no key, no address, or the kill switch means drafts only.
   const config = sendConfig();
   if (!config.ok) return { error: notConfiguredCopy(config.reason) };
@@ -226,6 +243,8 @@ export async function approveBatch(
 
 /** The request that was sending died, or Resend slowed down: run the sender again for what is still waiting. */
 export async function resumeBatch(batchId: string): Promise<{ ok: true } | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const config = sendConfig();
   if (!config.ok) return { error: notConfiguredCopy(config.reason) };
   const who = await adminViewer();
@@ -248,6 +267,8 @@ export async function resumeBatch(batchId: string): Promise<{ ok: true } | Err> 
 
 /** A board member opened the draft in their own mail app and says they sent it. */
 export async function markSentByHand(outboxId: string): Promise<{ ok: true } | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await boardViewer();
   if ("error" in who) return who;
   if (!isUuid(outboxId)) return { error: SOMETHING_WRONG };
@@ -263,6 +284,8 @@ export async function markSentByHand(outboxId: string): Promise<{ ok: true } | E
 // ---- Settings, rules, blocked addresses (board admin) -------------------------------
 
 export async function setSendingEnabled(enabled: boolean): Promise<{ ok: true } | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await adminViewer();
   if ("error" in who) return who;
   const supabase = await createClient();
@@ -273,6 +296,8 @@ export async function setSendingEnabled(enabled: boolean): Promise<{ ok: true } 
 }
 
 export async function setDailyCap(cap: number): Promise<{ ok: true } | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await adminViewer();
   if ("error" in who) return who;
   const checked = validateDailyCap(cap);
@@ -285,6 +310,8 @@ export async function setDailyCap(cap: number): Promise<{ ok: true } | Err> {
 }
 
 export async function saveReminderRule(input: RuleInput): Promise<{ ok: true } | { error: string; fieldErrors?: RuleFieldErrors }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await adminViewer();
   if ("error" in who) return who;
   const parsed = parseRuleInput(input);
@@ -306,6 +333,8 @@ export async function saveReminderRule(input: RuleInput): Promise<{ ok: true } |
 }
 
 export async function setRulePaused(ruleId: string, paused: boolean): Promise<{ ok: true } | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await boardViewer();
   if ("error" in who) return who;
   if (!isUuid(ruleId)) return { error: SOMETHING_WRONG };
@@ -317,6 +346,8 @@ export async function setRulePaused(ruleId: string, paused: boolean): Promise<{ 
 }
 
 export async function clearSuppression(email: string): Promise<{ ok: true } | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await adminViewer();
   if ("error" in who) return who;
   const checked = validateEmailAddress(email);
