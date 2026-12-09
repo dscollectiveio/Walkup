@@ -28,6 +28,7 @@ import {
   type Supabase,
 } from "@/lib/repairs/server";
 import { moneyText } from "@/lib/repairs/validate";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * The contractor directory's writes (repairs-spec §10): add and edit,
@@ -132,6 +133,8 @@ function vendorFields(formData: FormData) {
 }
 
 export async function addVendor(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const parsed = vendorFields(formData);
   if ("error" in parsed) return { error: parsed.error };
 
@@ -160,6 +163,8 @@ export async function addVendor(_prev: unknown, formData: FormData) {
 }
 
 export async function updateVendor(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const vendorId = String(formData.get("vendor_id") ?? "");
   if (!isUuid(vendorId)) return { error: "Missing contractor." };
 
@@ -186,6 +191,8 @@ export async function updateVendor(_prev: unknown, formData: FormData) {
 
 /** The one-paragraph "Summary for the next board". */
 export async function updateVendorNotes(vendorId: string, notes: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(vendorId)) return { error: "Missing contractor." };
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -222,6 +229,8 @@ export async function addReview(input: {
   vendorId: string; rating: number; tags: ReviewTag[]; body: string | null;
   ticketId: string | null; upkeepLogId: string | null;
 }): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const r = reviewInput(input);
   if ("error" in r) return r;
   if (input.ticketId && !isUuid(input.ticketId)) return { error: "That problem isn't visible to you." };
@@ -249,6 +258,8 @@ export async function addReview(input: {
 export async function updateReview(reviewId: string, input: {
   rating: number; tags: ReviewTag[]; body: string | null; ticketId: string | null;
 }): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(reviewId)) return { error: "That review isn't visible to you." };
   const r = reviewInput(input);
   if ("error" in r) return r;
@@ -266,6 +277,8 @@ export async function updateReview(reviewId: string, input: {
 }
 
 export async function deleteReview(reviewId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(reviewId)) return { error: "That review isn't visible to you." };
   const supabase = await createClient();
   const { data, error } = await supabase.from("contractor_reviews").delete().eq("id", reviewId).select("id, vendor_id");
@@ -287,6 +300,8 @@ function noteText(body: string): string | Err {
 }
 
 export async function addContractorNote(vendorId: string, body: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const text = noteText(body);
   if (typeof text !== "string") return text;
   const supabase = await createClient();
@@ -300,6 +315,8 @@ export async function addContractorNote(vendorId: string, body: string): Promise
 }
 
 export async function editContractorNote(noteId: string, body: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(noteId)) return { error: "That note isn't visible to you." };
   const text = noteText(body);
   if (typeof text !== "string") return text;
@@ -312,6 +329,8 @@ export async function editContractorNote(noteId: string, body: string): Promise<
 }
 
 export async function deleteContractorNote(noteId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(noteId)) return { error: "That note isn't visible to you." };
   const supabase = await createClient();
   const { data, error } = await supabase.from("contractor_notes").delete().eq("id", noteId).select("id, vendor_id");
@@ -328,6 +347,8 @@ export async function deleteContractorNote(noteId: string): Promise<Ok | Err> {
 export async function updateRates(vendorId: string, input: {
   hourly: string | null; tripFee: string | null; afterHours: string | null; paymentMethods: string | null;
 }): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(vendorId)) return { error: "Missing contractor." };
   const money = (v: string | null) => moneyText.safeParse(v ?? "");
   const hourly = money(input?.hourly ?? null);
@@ -371,6 +392,8 @@ export async function updateRates(vendorId: string, input: {
 // ---------------------------------------------------------------------------
 
 export async function archiveContractor(vendorId: string, reason: string | null): Promise<Ok<{ openTickets: number }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(vendorId)) return { error: "Missing contractor." };
   const why = String(reason ?? "").trim() || null;
   if (why && why.length > 300) return { error: "Keep the reason under 300 characters." };
@@ -392,6 +415,8 @@ export async function archiveContractor(vendorId: string, reason: string | null)
 }
 
 export async function restoreContractor(vendorId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(vendorId)) return { error: "Missing contractor." };
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -406,6 +431,8 @@ export async function restoreContractor(vendorId: string): Promise<Ok | Err> {
 }
 
 export async function deleteContractor(vendorId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(vendorId)) return { error: "Missing contractor." };
   const supabase = await createClient();
   const { data, error } = await supabase.from("vendors").delete().eq("id", vendorId).select("id");
@@ -432,6 +459,8 @@ export async function deleteContractor(vendorId: string): Promise<Ok | Err> {
  * filled only when the contractor has none: never over what the board typed.
  */
 export async function refreshGoogle(vendorId: string, force = false): Promise<{ ok: true; refreshed: boolean } | { ok: false; message: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return { ok: false, message: readOnly.error };
   if (!googleKey()) return { ok: false, message: "Contractor search isn't set up yet." };
   if (!isUuid(vendorId)) return { ok: false, message: "Missing contractor." };
   const supabase = await createClient();
@@ -499,6 +528,8 @@ const COI_READ_SYSTEM = `${COI_READ_INSTRUCTIONS}\n\n${HONESTY_RULES}`;
 export async function readCertificate(documentId: string): Promise<
   Ok<{ insuredUntil: string | null; insurer: string | null; confidence: number }> | { error: string; manual?: true; quota?: true }
 > {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(documentId)) return { error: "That document isn't visible to you." };
   const supabase = await createClient();
   const { data: docs } = await supabase
@@ -537,6 +568,8 @@ export async function readCertificate(documentId: string): Promise<
 
 /** "Use it": the date the board confirmed from the certificate. */
 export async function setInsuredUntil(vendorId: string, insuredUntil: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(vendorId)) return { error: "Missing contractor." };
   const date = isoDateOrNull(insuredUntil);
   if (!date) return { error: "Enter the date the certificate runs until." };

@@ -8,6 +8,7 @@ import { autofill, derivedSettings, isReadyToSign, mergeWithExisting, type Autof
 import { run1120hTests, type FormCode } from "@/lib/tax/determine";
 import { storeGeneratedDocument } from "@/lib/documents/store-generated";
 import { isInformationReturn, loadTaxContext, type SentSnapshot, type TaxContext } from "./data";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -113,6 +114,8 @@ function refreshPatch(ctx: TaxContext, form: Pick<FormRow, "form_code" | "tax_ye
 
 /** Board-only — every tax write goes through RLS as the signed-in board member. */
 export async function confirmIncomeClassification(accountId: string, isExempt: boolean) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { error } = await supabase.rpc("confirm_income_classification", {
     p_account_id: accountId,
@@ -303,6 +306,8 @@ async function runAutofill(supabase: Supabase, formId: string): Promise<{ error?
 
 /** "Start" on a form card: record the determination and the due date, fill it, open it. */
 export async function startForm(formCode: string, taxYear: number, vendorId: string | null) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!FORM_CODES.includes(formCode as FormCode)) return { error: "Unknown form." };
   const supabase = await createClient();
   const loaded = await contextForYear(supabase, formCode, taxYear);
@@ -355,6 +360,8 @@ export async function startForm(formCode: string, taxYear: number, vendorId: str
 }
 
 export async function refreshFromRecords(formId: string) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const r = await runAutofill(supabase, formId);
   revalidateTax(formId);
@@ -383,11 +390,15 @@ async function updateField(fieldId: string, patch: Record<string, unknown>) {
 }
 
 export async function confirmField(fieldId: string) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const user = await getUser();
   return updateField(fieldId, { confirmed_at: new Date().toISOString(), confirmed_by: user?.id ?? null, leave_blank: false });
 }
 
 export async function editField(fieldId: string, value: string) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const user = await getUser();
   const v = value.trim();
   return updateField(fieldId, {
@@ -401,11 +412,15 @@ export async function editField(fieldId: string, value: string) {
 }
 
 export async function leaveFieldBlank(fieldId: string) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   return updateField(fieldId, { value: null, leave_blank: true, confirmed_at: null, confirmed_by: null, proposed_value: null });
 }
 
 /** "Your records now say $X, you entered $Y" — take the records' value, or keep yours. */
 export async function resolveProposed(fieldId: string, take: "records" | "mine") {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data } = await supabase.from("tax_form_fields").select("proposed_value, source_ref_json").eq("id", fieldId).limit(1);
   const proposed = data?.[0]?.proposed_value ?? null;
@@ -425,6 +440,8 @@ export async function resolveProposed(fieldId: string, take: "records" | "mine")
  * so the filed return and the frozen figures can't drift apart.
  */
 export async function markFormFiled(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const formId = String(formData.get("form_id") ?? "");
   const filedOn = String(formData.get("filed_on") ?? "").trim();
   if (!formId || !filedOn) return { error: "Enter the date it was filed." };
@@ -506,6 +523,8 @@ export async function markFormFiled(_prev: unknown, formData: FormData) {
  * contact, not an access grant). Fields: full_name, firm, email.
  */
 export async function setAccountant(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const fullName = String(formData.get("full_name") ?? "").trim();
   const firm = String(formData.get("firm") ?? "").trim() || null;
   const email = String(formData.get("email") ?? "").trim();
@@ -546,6 +565,8 @@ export async function setAccountant(_prev: unknown, formData: FormData) {
 
 /** Forget the accountant (and the firm). The persons row stays — it may be a member, and persons are redacted, never deleted. */
 export async function clearAccountant() {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
   if (!associationId) return { error: "No association is visible to you." };
@@ -576,6 +597,8 @@ function withoutNames(body: string): string {
  * the figures behind it (for the form's own year).
  */
 export async function markSentToAccountant(formId: string, draft: { subject: string; body: string; attachments: string[] }) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const user = await getUser();
   if (!user) return { error: "Sign in to record this." };
@@ -626,6 +649,8 @@ export async function markSentToAccountant(formId: string, draft: { subject: str
  * il_sos_file_number.
  */
 export async function setFilingSettings(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data: associations } = await supabase.from("associations").select("id, information_returns_filing, il_sos_file_number").limit(1);
   const association = associations?.[0];

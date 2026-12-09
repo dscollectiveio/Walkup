@@ -8,6 +8,7 @@ import { isUuid } from "@/lib/repairs/server";
 import { isWorkStatus } from "@/lib/repairs/work-status";
 import { buildingTodayIso } from "@/lib/dates";
 import { setTicketPlan } from "@/app/maintenance/actions";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 type Result = { ok: true } | { error: string };
 
@@ -17,6 +18,8 @@ type Result = { ok: true } | { error: string };
  * writes are board-only through RLS, so the policy is the authorization.
  */
 export async function setProblemWorkStatus(ticketId: string, workStatus: string): Promise<Result> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(ticketId) || !isWorkStatus(workStatus)) return { error: "Couldn't change that. Try again." };
   const viewer = await getViewer();
   if (!viewer) return { error: "Please sign in again." };
@@ -41,6 +44,8 @@ export async function setProblemWorkStatus(ticketId: string, workStatus: string)
  * and the tax reminders read, so the three always agree.
  */
 export async function setContractorW9(vendorId: string, collected: boolean): Promise<Result> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(vendorId)) return { error: "Couldn't change that. Try again." };
   const viewer = await getViewer();
   if (!viewer) return { error: "Please sign in again." };
@@ -152,6 +157,8 @@ export async function loadProblemPanel(ticketId: string): Promise<({ ok: true } 
  * Not Started or Quotes Sent moves it on to Contractor Selected.
  */
 export async function assignProblemContractor(ticketId: string, vendorId: string | null, moveStatus: boolean): Promise<Result> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const r = await setTicketPlan(ticketId, { assigned_vendor_id: vendorId });
   if ("error" in r) return r;
   if (vendorId && moveStatus) {
@@ -167,6 +174,8 @@ export async function saveProblemPlan(
   ticketId: string,
   input: { scheduled_for: string; due_on: string; estimated_cost: string },
 ): Promise<Result> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   // A blank date means "clear it": send null, which the plan schema accepts ("" would fail its date check).
   const r = await setTicketPlan(ticketId, {
     scheduled_for: input.scheduled_for || null,
@@ -185,6 +194,8 @@ export async function saveProblemPlan(
  * checks every payment belongs to this association apply. Does not close the problem.
  */
 export async function linkProblemPayments(ticketId: string, expenseIds: string[], actualCost: string): Promise<Result> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(ticketId) || expenseIds.some((id) => !isUuid(id))) return { error: "Couldn't change that. Try again." };
   const cost = actualCost.trim().replace(/[$,\s]/g, "");
   if (cost !== "" && !/^\d+(\.\d{1,2})?$/.test(cost)) return { error: "Enter the final cost as a dollar amount, like 450 or 450.50." };

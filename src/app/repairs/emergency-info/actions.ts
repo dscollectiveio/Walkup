@@ -13,6 +13,7 @@ import {
   type Err,
   type Ok,
 } from "@/lib/repairs/server";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * The building's emergency facts and the board contacts owners are shown
@@ -47,6 +48,8 @@ const LIMITS: Record<keyof EmergencyInfoInput, [number, string]> = {
 };
 
 export async function saveEmergencyInfo(input: EmergencyInfoInput): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const row: Record<string, string | null> = {};
   for (const key of Object.keys(LIMITS) as (keyof EmergencyInfoInput)[]) {
     const v = textOrNull(input?.[key] ?? null);
@@ -77,6 +80,8 @@ export interface EmergencyContactInput {
 }
 
 export async function saveEmergencyContact(input: EmergencyContactInput): Promise<Ok<{ id: string }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const name = String(input?.name ?? "").trim();
   const phone = String(input?.phone ?? "").trim();
   const label = textOrNull(input?.label ?? null);
@@ -119,6 +124,8 @@ export async function saveEmergencyContact(input: EmergencyContactInput): Promis
 
 /** The new order, as the full list of ids; written in one statement. */
 export async function reorderEmergencyContacts(ids: string[]): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const list = [...new Set((ids ?? []).filter(isUuid))];
   if (list.length === 0 || list.length > 50) return { error: "Nothing to reorder." };
   const supabase = await createClient();
@@ -139,6 +146,8 @@ export async function reorderEmergencyContacts(ids: string[]): Promise<Ok | Err>
 }
 
 export async function deleteEmergencyContact(id: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(id)) return { error: "That contact isn't visible to you." };
   const supabase = await createClient();
   const { data, error } = await supabase.from("building_emergency_contacts").delete().eq("id", id).select("id");

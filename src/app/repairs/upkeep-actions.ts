@@ -17,6 +17,7 @@ import {
 } from "@/lib/repairs/server";
 import { isoDate, moneyText } from "@/lib/repairs/validate";
 import { allowsDueMonth, initialNextDue, nextDueAfter, UPKEEP_INTERVALS, UPKEEP_TEMPLATES } from "@/lib/upkeep/schedule";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Upkeep actions (repairs-spec §12.1). Adding a task (with its first history
@@ -94,6 +95,8 @@ async function taskRow(supabase: Supabase, taskId: string) {
 }
 
 export async function addUpkeepTask(input: UpkeepTaskInput): Promise<Ok<{ taskId: string; nextDueOn: string }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const today = buildingTodayIso();
   const t = parseTask(input, today);
   if ("error" in t) return t;
@@ -124,6 +127,8 @@ export async function addUpkeepTask(input: UpkeepTaskInput): Promise<Ok<{ taskId
 }
 
 export async function updateUpkeepTask(taskId: string, input: UpkeepTaskInput): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const t = parseTask({ ...input, last_done_on: null }, buildingTodayIso());
   if ("error" in t) return t;
   const supabase = await createClient();
@@ -178,6 +183,8 @@ export async function markUpkeepDone(
   taskId: string,
   input: { done_on: string; cost: string | null; vendor_id: string | null; note: string | null; ticket_id?: string | null },
 ): Promise<Ok<{ nextDueOn: string; logId: string; reviewPrompt: { vendorId: string; vendorName: string } | null }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(taskId)) return { error: NOT_VISIBLE };
   const v = logInput(input, buildingTodayIso());
   if ("error" in v) return v;
@@ -214,6 +221,8 @@ export async function updateUpkeepLog(
   logId: string,
   input: { done_on: string; cost: string | null; vendor_id: string | null; note: string | null },
 ): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(logId)) return { error: "That entry isn't visible to you." };
   const v = logInput(input, buildingTodayIso());
   if ("error" in v) return v;
@@ -230,6 +239,8 @@ export async function updateUpkeepLog(
 }
 
 export async function deleteUpkeepLog(logId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(logId)) return { error: "That entry isn't visible to you." };
   const supabase = await createClient();
   const { data, error } = await supabase.from("upkeep_log").delete().eq("id", logId).select("id, task_id");
@@ -250,15 +261,21 @@ async function setActive(taskId: string, active: boolean): Promise<Ok | Err> {
 }
 
 export async function archiveUpkeepTask(taskId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   return setActive(taskId, false);
 }
 
 export async function restoreUpkeepTask(taskId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   return setActive(taskId, true);
 }
 
 /** Board admins, and only a job with no history (archive keeps the history). */
 export async function deleteUpkeepTask(taskId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(taskId)) return { error: NOT_VISIBLE };
   const supabase = await createClient();
   const { count } = await supabase.from("upkeep_log").select("id", { count: "exact", head: true }).eq("task_id", taskId);
@@ -275,6 +292,8 @@ export async function deleteUpkeepTask(taskId: string): Promise<Ok | Err> {
 
 /** Adds the ticked starter tasks, skipping any the building already has by name, in one insert (all or none). */
 export async function addUpkeepTemplates(names: string[]): Promise<Ok<{ added: number }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const chosen = UPKEEP_TEMPLATES.filter((t) => (names ?? []).includes(t.name));
   if (chosen.length === 0) return { error: "Tick at least one." };
   const supabase = await createClient();

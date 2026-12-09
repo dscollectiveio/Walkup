@@ -7,6 +7,7 @@ import { runExtraction } from "@/lib/documents/pipeline";
 import { documentError } from "@/lib/documents/errors";
 import { isUuid } from "@/lib/documents/upload-paths";
 import { ACCOUNTANT_UPLOAD_COPY } from "@/lib/documents/accountant-uploads";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 function revalidateDocuments() {
   revalidatePath("/documents");
@@ -21,6 +22,8 @@ function revalidateDocuments() {
 export async function rerunExtraction(
   documentId: string,
 ): Promise<{ ok?: true; error?: string; detail?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
 
   // The update inside runExtraction is RLS-gated, but checking first gives a
@@ -59,6 +62,8 @@ export async function getDownloadUrl(documentId: string) {
  * disclosure.
  */
 export async function retagDocument(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const id = String(formData.get("document_id") ?? "");
   const categoryId = String(formData.get("category_id") ?? "").trim() || null;
   if (!id) return { error: "Missing document." };
@@ -88,6 +93,8 @@ export async function retagDocument(_prev: unknown, formData: FormData) {
 export async function confirmDocumentTag(
   documentId: string,
 ): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("documents")
@@ -103,6 +110,8 @@ export async function confirmDocumentTag(
 }
 
 export async function renameDocument(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const id = String(formData.get("document_id") ?? "");
   const title = String(formData.get("title") ?? "").trim();
   if (!id) return { error: "Missing document." };
@@ -128,6 +137,8 @@ export async function renameDocument(_prev: unknown, formData: FormData) {
  * board; it never widens (0020).
  */
 export async function setDocumentVisibility(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const id = String(formData.get("document_id") ?? "");
   const visibility = String(formData.get("visibility") ?? "");
   const unitId = String(formData.get("restricted_to_unit_id") ?? "").trim() || null;
@@ -153,6 +164,8 @@ export async function setDocumentVisibility(_prev: unknown, formData: FormData) 
 
 /** Soft delete. Recoverable for 30 days; the board keeps seeing it meanwhile. */
 export async function binDocument(documentId: string): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("documents")
@@ -172,6 +185,8 @@ export async function binDocument(documentId: string): Promise<{ ok?: true; erro
  * board still sees it in the bin. Everything else about who may remove what is decided by the database.
  */
 export async function removeOwnUpload(documentId: string): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (typeof documentId !== "string" || !isUuid(documentId)) return { error: ACCOUNTANT_UPLOAD_COPY.removeRefused };
   const supabase = await createClient();
   const { error } = await supabase.rpc("remove_accountant_upload", { p_document_id: documentId });
@@ -186,6 +201,8 @@ export async function removeOwnUpload(documentId: string): Promise<{ ok?: true; 
 }
 
 export async function restoreDocument(documentId: string): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("documents")
@@ -208,6 +225,8 @@ export async function restoreDocument(documentId: string): Promise<{ ok?: true; 
  * nothing when the delete then failed.
  */
 export async function purgeDocument(documentId: string): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
 
   const { data: rows } = await supabase
