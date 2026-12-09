@@ -4,6 +4,7 @@ import type { CoverageType } from "@/lib/insurance/coverage";
 import { friendlyDbError } from "@/lib/insurance/errors";
 import type { Supabase } from "@/lib/insurance/queries";
 import { actionContext, cleanText, isUuid, revalidateInsurance } from "./action-helpers";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Insurance contacts (insurance-spec §8.6): the board's agent, agencies and
@@ -39,6 +40,8 @@ export interface ContactInput {
 }
 
 export async function saveContact(input: ContactInput): Promise<{ ok: true; contactId: string } | { error: string; fieldErrors?: Record<string, string> }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   const { supabase, association } = ctx;
@@ -101,6 +104,8 @@ export async function saveContact(input: ContactInput): Promise<{ ok: true; cont
 }
 
 export async function archiveContact(contactId: string, archived: boolean): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   if (!isUuid(contactId)) return { error: "That contact was not found." };
@@ -144,6 +149,8 @@ interface FoundItem {
 }
 
 export async function saveFoundContact(input: { kind: "agencies" | "insurers"; fetchedAt: string; key: string }): Promise<{ ok: true; contactId: string } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   const { supabase, association } = ctx;
@@ -197,6 +204,8 @@ export async function saveFoundContact(input: { kind: "agencies" | "insurers"; f
 }
 
 export async function savePartnerAsContact(partnerId: string): Promise<{ ok: true; contactId: string } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   const { supabase, association } = ctx;

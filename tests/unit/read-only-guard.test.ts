@@ -41,6 +41,15 @@ const EXEMPT_FILES: Record<string, string> = {
  */
 const READS: Record<string, string> = {
   "src/app/announcements/actions.ts: markAnnouncementRead": "an owner marks their own read receipt; owners are never blocked",
+  "src/app/bills/actions.ts: recentExpensesForBill": "reads recent expenses, writes nothing",
+  "src/app/building/unit-documents-actions.ts: listUnitDocuments": "lists documents, writes nothing",
+  "src/app/documents/actions.ts: getDownloadUrl": "a download link; downloads are never blocked",
+  "src/app/documents/notice-actions.ts: markOwnerDocumentsSeen": "an owner's own seen marker; owners are never blocked",
+  "src/app/dues/email-actions.ts: previewRuleRecipients": "previews who a rule would email, sends nothing",
+  "src/app/maintenance/actions.ts: recentExpensesForTicket": "reads recent expenses, writes nothing",
+  "src/app/maintenance/actions.ts: ownerNoticeRecipients": "reads who would be told, writes nothing",
+  "src/app/maintenance/actions.ts: markRepairsSeen": "an owner's own seen marker; owners are never blocked",
+  "src/app/repairs/problem-actions.ts: loadProblemPanel": "loads a panel, writes nothing",
 };
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -95,9 +104,7 @@ describe("read-only mode guards every write action", () => {
     for (const f of Object.keys(EXEMPT_FILES)) expect(serverFiles, f).toContain(f);
   });
 
-  // Known red while read-only mode is being wired in (265 actions unguarded on 2026-12-09).
-  // `it.fails` keeps CI green until the last area is guarded; then change it to a plain `it`.
-  it.fails("every exported action calls the write guard or sits in an exempt file", () => {
+  it("every exported action calls the write guard or sits in an exempt file", () => {
     const unguarded: string[] = [];
     for (const f of serverFiles) {
       if (EXEMPT_FILES[f]) continue;
