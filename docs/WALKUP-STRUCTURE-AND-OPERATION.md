@@ -173,7 +173,7 @@ A plan to reduce this to two types is in `docs/specs/two-role-plan.md`.
   trial; Starter 2 to 6 units $19/mo or $190/yr, Building 7 to 12 $39/$390,
   Association 13 to 20 $59/$590; auto-renew switch, refund requests with a
   retention offer, tier changes at renewal, notices emailed by a daily job.
-  `BILLING_ENFORCE` is off; read-only mode is not wired to write actions.
+  `BILLING_ENFORCE` is off. Read-only mode is wired into the write actions (`guardWrite` / `guardWriteCurrent`, covered by `tests/unit/read-only-guard.test.ts`), so turning the switch on would take effect.
 
 ---
 
@@ -251,7 +251,7 @@ access guard of its own.
   must precede turning on `DUES_PAYMENTS_ENABLED`.
 - Founding offer: landing page says free for life; `FOUNDING` in `site-config.ts`,
   the Terms and billing code still say 12 months (#56).
-- Read-only mode is not enforced (`assertCanWrite` is defined but unused).
+- Read-only mode is wired in but off (`BILLING_ENFORCE`). Before turning it on: check `/admin/billing` for lapsed buildings and confirm the lapse notices go out (DECISIONS #44).
 - No balance sheet, fiscal-year close screen or manual journal entry screen.
 - No alert to the board when a repair is reported.
 - Tax logic unreviewed by a CPA; deadlines, thresholds and field maps unverified.

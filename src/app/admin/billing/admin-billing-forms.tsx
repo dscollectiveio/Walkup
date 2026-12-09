@@ -6,7 +6,7 @@ import { endEarlyAccess, extendTrial, grantComp, refreshFromStripe, resolveRefun
 
 const KIND_LABELS: Record<string, string> = {
   early_access: "Early access",
-  founding: "Founding offer (free first year)",
+  founding: "Founding (no longer offered)",
   friend: "Friend",
   pilot: "Pilot",
   nonprofit: "Nonprofit",
