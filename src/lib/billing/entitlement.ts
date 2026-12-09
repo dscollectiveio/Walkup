@@ -61,12 +61,26 @@ export class BillingReadOnlyError extends Error {
 }
 
 /**
- * For write actions, once enforcement is wired in (Phase 3). A no-op unless
- * BILLING_ENFORCE is on. Never call it from an export or download route.
+ * For write actions (see guardWrite). A no-op unless BILLING_ENFORCE is on. Never call it from an export or download route.
  */
 export async function assertCanWrite(associationId: string): Promise<void> {
   if (!billingEnforced()) return;
   const view = await getBilling(associationId);
   // Non-board callers (owners) are never the customer and are never blocked.
   if (view?.entitlement.readOnly) throw new BillingReadOnlyError();
+}
+
+/**
+ * The form of assertCanWrite most actions use: returns the standard
+ * `{ error }` for a read-only building, or null when the write may go ahead.
+ * Usage: `const ro = await guardWrite(viewer.associationId); if (ro) return ro;`
+ */
+export async function guardWrite(associationId: string): Promise<{ error: string } | null> {
+  try {
+    await assertCanWrite(associationId);
+    return null;
+  } catch (e) {
+    if (e instanceof BillingReadOnlyError) return { error: READ_ONLY_MESSAGE };
+    throw e;
+  }
 }

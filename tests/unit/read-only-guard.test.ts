@@ -35,6 +35,14 @@ const EXEMPT_FILES: Record<string, string> = {
   "src/app/admin/tax-templates/actions.ts": "platform admin (Doug)",
 };
 
+/**
+ * Actions that change nothing in the building, so read-only mode must not block them.
+ * Key is "path: actionName"; the value says why. Add an entry only after reading the action.
+ */
+const READS: Record<string, string> = {
+  "src/app/announcements/actions.ts: markAnnouncementRead": "an owner marks their own read receipt; owners are never blocked",
+};
+
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
@@ -44,12 +52,33 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** Exported async functions in a "use server" file, with their bodies. */
-function actionsIn(source: string): { name: string; body: string }[] {
-  const re = /^export (?:async function (\w+)|const (\w+)\s*=\s*async)/gm;
-  const starts: { name: string; at: number }[] = [];
-  for (let m = re.exec(source); m; m = re.exec(source)) starts.push({ name: m[1] ?? m[2], at: m.index });
-  return starts.map((s, i) => ({ name: s.name, body: source.slice(s.at, starts[i + 1]?.at ?? source.length) }));
+/** Every top-level function in a file (exported or not), with its body. */
+function functionsIn(source: string): { name: string; body: string; exported: boolean }[] {
+  const re = /^(export )?(?:async function (\w+)|function (\w+)|const (\w+)\s*=\s*async)/gm;
+  const starts: { name: string; at: number; exported: boolean }[] = [];
+  for (let m = re.exec(source); m; m = re.exec(source)) starts.push({ name: m[2] ?? m[3] ?? m[4], at: m.index, exported: !!m[1] });
+  return starts.map((s, i) => ({ name: s.name, exported: s.exported, body: source.slice(s.at, starts[i + 1]?.at ?? source.length) }));
+}
+
+/**
+ * Names of the exported async actions in a file that are not guarded. A function
+ * counts as guarded when it calls the guard itself, or calls a function in the same
+ * file that does (for example a shared helper such as boardRpc).
+ */
+function unguardedActions(source: string): string[] {
+  const fns = functionsIn(source);
+  const guarded = new Set(fns.filter((f) => GUARD.test(f.body)).map((f) => f.name));
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const f of fns) {
+      if (guarded.has(f.name)) continue;
+      if ([...guarded].some((g) => new RegExp(`\\b${g}\\(`).test(f.body.slice(f.body.indexOf("{"))))) {
+        guarded.add(f.name);
+        changed = true;
+      }
+    }
+  }
+  return fns.filter((f) => f.exported && /^export (async function|const)/.test(f.body) && !guarded.has(f.name)).map((f) => f.name);
 }
 
 const serverFiles = walk(join(ROOT, "src"))
@@ -72,8 +101,8 @@ describe("read-only mode guards every write action", () => {
     const unguarded: string[] = [];
     for (const f of serverFiles) {
       if (EXEMPT_FILES[f]) continue;
-      for (const a of actionsIn(readFileSync(join(ROOT, f), "utf8"))) {
-        if (!GUARD.test(a.body)) unguarded.push(`${f}: ${a.name}`);
+      for (const name of unguardedActions(readFileSync(join(ROOT, f), "utf8"))) {
+        if (!READS[`${f}: ${name}`]) unguarded.push(`${f}: ${name}`);
       }
     }
     expect(unguarded).toEqual([]);
