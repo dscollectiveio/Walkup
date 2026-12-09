@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
  */
 
 const ROOT = join(__dirname, "..", "..");
-const GUARD = /\b(assertCanWrite|guardWrite)\(/;
+const GUARD = /\b(assertCanWrite|guardWrite|guardWriteCurrent)\(/;
 
 /** Whole files that are exempt, with the reason (plan 2.7). Paths are relative to the repo root. */
 const EXEMPT_FILES: Record<string, string> = {

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { getViewer } from "@/lib/owner/viewer";
 import { isUuid } from "@/lib/repairs/server";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * "Invite to sign in" for a person the board already entered (owner-portal-spec
@@ -14,6 +15,8 @@ import { isUuid } from "@/lib/repairs/server";
 export async function createOwnerInvite(
   personId: string,
 ): Promise<{ ok: true; token: string; email: string | null; fullName: string } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const viewer = await getViewer();
   if (!viewer || !viewer.isBoard) return { error: "Only the board can send invites." };
   if (!isUuid(personId)) return { error: "Couldn't find that person." };
