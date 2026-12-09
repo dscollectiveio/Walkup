@@ -1,8 +1,10 @@
 # Plan: reduce Walkup to two access types, Admin and Owner (draft, 2026-12-08)
 
-**Status: proposal. Not approved, nothing built.** It would supersede parts of
-DECISIONS #6, #43, #47, #48, #49 and #50 and the role table in `CLAUDE.md`, so it
-needs a new decision record before any code changes.
+**Status: decided 2026-12-09 (DECISIONS #59). Nothing built.** It supersedes parts of
+DECISIONS #6, #43, #47, #48, #49 and #50 and the role table in `CLAUDE.md`.
+Decisions: board members fold into Admin; accountant keeps a read-only expiring
+login (option A); property manager, attorney and observer are retired; officer
+positions stay as titles.
 
 ## What changes
 

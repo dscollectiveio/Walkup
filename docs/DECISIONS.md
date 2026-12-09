@@ -2380,7 +2380,7 @@ This is the "to build" in #44. Doug chose: the system sends the notices by itsel
 - **Idle-timeout cookie.** With `ACTIVITY_COOKIE_SECRET` set it is signed (HMAC), so a timestamp can't be written by hand; empty keeps it as before. A browser prefetch no longer counts as activity.
 - **Decided to leave:** the Repairs "Needs a decision" section stays hidden (it was left out on purpose to keep the page short); the bank rule `auto_post` stays unset by the app (DECISIONS #29: nothing reaches the ledger without a click); old phone numbers stay in audit rows (only a board admin reads them, and they are the history of what changed). Contractor document links on the problem page for a property manager are not changed.
 
-## 56. Founding offer changed to free for life (landing page only so far)
+## 56. Founding offer changed to free for life (landing page only so far) (superseded by #60)
 
 **Decided 2026-10-30 by Doug.** The first 25 associations are free for life, not for their first 12 months (replaces the founding offer in #44).
 
@@ -2419,3 +2419,28 @@ Owners can pay dues by ACH from the HOA Dues tab. This narrows "No payment initi
 2. **The indemnity binds the association only**, never a board member personally who signs in its name with authority. The one-year claim period stays.
 3. **Liability cap:** the greater of 12 months of fees or **$500** (was $100). Payments and outside services are named in section 13.
 4. **Stripe wording:** "Stripe's services agreement", the agreement a Standard connected account accepts. Counsel confirms Stripe's current wording and the ACH debit authorization on Stripe's page.
+
+## 59. Two access types: Admin and Owner (supersedes parts of #6, #43, #47, #48, #49 and #50)
+
+**Decided 2026-12-09 by Doug.** Walkup is reduced from seven app roles to two types a person sees, plus one narrow outside grant. Plan and page-by-page table: `docs/specs/two-role-plan.md`.
+
+- **Board members fold into Admin.** Every board member is a full Admin. The "full read, limited write, no deletes" board member role is retired. Cost accepted: no separation of duties between board members.
+- **The accountant keeps a read-only, expiring login**, shown as "Admin (read-only, expires)" (plan option A). In practice this is a third type, kept because it is the safest way to let an outside accountant see the books. The time-box and expiry from #43 stay.
+- **Property manager, attorney and observer are retired.** An observer is an owner with the Finances page, which the board can already switch on. Attorney access is replaced by sharing a file outside Walkup. A property manager stays as a unit's main email contact (#45), which needs no login.
+- **Officer positions stay as titles.** President, treasurer and secretary never change what anyone can do (#47).
+- **Platform admin is separate** (Doug only, `/admin/*`) and is never called "Admin" in the app.
+- **Roles stay grants**, so one person can be both Admin and Owner.
+
+**Not done yet.** Nothing is built. Order: (1) access-matrix test and the "an owner never reads another owner's balance" test, written first; (2) app-only changes, reversible: one Admin label, stop granting retired roles; (3) migrate existing grants after reading production by name; (4) database clean-up (about 165 board-admin references, 265 policies, 61 migrations) later and separately.
+
+**Still open.** Wording of the Terms and the access-controls policy (lawyer); what happens to each existing production grant (read first, then decide by name); whether the retired roles are removed from the database or only hidden.
+
+## 60. No public founding offer; free use is for beta users only (supersedes #56 and the founding offer in #44)
+
+**Decided 2026-12-09 by Doug.** "Free for life" is withdrawn. Nothing public promises free use to the first 25 associations.
+
+- **Beta users** get free use through the existing manual early-access comp (#44: given by hand per building, at least 90 days' notice before it ends). The promise is private to them, not on the public site.
+- **To remove, in code:** the "free for life" lines on the landing page (hero bullet, pricing banner, "Founding offer" card, final call to action); `FOUNDING` in `site-config.ts`; the "Founding offer" line in the Terms (section 7); the "Founding offer" wording in the admin billing screen.
+- **Left alone for now:** the `founding` comp kind and the `founding_charge` notice in the billing code and tests. Unused, harmless, and removing them touches database rules. Cleanup later.
+- **Closes the open questions in #56** (life of account vs product, change of hands, over 20 units): they no longer apply.
+- **Terms wording changes go to the lawyer** with the rest of the Terms review (#58).
