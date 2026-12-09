@@ -187,8 +187,9 @@ Repairs, Budget, Building insurance, Your building, Documents, Your account.
 Platform admin pages (`/admin/billing`, `/buildings`, `/partners`,
 `/tax-templates`) have no link in the app. Public pages: landing, `/features`,
 `/terms` (18 sections, not lawyer-reviewed), `/privacy`, `/security`,
-`/policies/*`, `/form-1120-h`. `/test-space` is a sample-data layout page with
-no access guard.
+`/policies/*`, `/form-1120-h`. `/test-space` is a sample-data layout page that is
+linked in the staff sidebar on purpose (added 2026-11-12, with a test); it has no
+access guard of its own.
 
 ---
 

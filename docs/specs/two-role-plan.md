@@ -68,7 +68,7 @@ Owner means what an owner has today. "own" is the person's own unit only.
 | `/maintenance`, `/bills`, `/upkeep-schedule`, `/contractors` (redirects) | follow target | follow target | |
 | `/` landing, `/features`, `/terms`, `/privacy`, `/security`, `/policies/*`, `/form-1120-h` | public | public | everyone |
 | `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/invite/[token]`, `/unsubscribe/[token]`, `/onboarding` | any | any | everyone |
-| `/test-space` (sample layout page, no guard) | delete | delete | anyone |
+| `/test-space` (sample-data layout page, in the staff sidebar, no guard of its own) | ✓ | | staff |
 
 Keys for "Today": BA board admin, BM board member, Acct accountant, PM property
 manager, Att attorney, Obs observer, Own owner.

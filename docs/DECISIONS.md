@@ -2390,7 +2390,7 @@ This is the "to build" in #44. Doug chose: the system sends the notices by itsel
 
 ## 57. Owners can pay dues online through Stripe Connect (narrows #22 and the subscriptions plan)
 
-**Decided 2026-11-12 by Doug.** **Status:** built 2026-11-12 (migration 0097, not yet on prod), waiting on Stripe setup, a test-mode run and a lawyer review before launch. Build plan and launch checklist: `docs/specs/dues-online-payments.md`. Doug's answers: owners always pay the full open balance, and a failed payment counts as not paid.
+**Decided 2026-11-12 by Doug.** **Status:** built 2026-11-12 (migration 0097, applied to both the dev and production Supabase projects, confirmed 2026-12-09), waiting on Stripe setup, a test-mode run and a lawyer review before launch. Build plan and launch checklist: `docs/specs/dues-online-payments.md`. Doug's answers: owners always pay the full open balance, and a failed payment counts as not paid.
 
 Owners can pay dues by ACH from the HOA Dues tab. This narrows "No payment initiation" in #22 and the "no Stripe Connect, no dues collection" line in `docs/specs/subscriptions-plan.md`. Those rules were written to keep Walkup from holding money or credentials. This design keeps both of those promises.
 
