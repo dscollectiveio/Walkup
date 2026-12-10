@@ -59,7 +59,7 @@ export function FilingStatus({
       {saveState?.error ? <p className="text-[12px] text-bad-text">{saveState.error}</p> : null}
       <p className="text-[12px] text-mute">
         Mark it filed from the{" "}
-        <a href={formHref} className="underline underline-offset-2 hover:text-ink">
+        <a href={formHref} className="inline-flex min-h-[44px] items-center underline underline-offset-2 hover:text-ink sm:min-h-0">
           1120-H form page
         </a>
         {". "}That saves these figures if you haven&rsquo;t yet, and locks them.

@@ -189,11 +189,15 @@ export function determineForms(input: DetermineInput): FormOutcome[] {
   } else {
     const [inc, exp] = tests;
     const unverified = tests.some((t) => !t.thresholdVerified);
-    const detail =
-      `Exempt-function income is ${inc.ratio === null ? "not applicable (no income)" : pct(inc.ratio)} of gross income ` +
-      `(needs ${pct(inc.threshold)}); exempt-function spending is ${exp.ratio === null ? "not applicable (no spending)" : pct(exp.ratio)} ` +
-      `of total spending (needs ${pct(exp.threshold)}). Thresholds from ${inc.sourceUrl ?? "tax_parameters"}` +
-      (unverified ? ", not yet verified against this year's instructions." : ".");
+    const incomeLine =
+      inc.ratio === null
+        ? `No income recorded yet, so the income test can't be measured (owner fees must be at least ${pct(inc.threshold)} of income)`
+        : `Owner fees are ${pct(inc.ratio)} of income (need ${pct(inc.threshold)})`;
+    const spendLine =
+      exp.ratio === null
+        ? `no spending recorded yet, so the spending test can't be measured (at least ${pct(exp.threshold)} must be on the building)`
+        : `spending on the building is ${pct(exp.ratio)} of all spending (need ${pct(exp.threshold)})`;
+    const detail = `${incomeLine}; ${spendLine}. Thresholds are from the IRS${inc.sourceUrl ? ` (${inc.sourceUrl.replace(/^https?:\/\/(www\.)?/, "")})` : ""}` + (unverified ? ", not yet verified against this year's instructions." : ".");
     const warnings = tests.filter((t) => t.nearThreshold).map((t) => `The ${t.key} test is within 5 points of its threshold.`);
     if (inc.passed && exp.passed) {
       out.push({ ...h, determination: "eligible", reason: `${ELIGIBLE_1120H_REASON} ${detail}`, warnings });

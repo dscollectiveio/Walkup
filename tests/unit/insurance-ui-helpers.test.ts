@@ -82,8 +82,10 @@ describe("small UI helpers", () => {
 
   it("viewFor keeps the legacy keys working", () => {
     expect(viewFor(undefined)).toBe("overview");
-    expect(viewFor("quotes")).toBe("quotes");
+    expect(viewFor("quotes")).toBe("market");
+    expect(viewFor("market")).toBe("market");
     expect(viewFor("policy")).toBe("overview");
+    expect(viewFor("check")).toBe("overview");
     expect(viewFor("nonsense")).toBe("overview");
   });
 

@@ -5,7 +5,7 @@ import { setBankAccountFund } from "./actions";
 
 export interface FundChoice {
   id: string;
-  /** Plain words for the menu, e.g. "Day-to-day (operating)". */
+  /** Plain words for the menu, e.g. "Day-to-Day (Operating)". */
   label: string;
   kind: string;
 }

@@ -309,6 +309,7 @@ export async function loadTicketPage(supabase: Supabase, ticketId: string, viewe
           archived_at: (v.archived_at as string | null) ?? null,
           inUse,
           tradeNeedsLicense: trades.some((s) => tradeBySlug(s)?.licenseTypical),
+          trades,
         },
         today,
       );

@@ -172,7 +172,8 @@ export default function SecurityPage() {
           Resend delivers the emails a board administrator has approved, and
           the account emails Walkup sends. It receives the recipient&rsquo;s name
           and email address and the text of the message, including a statement
-          PDF when one is attached, and reports back whether each message was
+          PDF when one is attached (a statement, or a financial report a board
+          member emails from Walkup to addresses they type), and reports back whether each message was
           delivered, bounced or was marked as spam. Its sending key is scoped to
           sending only, and it is held in the server&rsquo;s environment.
         </p>

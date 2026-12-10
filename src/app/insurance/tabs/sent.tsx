@@ -1,23 +1,18 @@
 import Link from "next/link";
 import { Answer, Card, Empty } from "@/components/ui";
-import type { runCoverageCheck } from "@/lib/insurance/coverage-check";
 import type { InsuranceContext, PolicyWithStatus, Supabase } from "@/lib/insurance/queries";
-import { btnGhost, btnPrimary } from "../components/styles";
+import { btnGhost } from "../components/styles";
 import { Toast } from "../components/toast";
-import { inForceByCoverage, loadMessages, loadQuoteList, loadRequestFlow, loadRequests } from "../quotes-data";
+import { inForceByCoverage, loadMessages, loadQuoteList, loadRequests } from "../quotes-data";
 import { MessageList } from "./message-list";
 import { QuoteGroups } from "./quote-groups";
-import { RequestFlow } from "./request-flow";
 import { RequestRows } from "./request-rows";
 
 /**
- * Quotes & emails (insurance-spec §9.7): drafts waiting, quote requests by
- * contact, quotes received by coverage, and every email Walkup drafted.
- * `?new=1` opens the request flow (§9.7.2) at the top; `?drafts=n&open=id`
- * arrives from it with the first draft open.
+ * "Sent requests and replies" (insurance-spec §9.7), the last section of Get quotes: drafts waiting, quote
+ * requests by contact, quotes received by coverage, and every email Walkup drafted. `?drafts=n&open=id`
+ * arrives from the request flow with the first draft open.
  */
-
-type Check = ReturnType<typeof runCoverageCheck>;
 
 export interface QuotesSearch {
   new?: string;
@@ -27,7 +22,7 @@ export interface QuotesSearch {
   open?: string;
 }
 
-const isUuid = (v: string | undefined): v is string => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+export const isUuid = (v: string | undefined): v is string => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
 const WRITE_KINDS: { kind: string; label: string }[] = [
   { kind: "certificate_request", label: "Ask for a certificate of insurance" },
@@ -59,38 +54,31 @@ export function WriteEmailMenu({ contactId }: { contactId?: string }) {
   );
 }
 
-export async function QuotesTab({
+export async function SentSection({
   supabase,
   ctx,
   policies,
-  check,
   aiOn,
   sp,
 }: {
   supabase: Supabase;
   ctx: InsuranceContext;
   policies: PolicyWithStatus[];
-  check: Check;
   aiOn: boolean;
   sp: QuotesSearch;
 }) {
   const assoc = ctx.association.id;
-  const showFlow = ctx.isBoard && sp.new === "1";
-  const [requests, quotes, messages, flow] = await Promise.all([
-    loadRequests(supabase, assoc),
-    loadQuoteList(supabase, assoc),
-    loadMessages(supabase, assoc),
-    showFlow ? loadRequestFlow(supabase, ctx, policies, check) : Promise.resolve(null),
-  ]);
+  const [requests, quotes, messages] = await Promise.all([loadRequests(supabase, assoc), loadQuoteList(supabase, assoc), loadMessages(supabase, assoc)]);
   const nowPremium: Record<string, string> = {};
   for (const [cov, p] of inForceByCoverage(policies)) nowPremium[cov] = p.annual_premium;
   const drafts = messages.filter((m) => m.status === "draft").length;
   const draftsMade = Number(sp.drafts ?? "0");
-  const contactParam = (sp.contact ?? "").split(",").filter(isUuid);
 
   return (
-    <div className="space-y-6">
-      {flow ? <RequestFlow data={flow} preselectContacts={contactParam} preselectCoverage={sp.coverage ?? null} /> : null}
+    <section aria-labelledby="sent-heading" className="space-y-6">
+      <h2 id="sent-heading" className="eyebrow text-mute">
+        Sent requests and replies
+      </h2>
 
       {ctx.isBoard && drafts > 0 ? (
         <Answer status="attention" headline={drafts === 1 ? "1 email is ready to send." : `${drafts} emails are ready to send.`}>
@@ -104,9 +92,6 @@ export async function QuotesTab({
         <div className="space-y-4">
           {ctx.isBoard ? (
             <div className="flex flex-wrap gap-2">
-              <Link href="/insurance?view=quotes&new=1" className={btnPrimary}>
-                Ask for quotes
-              </Link>
               <Link href="/insurance/quotes/new" className={btnGhost}>
                 Add a quote you received
               </Link>
@@ -136,17 +121,12 @@ export async function QuotesTab({
                 <WriteEmailMenu />
               </div>
             ) : null}
-            <MessageList
-              messages={messages}
-              canEdit={ctx.isBoard}
-              todayIso={ctx.todayIso}
-              openId={ctx.isBoard && isUuid(sp.open) ? sp.open : null}
-            />
+            <MessageList messages={messages} canEdit={ctx.isBoard} todayIso={ctx.todayIso} openId={ctx.isBoard && isUuid(sp.open) ? sp.open : null} />
           </div>
         </Card>
       </div>
 
       <Toast message={draftsMade > 0 ? `${draftsMade} ${draftsMade === 1 ? "draft" : "drafts"} ready. Open each one to send it from your email.` : null} />
-    </div>
+    </section>
   );
 }

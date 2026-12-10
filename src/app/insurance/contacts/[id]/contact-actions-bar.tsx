@@ -18,7 +18,7 @@ export function ContactActionsBar({ contact, archived }: { contact: ContactDialo
       {!archived ? (
         <>
           {contact.email ? (
-            <Link href={`/insurance?view=quotes&new=1&contact=${contact.id}`} className={btnPrimary}>
+            <Link href={`/insurance?view=market&new=1&contact=${contact.id}`} className={btnPrimary}>
               Ask for a quote
             </Link>
           ) : null}

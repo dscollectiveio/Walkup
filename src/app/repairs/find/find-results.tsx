@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PollWhileRunning } from "@/components/ai/poll-while-running";
-import { IndeterminateBar } from "@/components/ai/indeterminate-bar";
+import { Spinner } from "@/components/spinner";
 import { FoundOnWeb } from "@/components/ai/found-on-web";
 import { Pill, type PillTone } from "@/components/repairs/pills";
 import { btnPrimary, btnSecondary, errorClass, linkClass } from "@/components/repairs/styles";
@@ -124,6 +124,20 @@ export function FindResults(props: {
     });
   }
 
+  // The web search starts by itself when the search is run (a saved result from the last week is used when there is one,
+  // which spends nothing). Once per search: if it fails, the board's "Try again" is the way to start it again.
+  const webStarted = useRef<string | null>(null);
+  const webKey = `${props.trade}|${props.phrase}|${props.wants.join(",")}`;
+  const webIdle = props.web.source.state === "idle";
+  const webLeft = props.webUsage ? props.webUsage.limit - props.webUsage.used : null;
+  useEffect(() => {
+    if (!props.webOn || !webIdle || webLeft === 0 || webStarted.current === webKey) return;
+    webStarted.current = webKey;
+    runWeb(false);
+    // runWeb only reads props that are in webKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.webOn, webIdle, webLeft, webKey]);
+
   const ctx = useMemo(
     () => ({ trade: props.trade, relatedTrades: props.relatedTrades, urgent: props.urgent, wants: props.wants, todayIso: props.todayIso }),
     [props.trade, props.relatedTrades, props.urgent, props.wants, props.todayIso],
@@ -184,7 +198,7 @@ export function FindResults(props: {
     return (
       <div className="space-y-3">
         <p className="text-[13px] text-mute">
-          Walkup can&rsquo;t search online right now. Add a contractor you already know (the button is on Your contractors above), or ask your
+          Walkup can&rsquo;t search online right now. Add a contractor you already know (the button is on Your contractors below), or ask your
           neighbours and other boards who they use.
         </p>
       </div>
@@ -197,7 +211,12 @@ export function FindResults(props: {
       {props.googleOn ? (
         <div className="space-y-2 text-[13px]">
           {googleSearching ? (
-            <IndeterminateBar label={`Searching Google for ${props.phrase || tradeWords} near ${props.city ?? "your building"}`} />
+            <div role="status" aria-live="polite" className="flex items-center gap-3 rounded-lg border border-line bg-fill/40 px-4 py-3 text-ink">
+              <Spinner className="h-5 w-5" />
+              <span className="font-medium">
+                Searching Google for {props.phrase || tradeWords} near {props.city ?? "your building"}…
+              </span>
+            </div>
           ) : googleResult?.source.state === "idle" ? (
             <p className="text-mute">
               <button type="button" onClick={searchGoogleNow} className="font-medium text-ink underline underline-offset-2">
@@ -299,7 +318,7 @@ export function FindResults(props: {
         <div className="relative isolate">
           {leftOut > 0 ? (
             <p className="mb-2 text-[12px] text-mute">
-              {leftOut} {leftOut === 1 ? "result is" : "results are"} left out by your minimums in Search settings.
+              {leftOut} {leftOut === 1 ? "result is" : "results are"} left out by your minimums in your search.
             </p>
           ) : null}
           <div className="-mx-5 mb-3 flex flex-wrap items-center gap-2 border-y-2 border-line-strong bg-fill/40 px-5 py-2.5">
@@ -370,7 +389,7 @@ export function FindResults(props: {
         </div>
       ) : !anythingRunning && rankedAll.length > 0 ? (
         <p className="text-[13px] text-mute">
-          {rankedAll.length} {rankedAll.length === 1 ? "result was" : "results were"} found, but your minimums in Search settings leave all of them out. Lower a minimum and press Update Search to see them.
+          {rankedAll.length} {rankedAll.length === 1 ? "result was" : "results were"} found, but your minimums in your search leave all of them out. Lower a minimum and press Update Search to see them.
         </p>
       ) : !anythingRunning ? (
         web.state === "ok" && (googleResult === null || googleResult.candidates.length === 0) ? (

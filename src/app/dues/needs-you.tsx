@@ -1,8 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { mailtoHref } from "@/lib/email/mailto";
-import { addUnitCharge, chargeDueNow, chargeDuesPeriod, confirmDepositAsDues, dismissPaymentReport } from "./actions";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { markSentByHand, prepareReminders } from "./email-actions";
+import { SETUP_DUES_EVENT } from "./setup-dues-event";
+import { addUnitCharge, chargeDueNow, chargeDuesPeriod, confirmDepositAsDues, dismissPaymentReport, markDepositNotDues, markDepositsNotDues } from "./actions";
 
 const money = (cents: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -18,19 +21,26 @@ export interface UnitOption {
   contactName?: string | null;
 }
 
+export interface DepositEntry {
+  bankTransactionId: string;
+  description: string;
+  postedOn: string;
+  amountCents: number;
+  suggestedUnitId: string | null;
+  reason: string | null;
+  /** An owner's report this deposit appears to settle. */
+  reportId: string | null;
+}
+
 export type NeedsYouItem =
-  | { kind: "charge_all"; unitsLeft: number; totalCents: number; periodWords: string }
+  | { kind: "charge_all"; unitsLeft: number; installments: number; totalCents: number; periodWords: string; currentOnly: boolean }
   | { kind: "charge"; scheduleId: string; periodLabel: string; unitsLeft: number; amountCents: number }
   | {
-      kind: "deposit";
-      bankTransactionId: string;
-      description: string;
-      postedOn: string;
-      amountCents: number;
-      suggestedUnitId: string | null;
-      reason: string | null;
-      /** An owner's report this deposit appears to settle. */
-      reportId: string | null;
+      kind: "deposit_group";
+      payerKey: string;
+      payer: string;
+      /** Oldest first. */
+      deposits: DepositEntry[];
     }
   | {
       kind: "report";
@@ -41,8 +51,25 @@ export type NeedsYouItem =
       method: string;
       note: string | null;
     }
+  | { kind: "dues_stopped"; unitId: string; label: string; sinceLabel: string }
   | { kind: "late_fee"; unitId: string; periodLabel: string; daysOverdue: number; amountCents: number; periodStart: string }
-  | { kind: "behind"; unitId: string; owedCents: number; overdueCents: number; daysOverdue: number };
+  | {
+      kind: "remind";
+      unitId: string;
+      label: string;
+      ownerName: string | null;
+      overdueCents: number;
+      daysOverdue: number;
+      lastReminderOn: string | null;
+      /** A reminder drafted but not yet marked as sent. */
+      draft: { id: string; on: string } | null;
+      remindersSent: number;
+      /** A reminder can go now. When false, `why` says why not. */
+      canRemind: boolean;
+      why: string | null;
+      /** Set on the last reminder line only: how reminders go out. */
+      email: { line: string; href: string; linkText: string } | null;
+    };
 
 const METHOD_WORDS: Record<string, string> = {
   zelle: "by Zelle",
@@ -54,29 +81,26 @@ const METHOD_WORDS: Record<string, string> = {
 
 const btnPrimary =
   "inline-flex h-11 items-center rounded-md bg-ink px-3 text-[12px] font-medium text-paper hover:bg-ink-mid disabled:opacity-50 sm:h-8";
-const btnGhost =
-  "inline-flex h-11 items-center rounded-md border border-line-strong bg-paper px-3 text-[12px] font-medium text-ink hover:bg-fill disabled:opacity-50 sm:h-8";
+// Every button on this card is the same navy with white text.
+const btnGhost = btnPrimary;
 const link = "inline-flex min-h-[44px] items-center text-[12px] text-mute sm:min-h-0 underline-offset-2 hover:text-ink hover:underline";
 
 /**
  * One decision per line, one button per decision. Everything here is a
  * person confirming something the page noticed; nothing applies itself.
  */
-export function NeedsYou({
-  items,
-  units,
-  associationName,
-}: {
-  items: NeedsYouItem[];
-  units: UnitOption[];
-  associationName: string;
-}) {
+const GROUPS_SHOWN = 5;
+
+export function NeedsYou({ items, units }: { items: NeedsYouItem[]; units: UnitOption[] }) {
   const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [showAllGroups, setShowAllGroups] = useState(false);
   const [pending, start] = useTransition();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const unitById = new Map(units.map((u) => [u.id, u]));
+  const router = useRouter();
 
+  const hide = (key: string) => setHidden((h) => new Set(h).add(key));
   const run = (key: string, fn: () => Promise<{ error?: string; warning?: string }>) => {
     setBusyKey(key);
     setErrors((e) => ({ ...e, [key]: "" }));
@@ -85,16 +109,22 @@ export function NeedsYou({
       setBusyKey(null);
       if (result.error) setErrors((e) => ({ ...e, [key]: result.error as string }));
       else if (result.warning) setErrors((e) => ({ ...e, [key]: result.warning as string }));
-      else setHidden((h) => new Set(h).add(key));
+      else hide(key);
     });
   };
 
-  const visible = items.filter((it) => !hidden.has(keyOf(it)));
+  const live = items.filter((it) => !hidden.has(keyOf(it)));
+  const groupCount = live.filter((it) => it.kind === "deposit_group").length;
+  const groupKeys = live.filter((it) => it.kind === "deposit_group").map(keyOf);
+  const visible = live.filter((it) => it.kind !== "deposit_group" || showAllGroups || groupKeys.indexOf(keyOf(it)) < GROUPS_SHOWN);
   if (visible.length === 0) return null;
+  const lastGroupIndex = visible.map((it) => it.kind).lastIndexOf("deposit_group");
 
   return (
     <ul className="divide-y divide-line">
-      {visible.map((it) => {
+      {visible.map((it, index) => {
+        // Only the first decision is filled; the rest are outlined so one thing leads.
+        const btnMain = index === 0 || it.kind === "remind" ? btnPrimary : btnGhost;
         const key = keyOf(it);
         const busy = pending && busyKey === key;
         const err = errors[key];
@@ -103,12 +133,17 @@ export function NeedsYou({
             {it.kind === "charge_all" ? (
               <>
                 <div className="min-w-0 text-[13px]">
-                  <span className="font-medium text-ink">{it.periodWords} dues haven&rsquo;t been charged yet</span>
+                  <span className="font-medium text-ink">
+                    {it.currentOnly
+                      ? `${it.periodWords} dues aren’t charged yet`
+                      : "Dues aren’t charged yet"}
+                  </span>
                   <span className="ml-2 text-mute">
-                    {it.unitsLeft} unit{it.unitsLeft === 1 ? "" : "s"} · {money(it.totalCents)} in total
+                    {it.unitsLeft} unit{it.unitsLeft === 1 ? "" : "s"}
+                    {it.currentOnly ? "" : ` · ${it.installments} installment${it.installments === 1 ? "" : "s"}`} · {money(it.totalCents)}
                   </span>
                 </div>
-                <button type="button" disabled={busy} onClick={() => run(key, () => chargeDueNow())} className={btnPrimary}>
+                <button type="button" disabled={busy} onClick={() => run(key, () => chargeDueNow())} className={btnMain}>
                   {busy ? "Charging…" : "Charge what's due"}
                 </button>
               </>
@@ -117,28 +152,39 @@ export function NeedsYou({
             {it.kind === "charge" ? (
               <>
                 <div className="min-w-0 text-[13px]">
-                  <span className="font-medium text-ink">{it.periodLabel} dues haven&rsquo;t been charged yet</span>
+                  <span className="font-medium text-ink">{it.periodLabel} dues aren&rsquo;t charged yet</span>
                   <span className="ml-2 text-mute">
                     {it.unitsLeft} unit{it.unitsLeft === 1 ? "" : "s"} · {money(it.amountCents)} each
                   </span>
                 </div>
-                <button type="button" disabled={busy} onClick={() => run(key, () => chargeDuesPeriod(it.scheduleId))} className={btnPrimary}>
+                <button type="button" disabled={busy} onClick={() => run(key, () => chargeDuesPeriod(it.scheduleId))} className={btnMain}>
                   {busy ? "Charging…" : `Charge ${it.periodLabel}`}
                 </button>
               </>
             ) : null}
 
-            {it.kind === "deposit" ? (
-              <DepositLine
-                item={it}
-                units={units}
-                busy={busy}
-                onConfirm={(unitId) =>
-                  run(key, () =>
-                    confirmDepositAsDues({ bankTransactionId: it.bankTransactionId, unitId, reportId: it.reportId }),
-                  )
-                }
-              />
+            {it.kind === "dues_stopped" ? (
+              <>
+                <div className="min-w-0 text-[13px]">
+                  <span className="font-medium text-ink">
+                    {it.label} · No dues charged since {it.sinceLabel}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    document.getElementById(`unit-${it.unitId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    window.dispatchEvent(new CustomEvent(SETUP_DUES_EVENT, { detail: it.unitId }));
+                  }}
+                  className={btnMain}
+                >
+                  Set up dues
+                </button>
+              </>
+            ) : null}
+
+            {it.kind === "deposit_group" ? (
+              <DepositGroup item={it} units={units} primaryClass={btnMain} onGone={() => hide(key)} />
             ) : null}
 
             {it.kind === "report" ? (
@@ -147,7 +193,7 @@ export function NeedsYou({
                 unit={unitById.get(it.unitId) ?? null}
                 busy={busy}
                 onDismiss={(note) => run(key, () => dismissPaymentReport(it.reportId, note))}
-                onLater={() => setHidden((h) => new Set(h).add(key))}
+                onLater={() => hide(key)}
               />
             ) : null}
 
@@ -174,22 +220,94 @@ export function NeedsYou({
                         }),
                       )
                     }
-                    className={btnPrimary}
+                    className={btnMain}
                   >
                     {busy ? "Adding…" : `Add the ${money(it.amountCents)} fee`}
                   </button>
-                  <button type="button" onClick={() => setHidden((h) => new Set(h).add(key))} className={link}>
+                  <button type="button" onClick={() => hide(key)} className={link}>
                     Skip this time
                   </button>
                 </div>
               </>
             ) : null}
 
-            {it.kind === "behind" ? (
-              <BehindLine item={it} unit={unitById.get(it.unitId) ?? null} associationName={associationName} />
+            {it.kind === "remind" ? (
+              <>
+                <div className="min-w-0 text-[13px]">
+                  <div className="font-medium text-bad">
+                    {it.label}
+                    {it.ownerName ? ` · ${it.ownerName}` : ""} · {money(it.overdueCents)} past due
+                  </div>
+                  <div className="text-[12px] text-mute">
+                    {it.daysOverdue} day{it.daysOverdue === 1 ? "" : "s"} overdue ·{" "}
+                    {it.draft ? (
+                      <>
+                        Reminder drafted {day(it.draft.on)} ·{" "}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setBusyKey(key);
+                            start(async () => {
+                              const res = await markSentByHand(it.draft!.id);
+                              setBusyKey(null);
+                              if ("error" in res) setErrors((e) => ({ ...e, [key]: res.error }));
+                              else router.refresh();
+                            });
+                          }}
+                          className="text-ink underline underline-offset-2 disabled:opacity-50"
+                        >
+                          Mark as sent
+                        </button>
+                      </>
+                    ) : it.lastReminderOn ? (
+                      `Last reminder ${day(it.lastReminderOn)}`
+                    ) : (
+                      "Never reminded"
+                    )}
+                    {it.remindersSent >= 2 ? " · Consider a call." : ""}
+                  </div>
+                  {it.canRemind ? null : it.why ? <div className="text-[12px] text-mute">{it.why}</div> : null}
+                </div>
+                <div className="flex flex-col items-start gap-1.5 sm:items-end">
+                  {it.canRemind ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setBusyKey(key);
+                        setErrors((e) => ({ ...e, [key]: "" }));
+                        start(async () => {
+                          const res = await prepareReminders({ unitIds: [it.unitId] });
+                          if ("error" in res) {
+                            setBusyKey(null);
+                            setErrors((e) => ({ ...e, [key]: res.error }));
+                          } else router.push(`/dues/send/${res.batchId}`);
+                        });
+                      }}
+                      className={btnMain}
+                    >
+                      {busy ? "Preparing…" : it.lastReminderOn ? "Send another reminder" : "Send a first reminder"}
+                    </button>
+                  ) : null}
+                  {it.email ? (
+                    <div className="mt-1.5 text-[12px] text-mute sm:text-right">
+                      {it.email.line}{" "}
+                      <Link href={it.email.href} className="text-ink underline underline-offset-2">
+                        {it.email.linkText}
+                      </Link>
+                    </div>
+                  ) : null}
+                </div>
+              </>
             ) : null}
 
             {err ? <p className="w-full text-[12px] text-bad-text">{err}</p> : null}
+            {index === lastGroupIndex && groupCount > GROUPS_SHOWN ? (
+              <button type="button" onClick={() => setShowAllGroups((v) => !v)} className={`${link} w-full`}>
+                {showAllGroups ? "Show fewer" : `Show all ${groupCount}`}
+              </button>
+            ) : null}
           </li>
         );
       })}
@@ -203,58 +321,226 @@ function keyOf(it: NeedsYouItem): string {
       return "charge_all";
     case "charge":
       return `charge:${it.scheduleId}`;
-    case "deposit":
-      return `deposit:${it.bankTransactionId}`;
+    case "deposit_group":
+      return `deposits:${it.payerKey}`;
     case "report":
       return `report:${it.reportId}`;
+    case "dues_stopped":
+      return `stopped:${it.unitId}`;
     case "late_fee":
       return `fee:${it.unitId}:${it.periodStart}`;
-    case "behind":
-      return `behind:${it.unitId}`;
+    case "remind":
+      return `remind:${it.unitId}`;
   }
 }
 
-function DepositLine({
+/** "Not dues" for some deposits, then the one-click offer to remember the payer. */
+function NotDuesControl({
+  payer,
+  ids,
+  disabled,
+  onGone,
+}: {
+  payer: string;
+  ids: string[];
+  disabled: boolean;
+  onGone: () => void;
+}) {
+  const [phase, setPhase] = useState<"idle" | "asking">("idle");
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  if (phase === "asking") {
+    return (
+      <span className="flex flex-wrap items-center gap-2 text-[12px] text-ink">
+        Always for &ldquo;{payer}&rdquo;?
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              const res = await markDepositNotDues({ bankTransactionId: ids[0], always: true });
+              if (res.error) setError(res.error);
+              else onGone();
+            })
+          }
+          className={btnGhost}
+        >
+          Yes
+        </button>
+        <button type="button" disabled={pending} onClick={onGone} className={btnGhost}>
+          No
+        </button>
+        {error ? <span className="text-bad-text">{error}</span> : null}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        disabled={disabled || pending}
+        onClick={() =>
+          start(async () => {
+            const res = await markDepositsNotDues({ ids });
+            if (res.error) setError(res.error);
+            else setPhase("asking");
+          })
+        }
+        className={btnGhost}
+      >
+        {pending ? "Saving…" : "Not dues"}
+      </button>
+      {error ? <span className="text-[12px] text-bad-text">{error}</span> : null}
+    </span>
+  );
+}
+
+const unitSelect =
+  "h-11 max-w-full rounded-md border border-line-strong bg-paper px-2 text-[16px] text-ink sm:h-8 sm:text-[12px]";
+
+function DepositGroup({
   item,
   units,
-  busy,
-  onConfirm,
+  primaryClass,
+  onGone,
 }: {
-  item: Extract<NeedsYouItem, { kind: "deposit" }>;
+  item: Extract<NeedsYouItem, { kind: "deposit_group" }>;
   units: UnitOption[];
-  busy: boolean;
-  onConfirm: (unitId: string) => void;
+  primaryClass: string;
+  onGone: () => void;
+}) {
+  const [gone, setGone] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState(false);
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const rows = item.deposits.filter((d) => !gone.has(d.bankTransactionId));
+  const suggestions = new Set(rows.map((d) => d.suggestedUnitId ?? ""));
+  const common = suggestions.size === 1 ? ([...suggestions][0] || "") : "";
+  const [unitId, setUnitId] = useState(common);
+  if (rows.length === 0) return null;
+
+  const total = rows.reduce((t, d) => t + d.amountCents, 0);
+  const same = rows.every((d) => d.amountCents === rows[0].amountCents);
+  const first = rows[0].postedOn;
+  const last = rows[rows.length - 1].postedOn;
+  const n = rows.length;
+  const unit = units.find((u) => u.id === unitId);
+
+  const postAll = () => {
+    setError(null);
+    start(async () => {
+      for (const d of rows) {
+        const res = await confirmDepositAsDues({ bankTransactionId: d.bankTransactionId, unitId, reportId: d.reportId });
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        setGone((g) => new Set(g).add(d.bankTransactionId));
+      }
+      onGone();
+    });
+  };
+
+  return (
+    <div className="w-full">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 text-[13px]">
+          <div>
+            <span className="font-medium text-ink">{item.payer}</span>
+            <span className="text-ink">
+              {" · "}
+              {same ? `${n} deposit${n === 1 ? "" : "s"} of ${money(rows[0].amountCents)}` : `${n} deposits · ${money(total)}`}
+            </span>
+          </div>
+          <div className="text-[12px] text-mute">{first === last ? day(first) : `${day(first)} to ${day(last)}`}</div>
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <select value={unitId} onChange={(e) => setUnitId(e.target.value)} aria-label={`Unit for ${item.payer}`} className={`${unitSelect} w-full sm:w-auto`}>
+            <option value="">Choose a unit…</option>
+            {units.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.label}
+                {u.ownerName ? ` · ${u.ownerName}` : ""}
+              </option>
+            ))}
+          </select>
+          {unitId ? (
+            <button type="button" disabled={pending} onClick={postAll} className={primaryClass}>
+              {pending ? "Posting…" : `Post ${n === 1 ? "as dues" : `${n} as dues`}${unit ? ` to ${unit.label}` : ""}`}
+            </button>
+          ) : null}
+          <NotDuesControl payer={item.payer} ids={rows.map((d) => d.bankTransactionId)} disabled={pending} onGone={onGone} />
+        </div>
+      </div>
+      {n > 1 || rows[0].suggestedUnitId ? (
+        <button type="button" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded} className={`${link} mt-1`}>
+          {expanded ? "Hide the individual deposits" : "Review one by one"}
+        </button>
+      ) : null}
+      {error ? <p className="mt-1 text-[12px] text-bad-text">{error}</p> : null}
+      {expanded ? (
+        <ul className="mt-2 divide-y divide-line border-t border-line pl-3">
+          {rows.map((d) => (
+            <li key={d.bankTransactionId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
+              <DepositRow
+                item={d}
+                payer={item.payer}
+                units={units}
+                onGone={() => setGone((g) => new Set(g).add(d.bankTransactionId))}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function DepositRow({
+  item,
+  payer,
+  units,
+  onGone,
+}: {
+  item: DepositEntry;
+  payer: string;
+  units: UnitOption[];
+  onGone: () => void;
 }) {
   const [unitId, setUnitId] = useState(item.suggestedUnitId ?? "");
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   const suggested = units.find((u) => u.id === item.suggestedUnitId);
+  const post = (id: string) => {
+    setError(null);
+    start(async () => {
+      const res = await confirmDepositAsDues({ bankTransactionId: item.bankTransactionId, unitId: id, reportId: item.reportId });
+      if (res.error) setError(res.error);
+      else onGone();
+    });
+  };
   return (
     <>
       <div className="min-w-0 text-[13px]">
         <span className="font-medium text-ink">
           {money(item.amountCents)} came in on {day(item.postedOn)}
         </span>
-        <span className="ml-2 text-mute">“{item.description}”</span>
+        <span className="ml-2 text-mute">&ldquo;{item.description}&rdquo;</span>
         {suggested ? (
           <div className="text-[12px] text-mute">
             Looks like <span className="font-medium text-ink">{suggested.label}</span>
             {suggested.ownerName ? ` (${suggested.ownerName})` : ""}, {item.reason}.
           </div>
-        ) : (
-          <div className="text-[12px] text-mute">Which unit is this from?</div>
-        )}
+        ) : null}
+        {error ? <div className="text-[12px] text-bad-text">{error}</div> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {suggested ? (
-          <button type="button" disabled={busy} onClick={() => onConfirm(suggested.id)} className={btnPrimary}>
-            {busy ? "Posting…" : `Yes, ${suggested.label}`}
+          <button type="button" disabled={pending} onClick={() => post(suggested.id)} className={btnGhost}>
+            {pending ? "Posting…" : `Yes, ${suggested.label}`}
           </button>
         ) : null}
-        <select
-          value={unitId}
-          onChange={(e) => setUnitId(e.target.value)}
-          aria-label="Unit this deposit is from"
-          className="h-11 max-w-full rounded-md border border-line-strong bg-paper px-2 text-[16px] text-ink sm:h-8 sm:text-[12px]"
-        >
+        <select value={unitId} onChange={(e) => setUnitId(e.target.value)} aria-label="Unit this deposit is from" className={unitSelect}>
           <option value="">{suggested ? "A different unit…" : "Choose a unit…"}</option>
           {units.map((u) => (
             <option key={u.id} value={u.id}>
@@ -264,13 +550,11 @@ function DepositLine({
           ))}
         </select>
         {unitId && unitId !== item.suggestedUnitId ? (
-          <button type="button" disabled={busy} onClick={() => onConfirm(unitId)} className={btnGhost}>
-            {busy ? "Posting…" : "Post as dues"}
+          <button type="button" disabled={pending} onClick={() => post(unitId)} className={btnGhost}>
+            {pending ? "Posting…" : "Post as dues"}
           </button>
         ) : null}
-        <a href="/bank-feed?status=needs" className={link}>
-          Not dues
-        </a>
+        <NotDuesControl payer={payer} ids={[item.bankTransactionId]} disabled={pending} onGone={onGone} />
       </div>
     </>
   );
@@ -328,52 +612,6 @@ function ReportLine({
           </button>
         </div>
       )}
-    </>
-  );
-}
-
-function BehindLine({
-  item,
-  unit,
-  associationName,
-}: {
-  item: Extract<NeedsYouItem, { kind: "behind" }>;
-  unit: UnitOption | null;
-  associationName: string;
-}) {
-  const label = unit?.label ?? "A unit";
-  const subject = `${label}: dues balance of ${money(item.owedCents)}`;
-  const body =
-    `Hi ${(unit?.contactName ?? unit?.ownerName)?.split(" ")[0] ?? "there"},\n\n` +
-    `A quick reminder that ${label} has ${money(item.overdueCents)} in dues past due` +
-    (item.owedCents > item.overdueCents ? ` (${money(item.owedCents)} owed in total)` : "") +
-    `. Payment details are on the Dues page in Walkup.\n\nThanks,\nThe ${associationName} board`;
-  const mailto = unit?.ownerEmail
-    ? mailtoHref(unit.ownerEmail, subject, body)
-    : null;
-  return (
-    <>
-      <div className="min-w-0 text-[13px]">
-        <span className="font-medium text-ink">
-          {label} is behind: {money(item.overdueCents)} past due
-        </span>
-        <span className="ml-2 text-mute">
-          {item.daysOverdue} day{item.daysOverdue === 1 ? "" : "s"}
-          {unit?.ownerName ? ` · ${unit.ownerName}` : ""}
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        {mailto ? (
-          <a href={mailto} className={btnGhost} title="Opens a draft in your own mail app. Nothing is sent by Walkup">
-            Draft a reminder
-          </a>
-        ) : (
-          <span className="text-[12px] text-warning-text">No email on file for the owner</span>
-        )}
-        <a href={`/dues?select=${item.unitId}#collections`} className={btnGhost} title="Review a reminder email on the Collections page before anything goes out">
-          Prepare reminder
-        </a>
-      </div>
     </>
   );
 }

@@ -14,8 +14,9 @@ const OWNER = { isBoard: false, canReadFinancials: false };
 
 describe("views", () => {
   it("shows each viewer only the views they may use", () => {
-    expect(viewsFor(BOARD)).toEqual(["problems", "upkeep", "contractors", "bills"]);
-    expect(viewsFor(ACCOUNTANT)).toEqual(["problems", "upkeep", "contractors", "bills"]);
+    // The board's contractor list sits under Find a Contractor; the accountant keeps the tab.
+    expect(viewsFor(BOARD)).toEqual(["problems", "upkeep"]);
+    expect(viewsFor(ACCOUNTANT)).toEqual(["problems", "upkeep", "contractors"]);
     expect(viewsFor(OWNER)).toEqual(["problems", "upkeep"]);
   });
 
@@ -30,7 +31,7 @@ describe("views", () => {
     expect(resolveView("bills", OWNER)).toBe("problems");
     expect(resolveView("nonsense", BOARD)).toBe("problems");
     expect(resolveView("today", BOARD)).toBe("problems");
-    expect(resolveView("bills", ACCOUNTANT)).toBe("bills");
+    expect(resolveView("bills", ACCOUNTANT)).toBe("problems");
   });
 });
 

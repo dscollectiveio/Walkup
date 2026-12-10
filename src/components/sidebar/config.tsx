@@ -18,7 +18,6 @@ import {
   UserCog,
   PiggyBank,
   Scale,
-  FlaskConical,
   type LucideIcon,
 } from "lucide-react";
 import type { AppRole } from "@/lib/access/outside-roles";
@@ -79,10 +78,10 @@ export const NAV_GROUPS: NavGroupConfig[] = [
   {
     label: "Finances & Dues",
     items: [
+      { href: "/dues", label: "HOA Dues", icon: HandCoins, tourId: "dues" },
       { href: "/bank-feed", label: "Bank Feed & Transactions", icon: Landmark, badgeKey: "uncategorized", tourId: "bank-feed" },
       { href: "/financial-statements", label: "Financial Statements", icon: FileBarChart, tourId: "financial-statements" },
       { href: "/budget", label: "Budget & Spending", icon: BarChart3, badgeKey: "uncategorized", tourId: "budget" },
-      { href: "/dues", label: "HOA Dues", icon: HandCoins, tourId: "dues" },
     ],
   },
   {
@@ -93,10 +92,9 @@ export const NAV_GROUPS: NavGroupConfig[] = [
     ],
   },
   {
-    label: "Building",
+    label: "Maintenance",
     items: [
-      { href: "/building", label: "Building & Owners", icon: Building2, tourId: "building" },
-      { href: "/access", label: "People & Access", icon: UserCog, tourId: "access" },
+      { href: "/repairs/find", label: "Find a Contractor", icon: UserSearch, tourId: "find-contractor" },
       {
         href: "/repairs",
         label: "Repairs & Upkeep",
@@ -107,15 +105,21 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         activePrefixes: ["/repairs", "/maintenance", "/contractors", "/bills"],
         excludePrefixes: ["/repairs/find"],
       },
-      { href: "/repairs/find", label: "Find a Contractor", icon: UserSearch, tourId: "find-contractor" },
+    ],
+  },
+  {
+    label: "Building",
+    items: [
+      { href: "/building", label: "Building & Owners", icon: Building2, tourId: "building" },
+      { href: "/access", label: "People & Access", icon: UserCog, tourId: "access" },
       { href: "/documents", label: "Documents", icon: Folder, tourId: "documents" },
     ],
   },
 ];
 
-// Nothing trails the groups for staff now that Documents sits under Building;
+// Nothing trails the groups for staff;
 // owners still get their own trailing run (OWNER_TRAILING_NAV).
-export const TRAILING_NAV: NavItemConfig[] = [{ href: "/test-space", label: "Test Space", icon: FlaskConical }];
+export const TRAILING_NAV: NavItemConfig[] = [];
 
 /**
  * Walkup's own plan (subscriptions plan 2.9). Board admins only: other board
@@ -272,7 +276,8 @@ const EXTRA_TITLES: { prefix: string; label: string }[] = [
   { prefix: "/building/import", label: "Import" },
   { prefix: "/dues/send", label: "Review emails" },
   { prefix: "/dues/statements", label: "Owner statements" },
-  { prefix: "/dues/email", label: "Email from Walkup" },
+  { prefix: "/dues/settings", label: "Dues settings" },
+  { prefix: "/dues/email", label: "Dues settings" },
   { prefix: "/insurance/policies/", label: "Policy" },
   { prefix: "/insurance/import", label: "Import insurance" },
   { prefix: "/insurance/compare", label: "Compare quotes" },

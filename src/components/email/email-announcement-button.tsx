@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { prepareAnnouncementEmail } from "@/app/dues/email-actions";
 
 /**
- * "Email this to owners" for a posted announcement (money spec 5.1). Prepares
+ * "Email to owners" for a posted announcement (money spec 5.1). Prepares
  * the drafts and opens the review page; nothing is sent until a board admin
  * presses Send there. Board only: the action refuses anyone else.
  */
@@ -26,9 +26,9 @@ export function EmailAnnouncementButton({ announcementId }: { announcementId: st
             else router.push(`/dues/send/${res.batchId}`);
           });
         }}
-        className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-line-strong bg-paper px-3 text-[13px] font-medium text-ink hover:bg-fill disabled:opacity-60"
+        className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-ink px-3 text-[13px] font-medium text-paper hover:bg-ink-mid disabled:opacity-60"
       >
-        {pending ? "Preparing..." : "Email this to owners"}
+        {pending ? "Preparing..." : "Email to owners"}
       </button>
       {error ? (
         <span role="alert" className="text-[13px] text-bad-text">

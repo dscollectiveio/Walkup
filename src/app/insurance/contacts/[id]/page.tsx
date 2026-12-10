@@ -14,7 +14,7 @@ import { CONTACT_KIND_LABEL, contactSourceBadge, hostOf } from "../../quote-help
 import { MessageList } from "../../tabs/message-list";
 import { QuoteGroups } from "../../tabs/quote-groups";
 import { RequestRows } from "../../tabs/request-rows";
-import { WriteEmailMenu } from "../../tabs/quotes";
+import { WriteEmailMenu } from "../../tabs/sent";
 import { ContactActionsBar } from "./contact-actions-bar";
 import { mailtoLink } from "@/lib/email/mailto";
 import { safeHttpUrl } from "@/lib/security/safe-url";
@@ -52,7 +52,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="space-y-6">
-      <BackLink href="/insurance?view=market">Marketplace</BackLink>
+      <BackLink href="/insurance?view=market">Get quotes</BackLink>
 
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">

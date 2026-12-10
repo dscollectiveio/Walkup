@@ -7,7 +7,7 @@ import { formatMoney } from "@/lib/insurance/format";
 import {
   adminNames, fundsTotal, loadFacts, type InsuranceContext, type PolicyWithStatus, type Supabase,
 } from "@/lib/insurance/queries";
-import { addDays, roundUpTo10k } from "./quote-helpers";
+import { addDays, dedupeContacts, roundUpTo10k } from "./quote-helpers";
 
 /**
  * What the Quotes & emails tab, the request flow and the Marketplace load
@@ -50,7 +50,7 @@ export async function loadContacts(supabase: Supabase, associationId: string): P
     .is("archived_at", null)
     .order("is_current_agent", { ascending: false })
     .order("name");
-  return (data ?? []) as unknown as ContactRow[];
+  return dedupeContacts((data ?? []) as unknown as ContactRow[]);
 }
 
 export interface RequestRow {

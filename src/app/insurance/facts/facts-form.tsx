@@ -353,8 +353,8 @@ export function FactsForm({
             {pending ? "Saving…" : only ? "Save answers" : "Save facts"}
           </button>
           {only ? (
-            <Link href="/insurance?open=check#coverage-check" className={`${btnGhost} ${oneByOne ? "max-sm:hidden" : ""}`}>
-              Back to the coverage check
+            <Link href="/insurance#needs-attention" className={`${btnGhost} ${oneByOne ? "max-sm:hidden" : ""}`}>
+              Back to Insurance
             </Link>
           ) : null}
         </div>

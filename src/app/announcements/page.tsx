@@ -56,7 +56,7 @@ export default async function AnnouncementsPage({ searchParams }: { searchParams
         ) : (
           <div className="space-y-3">
             {sortAnnouncements(result.rows).map((r) => (
-              <section key={r.id} className="overflow-hidden rounded-xl border border-line bg-paper">
+              <section key={r.id} className="rounded-xl border border-line bg-paper">
                 <AnnouncementItem row={r} unread={result.unread.has(r.id)} todayIso={today} band />
               </section>
             ))}
@@ -142,7 +142,7 @@ export default async function AnnouncementsPage({ searchParams }: { searchParams
             const s = stats.get(r.id);
             const ended = r.expires_on !== null && r.expires_on < today && r.status === "published";
             return (
-              <section key={r.id} className="overflow-hidden rounded-xl border border-line bg-paper">
+              <section key={r.id} className="rounded-xl border border-line bg-paper">
                 <AnnouncementItem
                   row={r}
                   unread={false}

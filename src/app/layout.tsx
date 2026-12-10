@@ -1,3 +1,4 @@
+import { FooterDisclaimer } from "@/components/footer-disclaimer";
 import type { Metadata, Viewport } from "next";
 import { Outfit } from "next/font/google";
 import { SITE_URL } from "@/lib/site-config";
@@ -172,10 +173,7 @@ export default async function RootLayout({
           }
           footer={
             <footer className="mx-auto max-w-[1100px] px-6 pb-12 text-[11px] leading-relaxed text-mute-soft min-[900px]:px-8">
-            <p className="max-w-3xl">
-              Walkup isn&rsquo;t an accountant or lawyer. Have one review these
-              before you rely on them for filings.
-            </p>
+            <FooterDisclaimer />
             <p className="mt-3 space-x-3">
               <Link href="/security" className="underline-offset-2 hover:underline">
                 Security

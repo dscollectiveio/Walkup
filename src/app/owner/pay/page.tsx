@@ -1,3 +1,4 @@
+import { dueDaySentence } from "@/lib/dues/installments";
 import { createClient } from "@/lib/supabase/server";
 import { Answer, Card, Empty } from "@/components/ui";
 import { ContactLine } from "@/components/owner/contact-line";
@@ -97,6 +98,9 @@ export default async function OwnerPayPage({ searchParams }: { searchParams: Pro
         dues_mailing_address: string | null;
       }
     | undefined;
+  // Its own read, so a database without the due-day column (0100) still shows the page; the day then reads as 1.
+  const { data: dueDayRows } = await supabase.from("associations").select("dues_due_day").eq("id", viewer.associationId).limit(1);
+  const dueDay = Number(dueDayRows?.[0]?.dues_due_day ?? 1);
   const configured = a ? hasPaymentDetails(a) : false;
   const myUserId = sessionRes.data?.claims?.sub ?? null;
   const unitLabel = new Map(units.map((u) => [u.id, u.label]));
@@ -202,6 +206,10 @@ export default async function OwnerPayPage({ searchParams }: { searchParams: Pro
           <div>
             <div className="divide-y divide-line">
               {fields.map((f) => (f.value?.trim() ? <CopyField key={f.label} label={f.label} value={f.value.trim()} /> : null))}
+              <div className="py-2">
+                <div className="text-[12px] text-mute">When dues are due</div>
+                <p className="text-[14px] text-ink">{dueDaySentence(dueDay)}</p>
+              </div>
               {a.dues_payment_notes?.trim() ? (
                 <div className="py-2">
                   <div className="text-[12px] text-mute">Notes from the board</div>

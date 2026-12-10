@@ -14,7 +14,7 @@ export function EditPaymentDetailsButton() {
       }}
       className={HEADER_BUTTON}
     >
-      Edit or Add Payment Details
+      Edit
     </button>
   );
 }

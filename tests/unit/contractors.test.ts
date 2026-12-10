@@ -41,8 +41,8 @@ describe("Google places helpers", () => {
 });
 
 describe("trade list", () => {
-  it("has 30 trades with unique slugs and leaves Other out of search", () => {
-    expect(TRADES).toHaveLength(30);
+  it("has 31 trades with unique slugs and leaves Other out of search", () => {
+    expect(TRADES).toHaveLength(31);
     expect(new Set(TRADES.map((t) => t.slug)).size).toBe(TRADES.length);
     expect(TRADE_SLUGS).toEqual(TRADES.map((t) => t.slug));
     expect(SEARCHABLE_TRADES.some((t) => t.slug === "other")).toBe(false);

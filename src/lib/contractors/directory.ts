@@ -30,9 +30,10 @@ type Raw = string | string[] | undefined;
 const first = (v: Raw): string | undefined => (Array.isArray(v) ? v[0] : v);
 const all = (v: Raw): string[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]);
 
-export function parseDirectoryParams(sp: { q?: Raw; trade?: Raw; status?: Raw; sort?: Raw; archived?: Raw }): DirectoryParams {
+// The kind-of-work filter is `work`, not `trade`: the Find a Contractor page, where the directory sits, uses `trade` for its own search.
+export function parseDirectoryParams(sp: { q?: Raw; work?: Raw; status?: Raw; sort?: Raw; archived?: Raw }): DirectoryParams {
   const q = (first(sp.q) ?? "").trim().slice(0, 100);
-  const trades = [...new Set(all(sp.trade).filter((t) => isTradeSlug(t)))];
+  const trades = [...new Set(all(sp.work).filter((t) => isTradeSlug(t)))];
   const status = STATUSES.find((s) => s === first(sp.status)) ?? null;
   const sort = CONTRACTOR_SORTS.find((s) => s === first(sp.sort)) ?? "status";
   return { q, trades, status, sort, archived: first(sp.archived) === "1" };
@@ -42,14 +43,25 @@ export function hasDirectoryFilters(p: DirectoryParams): boolean {
   return p.q !== "" || p.trades.length > 0 || p.status !== null || p.archived;
 }
 
-export function directoryHref(p: DirectoryParams): string {
-  const q = new URLSearchParams({ view: "contractors" });
+/** Where the directory is shown: its path, and any query the page needs to keep (the Repairs tab, or the Find page's own search). */
+export interface DirectoryHome {
+  path: string;
+  keep: [string, string][];
+}
+/** The directory on the Find a Contractor page (the board's). */
+export const FIND_HOME: DirectoryHome = { path: "/repairs/find", keep: [] };
+/** The directory as a tab of Repairs & Upkeep (for roles without the Find page). */
+export const REPAIRS_HOME: DirectoryHome = { path: "/repairs", keep: [["view", "contractors"]] };
+
+export function directoryHref(p: DirectoryParams, home: DirectoryHome = FIND_HOME): string {
+  const q = new URLSearchParams(home.keep);
   if (p.q) q.set("q", p.q);
-  for (const t of p.trades) q.append("trade", t);
+  for (const t of p.trades) q.append("work", t);
   if (p.status) q.set("status", p.status);
   if (p.sort !== "status") q.set("sort", p.sort);
   if (p.archived) q.set("archived", "1");
-  return `/repairs?${q.toString()}`;
+  const s = q.toString();
+  return s ? `${home.path}?${s}` : home.path;
 }
 
 export interface DirectoryRow {

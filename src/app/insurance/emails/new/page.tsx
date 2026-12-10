@@ -22,14 +22,14 @@ const CHANGE_KINDS = ["add_coverage", "raise_limit", "change_deductible", "add_a
 /**
  * /insurance/emails/new (insurance-spec §9.7.1): who and what, then the
  * draft. Query: ?kind=&contact=&policy=&claim=&finding=&request=&quote=
- * &owner_request=&change=&question=own.
+ * &owner_request=&change=&question=own&findings=id,id (one email listing several coverage-check questions).
  */
 export default async function ComposePage({
   searchParams,
 }: {
   searchParams: Promise<{
     kind?: string; contact?: string; policy?: string; claim?: string; finding?: string; request?: string;
-    quote?: string; owner_request?: string; change?: string; question?: string;
+    quote?: string; owner_request?: string; change?: string; question?: string; findings?: string;
   }>;
 }) {
   const sp = await searchParams;
@@ -67,11 +67,15 @@ export default async function ComposePage({
   const ownerName = or ? (Array.isArray(or.persons) ? or.persons[0]?.full_name : or.persons?.full_name) ?? "An owner" : null;
 
   const kind: ComposeKind = (KINDS as string[]).includes(sp.kind ?? "") ? (sp.kind as ComposeKind) : "coverage_question";
+  // "Email your agent" on Your coverage: every open question in one email, numbered, in the board's own words box.
+  const wantedIds = new Set((sp.findings ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+  const asked = check.findings.filter((f) => !f.dismissed && wantedIds.has(f.id) && (f.question ?? f.title));
+  const manyQuestions = asked.length > 0 ? asked.map((f, i) => `${i + 1}. ${f.question ?? f.title}`).join("\n").slice(0, 1900) : null;
   const contactId = isUuid(sp.contact) && contacts.some((c) => c.id === sp.contact) ? sp.contact : null;
 
   return (
     <div className="space-y-4">
-      <BackLink href="/insurance?view=quotes">Insurance</BackLink>
+      <BackLink href="/insurance?view=market">Insurance</BackLink>
       <ComposeForm
         initialKind={kind}
         contacts={contacts.map((c) => ({ id: c.id, name: c.name, email: c.email, isCurrentAgent: c.is_current_agent }))}
@@ -88,7 +92,8 @@ export default async function ComposePage({
           .filter((f) => !f.dismissed && (f.severity === "gap" || f.severity === "ask"))
           .map((f) => ({ id: f.id, label: f.title, policyId: f.policyId }))}
         defaultFindingId={sp.finding ?? null}
-        ownQuestion={sp.question === "own"}
+        ownQuestion={sp.question === "own" || !!manyQuestions}
+        defaultQuestion={manyQuestions}
         requests={requests
           .filter((r) => r.status === "sent" && r.sent_at)
           .map((r) => ({ id: r.id, label: `${r.contactName}: ${r.coverages.map(coverageShort).join(", ")} (sent ${longDate(r.sent_at as string)})`, contactId: r.contact_id }))}

@@ -57,7 +57,7 @@ export function buildReport(statements: Statement[], opts: { compare?: boolean; 
  * The email body: plain text (a mailto link can't carry formatting), laid out so it reads well in any mail app.
  * A summary first, the month-by-month totals when there are several periods, then one line per account.
  */
-export function emailDraft(report: Report, mode: ReportMode): string {
+export function emailDraft(report: Report, mode: ReportMode, opts: { attached?: boolean } = {}): string {
   const multi = report.labels.length > 1;
   const title = mode === "full" ? "Profit & Loss" : "Expenses";
   const fmt = (n: number | null) => (n === null ? "—" : money(n));
@@ -83,6 +83,9 @@ export function emailDraft(report: Report, mode: ReportMode): string {
     : fmt(Math.abs(net));
 
   const out: string[] = [report.associationName, `${title} · ${report.rangeLabel}`, rule, ""];
+  if (opts.attached) {
+    out.push(`Attached is the PDF of the ${title} for ${report.rangeLabel}. The main figures are below.`, "");
+  }
 
   out.push("AT A GLANCE");
   if (report.compare) out.push(`${report.labels[0]} vs. ${report.labels[1]}`);
@@ -112,13 +115,30 @@ export function emailDraft(report: Report, mode: ReportMode): string {
   if (mode === "full") block("INCOME", report.income);
   block("EXPENSES", report.expenses);
 
-  out.push(rule, "Prepared with Walkup from posted bank transactions.", "A PDF copy is available from the Financial Statements page if you'd like to attach it.");
+  out.push(
+    rule,
+    "Prepared with Walkup from posted bank transactions.",
+    opts.attached
+      ? "The attached PDF has the same figures, laid out for printing."
+      : "A PDF copy is available from the Financial Statements page if you'd like to attach it.",
+  );
   return out.join("\n");
 }
 
-export function emailHref(report: Report, mode: ReportMode): string {
+/** The PDF's file name, the same for the download and for the email attachment. */
+export function reportFilename(report: Report, mode: ReportMode): string {
   const title = mode === "full" ? "Profit & Loss" : "Expenses";
-  const subject = `${report.associationName}: ${title}, ${report.rangeLabel}`;
+  return `${report.associationName} - ${title} - ${report.rangeLabel}.pdf`.replace(/[/\\?%*:|"<>]/g, "-");
+}
+
+export function emailSubject(report: Report, mode: ReportMode): string {
+  const title = mode === "full" ? "Profit & Loss" : "Expenses";
+  return `${report.associationName}: ${title}, ${report.rangeLabel}`;
+}
+
+/** The fallback when Walkup can't send: a draft for your own mail app, which can't carry the PDF. */
+export function emailHref(report: Report, mode: ReportMode): string {
+  const subject = emailSubject(report, mode);
   return mailtoHref(null, subject, emailDraft(report, mode));
 }
 

@@ -71,13 +71,17 @@ describe("GET /api/cron/email-reminders", () => {
 
   it("runs the rules, sends, purges, and reports counts only", async () => {
     serviceRpc.mockImplementation(async (name: string) =>
-      name === "email_run_rules" ? { data: [{ association_id: "a", batch_id: "b", queued: 2 }], error: null } : { data: 4, error: null },
+      name === "email_run_rules"
+        ? { data: [{ association_id: "a", batch_id: "b", queued: 2 }], error: null }
+        : name === "email_run_statement_rule"
+          ? { data: [{ association_id: "a", batch_id: "c", queued: 3 }], error: null }
+          : { data: 4, error: null },
     );
     runSender.mockResolvedValue({ sent: 2, failed: 0, skipped: 0, remaining: false, stoppedBecause: "empty" });
     const res = await call("Bearer cron-secret");
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toEqual({ rules: [{ queued: 2 }], sent: 2, failed: 0, remaining: false, stoppedBecause: "empty", purged: 4 });
+    expect(body).toEqual({ rules: [{ queued: 2 }], statements: [{ queued: 3 }], sent: 2, failed: 0, remaining: false, stoppedBecause: "empty", purged: 4 });
     expect(JSON.stringify(body)).not.toMatch(/example|@|batch_id|association_id/);
     expect(serviceRpc).toHaveBeenCalledWith("email_run_rules", { p_today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
     expect(serviceRpc).toHaveBeenCalledWith("email_purge", { p_months: 24 });

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
-import { addEntry, historyLabel, parseHistory, type HistoryEntry } from "@/lib/contractors/search-history";
+import Link from "next/link";
+import { addEntry, historyLabel, parseHistory, recentLabel, type HistoryEntry } from "@/lib/contractors/search-history";
 
 const KEY = "walkup:find-history";
 const EVENT = "walkup:find-history-changed";
@@ -16,13 +16,12 @@ function read(): string | null {
 }
 
 /**
- * "Previous searches": a dropdown of the searches this person has run, kept in their own browser
- * (nothing is sent anywhere). Picking one runs it again. The search on the page now is added to the
+ * "Recent:" chips for the searches this person has run, kept in their own browser
+ * (nothing is sent anywhere). A chip runs it again. The search on the page now is added to the
  * list as it opens; the list shows only searches for the same problem or job. Storage being
  * unavailable just means there is no history.
  */
 export function PreviousSearches({ job, current }: { job: string; current: Omit<HistoryEntry, "at"> | null }) {
-  const router = useRouter();
   const raw = useSyncExternalStore(
     (notify) => {
       window.addEventListener(EVENT, notify);
@@ -61,38 +60,20 @@ export function PreviousSearches({ job, current }: { job: string; current: Omit<
     }
   }
 
+  if (entries.length === 0) return null;
+  const chip =
+    "inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded-full border border-line-strong bg-paper px-3 text-[12px] font-medium text-ink hover:bg-fill";
   return (
-    <div className="border-t border-line pt-4">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-mute">Previous searches</p>
-      {entries.length === 0 ? (
-        <p className="mt-1 text-[13px] text-mute">Your searches will be listed here so you can run one again.</p>
-      ) : (
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <div className="min-w-[16rem] flex-1">
-            <label htmlFor="find-history" className="sr-only">
-              Run a previous search again
-            </label>
-            <select
-              id="find-history"
-              value=""
-              onChange={(e) => {
-                if (e.target.value) router.push(e.target.value);
-              }}
-              className="block min-h-[44px] sm:min-h-[40px] w-full rounded-lg border border-line-strong bg-paper px-3 text-[16px] text-ink sm:text-[14px]"
-            >
-              <option value="">History: {entries.length} previous {entries.length === 1 ? "search" : "searches"}. Choose one to run it again.</option>
-              {entries.map((e) => (
-                <option key={e.href} value={e.href}>
-                  {historyLabel(e)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button type="button" onClick={clear} className="text-[12px] font-medium text-ink underline underline-offset-2 hover:text-ink-mid">
-            Clear history
-          </button>
-        </div>
-      )}
+    <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+      <span className="text-[12px] text-mute">Recent:</span>
+      {entries.slice(0, 4).map((e) => (
+        <Link key={e.href} href={e.href} title={historyLabel(e)} className={chip}>
+          {recentLabel(e)}
+        </Link>
+      ))}
+      <button type="button" onClick={clear} className="inline-flex min-h-[44px] items-center px-1 text-[12px] font-medium text-ink underline underline-offset-2 hover:text-ink-mid sm:min-h-[32px]">
+        Clear
+      </button>
     </div>
   );
 }

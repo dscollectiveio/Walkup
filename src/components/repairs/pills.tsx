@@ -17,9 +17,13 @@ const TONE: Record<PillTone, string> = {
   outline: "border-line-strong bg-paper text-mute",
 };
 
-export function Pill({ tone = "neutral", children }: { tone?: PillTone; children: React.ReactNode }) {
+export function Pill({ tone = "neutral", wrap = false, children }: { tone?: PillTone; /** Let long text wrap inside the pill instead of running past its column. */ wrap?: boolean; children: React.ReactNode }) {
   return (
-    <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${TONE[tone]}`}>
+    <span
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+        wrap ? "max-w-full rounded-xl text-center leading-snug" : "whitespace-nowrap"
+      } ${TONE[tone]}`}
+    >
       {children}
     </span>
   );

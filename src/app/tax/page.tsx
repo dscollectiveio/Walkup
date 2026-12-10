@@ -151,7 +151,7 @@ const deadlineKey = (formCode: string, taxYear: number, vendorId: string | null)
 /** How the registry wants a form's links read: about, form, instructions, file online, … */
 const LINK_KIND_ORDER: LinkKind[] = ["about", "form", "instructions", "file_online", "order_paper", "guidance", "law"];
 
-/** Plain names for the stored rules, for "Where these tax rules come from". Falls back to the key. */
+/** Plain names for the stored rules, for "How these numbers are set". Falls back to the key. */
 const PARAMETER_LABEL: Record<string, string> = {
   form_1120h_rate_condo: "Tax rate on income that isn't owner fees",
   form_1120h_specific_deduction: "Allowance every association gets",
@@ -357,7 +357,7 @@ function cardViewFor(ctx: TaxContext, o: FormOutcome, canWrite: boolean): FormCa
     formCode: o.formCode,
     taxYear: o.taxYear,
     vendorId,
-    title: `${o.name} · ${o.taxYear}`,
+    title: o.formCode === "il_sos_annual_report" ? o.name : `${o.name} · tax year ${o.taxYear}`,
     plain: FORM_PLAIN[o.formCode],
     determination: o.determination,
     reason: o.reason,
@@ -453,6 +453,8 @@ function boardDraft(ctx: TaxContext, taxUrl: string, senderName: string): { subj
   ];
   return { subject, body: lines.join("\n") };
 }
+
+const whole = (x: number) => `${Math.round(x * 100)}%`;
 
 export default async function TaxPage({ searchParams }: { searchParams: Promise<{ fy?: string }> }) {
   const { fy: fyParam } = await searchParams;
@@ -634,6 +636,9 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
     result = null;
   }
 
+  // Never show a failed read as "$0": the check says it couldn't load instead (ctx.figuresFailed).
+  if (ctx.figuresFailed) result = null;
+
   // The 1099 threshold is read from tax_parameters and never hardcoded
   // (CLAUDE.md invariant 8), as of Dec 31 of the payment year. If it's
   // missing, the section says so instead of assuming a number.
@@ -678,6 +683,18 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
       return 0;
     });
   const started1120h = ctx.startedForms.find((f) => f.formCode === "irs_1120h" && (f.fiscalYearId === fy.id || f.taxYear === ctx.fiscalYear.taxYear)) ?? null;
+  // An unfiled return for a year that has ended stays visible even after the date list rolls on (it drops
+  // a date 120 days after it passes). "All set" must never show while one is open.
+  const returnYear = ctx.fiscalYear.taxYear;
+  const endMonth = Number(ctx.fiscalYear.ends_on.slice(5, 7)) - 1;
+  const returnDueEstimate =
+    endMonth === 5 ? null : new Date(Date.UTC(Number(ctx.fiscalYear.ends_on.slice(0, 4)), endMonth + 4, 15)).toISOString().slice(0, 10);
+  const returnFiled = ctx.startedForms.some((f) => f.formCode === "irs_1120h" && f.taxYear === returnYear && f.status === "filed");
+  const returnOpen =
+    ctx.fiscalYear.ends_on < ctx.todayIso &&
+    !returnFiled &&
+    !ctx.locked1120hFiscalYearIds.includes(fy.id) &&
+    !ctx.deadlines.some((d) => d.key === `irs_1120h:${returnYear}`);
   const headsUpHref = ctx.accountant
     ? (() => {
         const draft = accountantEmail(headsUpInput(ctx, result, senderName));
@@ -698,7 +715,33 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
         ) : null}
       </div>
 
+      {returnOpen ? (
+        <Answer
+          status="bad"
+          headline={`The ${returnYear} federal return (Form 1120-H) isn't marked filed`}
+          detail={`${
+            returnDueEstimate
+              ? `For a calendar-style year it was due around ${dateWords(returnDueEstimate)} (Walkup's estimate, not checked by a person). `
+              : "Ask your CPA when it was due. "
+          }If your accountant already filed it, open the form and mark it filed so this clears. If not, ask your CPA what to do now.`}
+        >
+          <a href={started1120h ? `/tax/forms/${started1120h.id}` : "#forms"} className={btnSecondary}>
+            Open Form 1120-H
+          </a>
+        </Answer>
+      ) : null}
+
+      {ctx.figuresFailed ? (
+        <Answer
+          status="attention"
+          headline="We couldn't load your income and spending just now"
+          detail="Refresh the page. If this keeps happening, ask your accountant to check the figures with you. Nothing below that depends on those figures is shown until they load."
+        />
+      ) : null}
+
       <SetupChecklist
+        allClear={!returnOpen && !ctx.figuresFailed}
+        figuresFailed={ctx.figuresFailed}
         ein={Boolean(ctx.association.ein)}
         incomeAccounts={ctx.incomeAccounts.length}
         unconfirmedIncome={thisYear.unconfirmedIncomeAccounts.length}
@@ -748,14 +791,6 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
         </CollapsibleCard>
       </section>
 
-      <div id="accountant">
-        <AccountantCard
-          accountant={ctx.accountant ? { fullName: ctx.accountant.fullName, firm: ctx.accountant.firm, email: ctx.accountant.email } : null}
-          canWrite={canWrite}
-          headsUpHref={headsUpHref}
-        />
-      </div>
-
       <CollapsibleCard
         title="Your income, classified"
         hint="The 1120-H tests depend on which income is from members (dues, assessments) and which isn't (interest, rentals). Walkup suggests a classification; a board member confirms each one once."
@@ -780,12 +815,25 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
         )}
       </CollapsibleCard>
 
+      <div id="accountant">
+        <AccountantCard
+          accountant={ctx.accountant ? { fullName: ctx.accountant.fullName, firm: ctx.accountant.firm, email: ctx.accountant.email } : null}
+          canWrite={canWrite}
+          headsUpHref={headsUpHref}
+        />
+      </div>
+
       <div className="border-t border-line pt-6">
-        <h2 className="text-[16px] font-bold tracking-tight text-ink">1120-H check</h2>
+        <h2 className="text-[16px] font-bold tracking-tight text-ink">Do we qualify for the short form?</h2>
         <p className="mt-1 text-mute">
           Associations like yours can use a short tax form{" "}
-          <Jargon term="Form 1120-H">instead of a full company return</Jargon>,
-          as long as two rules are met. This runs all year from your records.
+          <Jargon term="Form 1120-H">instead of a full company return</Jargon>, as long as two rules are met: owner fees are at least{" "}
+          {whole(ctx.input.parameters.find((p) => p.key === "form_1120h_income_test")?.value ?? 0.6)} of income, and at least{" "}
+          {whole(ctx.input.parameters.find((p) => p.key === "form_1120h_expenditure_test")?.value ?? 0.9)} of spending is on the building.
+          {result && result.incomeTest.ratio !== null && result.expenditureTest.ratio !== null
+            ? ` Right now: ${whole(result.incomeTest.ratio)} and ${whole(result.expenditureTest.ratio)}.`
+            : ""}{" "}
+          This runs all year from your records.
         </p>
       </div>
 
@@ -797,11 +845,11 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
         />
       ) : null}
 
-      {!result ? (
+      {ctx.figuresFailed ? null : !result ? (
         <Answer
           status="attention"
           headline="Ask your CPA: this year's tax rules aren't on file in Walkup"
-          detail={`No stored rate or threshold covers a fiscal year ending ${dateWords(ctx.fiscalYear.ends_on)}, so the check can't run. The rules Walkup has are listed under "Where these tax rules come from".`}
+          detail={`No stored rate or threshold covers a fiscal year ending ${dateWords(ctx.fiscalYear.ends_on)}, so the check can't run. The rules Walkup has are listed under "How these numbers are set".`}
         />
       ) : result.qualifies ? (
         <Answer
@@ -885,7 +933,7 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
       <ProvenancePanel rows={provenanceRows} lineIndex={lineIndex} />
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <CollapsibleCard title="Money you collected" hint="What Rule 1 is worked out from.">
+        <CollapsibleCard title="Money you collected" hint="What Rule 1 is worked out from." defaultOpen={false}>
           <ul className="divide-y divide-line text-[13px]">
             {(receipts ?? []).map((r) => (
               <li key={r.account_name} className="py-2.5">
@@ -915,7 +963,7 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
           </ul>
         </CollapsibleCard>
 
-        <CollapsibleCard title="Money you spent" hint="What Rule 2 is worked out from.">
+        <CollapsibleCard title="Money you spent" hint="What Rule 2 is worked out from." defaultOpen={false}>
           <ul className="divide-y divide-line text-[13px]">
             {(disbursements ?? []).map((d) => (
               <li key={d.account_name} className="py-2.5">
@@ -952,7 +1000,8 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
       </div>
 
       <CollapsibleCard
-        title="Where these tax rules come from"
+        title="How these numbers are set"
+        defaultOpen={false}
         hint={`Every rate and threshold is stored with the dates it applies to and its source, so an out-of-date figure is visible rather than silent. "This year" marks the rows in force for a fiscal year ending ${dateWords(ctx.fiscalYear.ends_on)} and for payments made in ${ctx.contractorYear}.`}
       >
         <ul className="divide-y divide-line text-[13px]">

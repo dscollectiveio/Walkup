@@ -22,13 +22,13 @@ import { CloseAllButton } from "./board-pieces";
 
 /**
  * Today (repairs-spec §15.1), board only: emergencies, what's new since the
- * last visit, what needs a decision, visits this week, overdue, coming up,
- * and fixed problems ready to close. The rules live in buildToday (pure,
+ * last visit, what needs a decision and visits this week. Overdue upkeep lives in the Upkeep Schedule card and overdue
+ * tickets are marked in All tickets; fixed problems ready to close are a single line with "Close all". The rules live in buildToday (pure,
  * tested); this file only loads rows.
  */
 
 /** The sections the Problems tab shows at the top. "Needs a decision" and "Coming up" are left out. */
-const SHOWN_SECTIONS: readonly TodaySection[] = ["emergencies", "new", "visits", "overdue", "close"];
+const SHOWN_SECTIONS: readonly TodaySection[] = ["emergencies", "new", "visits"];
 
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
 
@@ -162,6 +162,7 @@ export async function TodayView({ supabase, viewer, since }: { supabase: Supabas
             archived_at: null,
             inUse,
             tradeNeedsLicense: trades.some((s) => tradeBySlug(s)?.licenseTypical),
+            trades,
           },
           today,
         ).items,
@@ -196,6 +197,8 @@ export async function TodayView({ supabase, viewer, since }: { supabase: Supabas
   });
 
   const shownEmpty = SHOWN_SECTIONS.every((s) => sections[s].length === 0);
+  // The "Ready to close" card is gone; its one action stays as a quiet line so fixed problems can still be closed in one go.
+  const closeRow = sections.close[0] ?? null;
 
   return (
     <div className="space-y-6">
@@ -240,6 +243,18 @@ export async function TodayView({ supabase, viewer, since }: { supabase: Supabas
           }
         />
       </section>
+
+      {closeRow?.ticketIds ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-paper px-5 py-3">
+          <p className="text-[13px] text-ink">
+            {closeRow.title}{" "}
+            <Link href={closeRow.href} className="underline underline-offset-2">
+              See them
+            </Link>
+          </p>
+          <CloseAllButton ids={closeRow.ticketIds} />
+        </div>
+      ) : null}
 
       {shownEmpty ? null : (
         SHOWN_SECTIONS.filter((s) => sections[s].length > 0).map((s) =>

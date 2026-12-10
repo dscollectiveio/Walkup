@@ -76,7 +76,7 @@ export default async function NewQuotePage({
 
   return (
     <div className="space-y-4">
-      <BackLink href="/insurance?view=quotes">Insurance</BackLink>
+      <BackLink href="/insurance?view=market">Insurance</BackLink>
       {!documentId ? (
         <Card navy title="Have the quote as a file?">
           <div className="space-y-2">

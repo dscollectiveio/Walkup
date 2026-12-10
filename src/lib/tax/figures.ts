@@ -133,8 +133,11 @@ function testsSection(ctx: FiguresContext): FiguresSection {
     for (const t of tests) {
       rows.push({
         label: t.key === "income" ? "Owner fees ÷ gross income (the income test)" : "Spending on the building ÷ total spending (the expenditure test)",
-        value: `${t.ratio === null ? `n/a, no ${t.key === "income" ? "gross income" : "spending"} recorded` : pct(t.ratio)}: ${t.passed ? "passes" : "fails"} (needs ${needs(t.threshold)})`,
-        note: `Threshold ${needs(t.threshold)} from ${t.sourceUrl ?? "tax_parameters"}: ${t.thresholdVerified ? "checked by a person" : NOT_CHECKED}`,
+        value:
+          t.ratio === null
+            ? `can't be measured yet, no ${t.key === "income" ? "income" : "spending"} recorded (needs ${needs(t.threshold)})`
+            : `${pct(t.ratio)}: ${t.passed ? "passes" : "fails"} (needs ${needs(t.threshold)})`,
+        note: `Threshold ${needs(t.threshold)} from ${t.sourceUrl ?? "the IRS rate table"}: ${t.thresholdVerified ? "checked by a person" : NOT_CHECKED}`,
       });
     }
   }
@@ -177,9 +180,9 @@ function estimateSection(ctx: FiguresContext): FiguresSection {
     title,
     rows: [
       { label: "Income that isn't owner fees", value: money(result.nonexemptIncomeCents) },
-      { label: "Specific deduction", value: `−${money(result.specificDeductionCents)}`, note: `From tax_parameters: ${checked}` },
+      { label: "Specific deduction", value: `−${money(result.specificDeductionCents)}`, note: `From the IRS rate table: ${checked}` },
       { label: "Taxable income (estimate)", value: money(result.taxableIncomeCents) },
-      { label: "Rate", value: needs(result.rate), note: `Condominium and residential associations; timeshares differ. Ask your CPA. From tax_parameters: ${checked}` },
+      { label: "Rate", value: needs(result.rate), note: `Condominium and residential associations; timeshares differ. Ask your CPA. From the IRS rate table: ${checked}` },
       {
         label: "Estimated tax before any deductions",
         value: money(result.taxDueCents),

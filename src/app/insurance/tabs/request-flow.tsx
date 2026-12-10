@@ -12,7 +12,6 @@ import { COVERAGE_FORMS, VALUATIONS } from "@/lib/insurance/fields";
 import { formatMoney, formatPercent } from "@/lib/insurance/format";
 import { createQuoteRequests } from "../request-actions";
 import { ContactDialog } from "../components/contact-dialog";
-import { DISCLAIMER } from "../components/page-header";
 import { btnGhost, btnPrimary, errorBlock, helpClass, inputClass, labelClass, linkClass } from "../components/styles";
 import type { RequestFlowData } from "../quotes-data";
 import { moneyInputText } from "../quote-helpers";
@@ -145,7 +144,7 @@ export function RequestFlow({
     start(async () => {
       const r = await createQuoteRequests({ contactIds: chosen.map((c) => c.id), payload, consent: true });
       if ("error" in r) setError(r.error);
-      else router.push(`/insurance?view=quotes&drafts=${r.messageIds.length}${r.messageIds[0] ? `&open=${r.messageIds[0]}` : ""}`);
+      else router.push(`/insurance?view=market&drafts=${r.messageIds.length}${r.messageIds[0] ? `&open=${r.messageIds[0]}` : ""}`);
     });
   }
 
@@ -174,7 +173,7 @@ export function RequestFlow({
           </h2>
           <p className="mt-1 text-[13px] text-mute">Walkup prepares an email for each contact. You send them from your own email.</p>
         </div>
-        <Link href="/insurance?view=quotes" className={btnGhost}>
+        <Link href="/insurance?view=market" className={btnGhost}>
           Close
         </Link>
       </div>
@@ -182,7 +181,7 @@ export function RequestFlow({
       <fieldset className="space-y-2">
         <legend className={sectionTitle}>Who should we ask?</legend>
         {emailable.length === 0 ? (
-          <p className="text-[13px] text-mute">None of your contacts has an email address yet. Add one below, or save an agency from the Marketplace.</p>
+          <p className="text-[13px] text-mute">None of your contacts has an email address yet. Add one below, or save an agency from Get quotes.</p>
         ) : (
           <ul className="space-y-1">
             {emailable.map((c) => (
@@ -201,7 +200,7 @@ export function RequestFlow({
         )}
         {data.contacts.length > emailable.length ? (
           <p className={helpClass}>
-            {data.contacts.length - emailable.length} saved {data.contacts.length - emailable.length === 1 ? "contact has" : "contacts have"} no email address. Open them in the Marketplace to add one.
+            {data.contacts.length - emailable.length} saved {data.contacts.length - emailable.length === 1 ? "contact has" : "contacts have"} no email address. Open them in Get quotes to add one.
           </p>
         ) : null}
         {chosen.length === 1 ? <p className={helpClass}>Asking two or three gives you something to compare.</p> : null}
@@ -227,7 +226,7 @@ export function RequestFlow({
             <label key={c.coverage} className="flex min-h-[44px] items-center gap-2 text-[13px] text-ink">
               <input type="checkbox" checked={coverages.has(c.coverage)} onChange={(e) => setCoverages((s) => toggle(s, c.coverage, e.target.checked))} />
               {c.label}
-              {c.fromCheck ? <span className="text-[12px] text-mute">from Coverage check</span> : null}
+              {c.fromCheck ? <span className="text-[12px] text-mute">from Needs attention</span> : null}
             </label>
           ))}
         </div>
@@ -354,7 +353,6 @@ export function RequestFlow({
         </span>
       </label>
 
-      <p className="text-[12px] leading-relaxed text-mute">{DISCLAIMER}</p>
 
       <div className="space-y-2">
         {error ? <p className={errorBlock}>{error}</p> : null}

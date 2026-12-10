@@ -46,6 +46,11 @@ export function parseHistory(raw: string | null): HistoryEntry[] {
   }
 }
 
+/** "Plumbing · 15 mi": the short chip on the search card. */
+export function recentLabel(e: HistoryEntry): string {
+  return `${e.phrase ? e.phrase : e.tradeLabel} \u00b7 ${e.miles} mi`;
+}
+
 /** "Plumbing, 15 miles, 4+ stars, Emergency Services (Oct 20)". */
 export function historyLabel(e: HistoryEntry): string {
   const what = e.phrase ? `"${e.phrase}"` : e.tradeLabel;

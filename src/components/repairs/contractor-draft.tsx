@@ -23,6 +23,8 @@ export function ContractorDraft(props: {
   attachments?: { documentId: string; filename: string }[];
   /** Offer "Discard this draft" (drafts only). */
   discardable?: boolean;
+  /** The quieter layout (see DraftEmail). Used on the contractors page. */
+  compact?: boolean;
   onSent?: () => void;
 }) {
   const router = useRouter();
@@ -32,9 +34,36 @@ export function ContractorDraft(props: {
 
   if (discarded) return <p className="text-[13px] text-mute">Draft discarded.</p>;
 
+  const discardButton =
+    props.discardable && !props.sentAt ? (
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const r = await discardDraft(props.messageId);
+            if ("error" in r) setError(r.error);
+            else {
+              setDiscarded(true);
+              router.refresh();
+            }
+          })
+        }
+        className={
+          props.compact
+            ? "inline text-[12px] font-medium text-bad-text underline underline-offset-2 hover:brightness-75"
+            : "min-h-[44px] text-[13px] text-bad-text underline underline-offset-2 hover:brightness-75"
+        }
+      >
+        {pending ? "Discarding…" : props.compact ? "Discard" : "Discard this draft"}
+      </button>
+    ) : null;
+
   return (
     <div className="space-y-2">
       <DraftEmail
+        compact={props.compact}
+        afterNote={props.compact ? discardButton : undefined}
         to={props.to}
         subject={props.subject}
         body={props.body}
@@ -54,25 +83,7 @@ export function ContractorDraft(props: {
           return { ok: true as const };
         }}
       />
-      {props.discardable && !props.sentAt ? (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() =>
-            start(async () => {
-              const r = await discardDraft(props.messageId);
-              if ("error" in r) setError(r.error);
-              else {
-                setDiscarded(true);
-                router.refresh();
-              }
-            })
-          }
-          className="min-h-[44px] text-[13px] text-bad-text underline underline-offset-2 hover:brightness-75"
-        >
-          {pending ? "Discarding…" : "Discard this draft"}
-        </button>
-      ) : null}
+      {props.compact ? null : discardButton}
       {error ? <p className={errorClass}>{error}</p> : null}
     </div>
   );

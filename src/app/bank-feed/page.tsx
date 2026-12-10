@@ -779,7 +779,7 @@ export default async function BankFeedPage({
                 f.kind === "reserve"
                   ? "Savings (Reserve Fund)"
                   : f.kind === "operating"
-                    ? "Day-to-day (operating)"
+                    ? "Day-to-Day (Operating)"
                     : (f.name as string),
               kind: f.kind as string,
             }))}

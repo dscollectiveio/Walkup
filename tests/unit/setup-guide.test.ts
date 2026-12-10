@@ -484,7 +484,7 @@ describe("setup guide", () => {
     );
     let step = money.find((s) => s.key === "email_sending")!;
     expect(step).toMatchObject({
-      href: "/dues/email",
+      href: "/dues/settings",
       done: false,
       informational: true,
       detail: "So reminders and statements can go out after you approve them.",

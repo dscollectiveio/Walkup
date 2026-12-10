@@ -141,3 +141,48 @@ export function hostOf(url: string): string {
     return url;
   }
 }
+
+/** The contact fields dedupeContacts reads and fills in. */
+export interface DedupeContact {
+  name: string;
+  person_name: string | null;
+  email: string | null;
+  phone: string | null;
+  website_url: string | null;
+  city: string | null;
+  state_code: string | null;
+  notes: string | null;
+  lines: string[];
+  is_current_agent: boolean;
+}
+
+const nameKey = (n: string) => n.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * One row per real contact: rows with the same name (ignoring case and punctuation) or the same email
+ * are shown once. The kept row is the current agent if one is, else the most filled in; the others'
+ * missing details and coverage lines fold into it. Display only: nothing is deleted, so requests and
+ * emails saved against the other row still point at a contact that exists.
+ */
+export function dedupeContacts<T extends DedupeContact>(rows: T[]): T[] {
+  const score = (c: T) => (c.is_current_agent ? 100 : 0) + [c.email, c.phone, c.website_url, c.person_name, c.city].filter(Boolean).length + c.lines.length / 100;
+  const groups: T[][] = [];
+  for (const row of rows) {
+    const nk = nameKey(row.name);
+    const ek = row.email?.trim().toLowerCase() || null;
+    const home = groups.find((g) => g.some((c) => (nk && nameKey(c.name) === nk) || (ek && c.email?.trim().toLowerCase() === ek)));
+    if (home) home.push(row);
+    else groups.push([row]);
+  }
+  return groups.map((g) => {
+    if (g.length === 1) return g[0];
+    const [keep, ...rest] = [...g].sort((a, b) => score(b) - score(a));
+    const merged: T = { ...keep, lines: [...keep.lines] };
+    for (const o of rest) {
+      for (const k of ["person_name", "email", "phone", "website_url", "city", "state_code", "notes"] as const) merged[k] ??= o[k];
+      for (const l of o.lines) if (!merged.lines.includes(l)) merged.lines.push(l);
+    }
+    return merged;
+  });
+}
+

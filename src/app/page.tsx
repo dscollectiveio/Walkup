@@ -46,7 +46,7 @@ import { Building, type BuildingUnit } from "@/components/home/building";
 import { Landing } from "@/components/landing/landing";
 import { Card } from "@/components/ui";
 import { aiConfigured } from "@/lib/ai/client";
-import { complianceFor, usedRecently } from "@/lib/contractors/compliance";
+import { complianceFor, isUtility, usedRecently } from "@/lib/contractors/compliance";
 import { tradeBySlug } from "@/lib/contractors/trades";
 import { finishedRuns } from "@/lib/home/finished-runs";
 import { renewalFor, withStatus } from "@/lib/insurance/status";
@@ -470,6 +470,7 @@ export default async function HomePage() {
           archived_at: (v.archived_at as string | null) ?? null,
           inUse,
           tradeNeedsLicense: trades.some((t) => tradeBySlug(t)?.licenseTypical),
+          trades,
         },
         todayLocal,
       );
@@ -630,7 +631,8 @@ export default async function HomePage() {
     vendors: contractorRows.map((c) => ({
       w9_on_file: c.v.w9_on_file === true,
       w9_received_on: (c.v.w9_received_on as string | null) ?? null,
-      is_1099_exempt: c.v.is_1099_exempt === true,
+      // A utility owes no W-9, so it never counts as missing.
+      is_1099_exempt: c.v.is_1099_exempt === true || isUtility(c.v.trades as string[] | null),
       archived_at: (c.v.archived_at as string | null) ?? null,
       inUse: c.inUse,
     })),

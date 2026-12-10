@@ -37,14 +37,19 @@ export interface ComplianceInput {
   inUse: boolean;
   /** trade.licenseTypical for any of their trades (src/lib/contractors/trades.ts). */
   tradeNeedsLicense: boolean;
+  /** Their kinds of work. A utility (ComEd, Peoples Gas) owes no paperwork at all. */
+  trades?: string[];
 }
+
+/** A utility is not hired, insured or paid on a 1099, so it is left out of every paperwork check and count. */
+export const isUtility = (trades: readonly string[] | null | undefined) => (trades ?? []).includes("utility");
 
 const TONE_RANK: Record<ComplianceTone, number> = { ok: 0, warning: 1, bad: 2 };
 
 const blank = (v: string | null | undefined) => !v || !v.trim();
 
 export function complianceFor(v: ComplianceInput, todayIso: string): { items: ComplianceItem[]; worst: ComplianceTone } {
-  if (v.archived_at || v.status === "do_not_use") return { items: [], worst: "ok" };
+  if (v.archived_at || v.status === "do_not_use" || isUtility(v.trades)) return { items: [], worst: "ok" };
   const items: ComplianceItem[] = [];
 
   if (v.insured_until) {

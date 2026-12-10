@@ -6,6 +6,7 @@ import {
   categorizeBankTransaction,
   deleteCategorizationRule,
   postBankTransaction,
+  recategorizePostedTransaction,
   unpostBankTransaction,
   type CategorizationItem,
   type PostingKind,
@@ -571,6 +572,83 @@ function CategorizeForm({
   );
 }
 
+/**
+ * Change where a posted expense or other-income row is filed, without undoing the posting first. The old entry is
+ * reversed and the row posted again under the new category, all in one step.
+ */
+function ChangePostedCategoryForm({
+  t,
+  pickers,
+  onDone,
+}: {
+  t: TransactionRecord;
+  pickers: Pickers;
+  onDone: () => void;
+}) {
+  const kind = t.posting_kind as "expense" | "income";
+  const [choice, setChoice] = useState<CategoryChoice | null>({ kind, accountId: t.account_id, unitId: null });
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const unchanged = !choice || choice.accountId === t.account_id;
+
+  const save = () => {
+    if (!choice?.accountId || unchanged) return;
+    start(async () => {
+      setError(null);
+      const res = await recategorizePostedTransaction({ transactionId: t.id, accountId: choice.accountId! });
+      if (res.error) setError(res.error);
+      else onDone();
+    });
+  };
+
+  return (
+    <div
+      className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pb-2 pl-4 pt-1"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.defaultPrevented) {
+          e.preventDefault();
+          onDone();
+        }
+      }}
+    >
+      <div className="min-w-0 flex-1 space-y-2">
+        <div className="min-w-[14rem] max-w-md">
+          <label className="block text-[12px] text-mute sm:text-[11px]">Move this posted transaction to</label>
+          <CategoryPicker
+            pickers={pickers}
+            direction={Number(t.amount) > 0 ? "in" : "out"}
+            value={choice}
+            onChange={setChoice}
+            onlyKinds={[kind]}
+            excludeAccountId={t.source_account_id}
+          />
+        </div>
+        <p className="text-[12px] text-mute sm:text-[11px]">
+          The books keep the original entry and a reversal, then record it again under the new category. Nothing is left unposted in between.
+        </p>
+        {error ? <p className="text-[12px] text-bad-text sm:text-[11px]">{error}</p> : null}
+      </div>
+      <div className="flex shrink-0 items-center justify-end gap-3">
+        <button
+          type="button"
+          onClick={onDone}
+          className="min-h-[44px] rounded-md bg-bad px-4 py-1 text-[12px] font-medium text-white hover:opacity-90 sm:min-h-0 sm:px-3"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          disabled={pending || unchanged}
+          onClick={save}
+          className="min-h-[44px] rounded-md bg-ink px-4 py-1 text-[12px] font-medium text-paper hover:bg-ink-mid disabled:opacity-50 sm:min-h-0 sm:px-3"
+        >
+          {pending ? "Saving…" : "Change category"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function TransactionRow({
   transaction: t,
   pickers,
@@ -612,6 +690,7 @@ export function TransactionRow({
   const setEditing = onEditingChange ?? setLocalEditing;
   const [busy, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [changingPosted, setChangingPosted] = useState(false);
   const amount = Number(t.amount);
   const moneyIn = amount > 0;
   const target = describeTarget(t, pickers);
@@ -625,6 +704,8 @@ export function TransactionRow({
     });
 
   const canEditRow = canEdit && !t.journal_entry_id && !t.removed_at;
+  // A posted expense or other-income row can move to another account in one step, without undoing the posting.
+  const canChangePosted = canEdit && !!t.journal_entry_id && !t.removed_at && (t.posting_kind === "expense" || t.posting_kind === "income");
   const faded = t.removed_at && !t.journal_entry_id;
   const columns = (leadingCell !== undefined ? 1 : 0) + 4 + (canEdit ? 1 : 0);
 
@@ -842,6 +923,11 @@ export function TransactionRow({
                     {toSort ? "Categorize" : "Edit"}
                   </button>
                 ) : null}
+                {canChangePosted ? (
+                  <button type="button" onClick={() => setChangingPosted(true)} className={BTN_OUTLINE}>
+                    Change category
+                  </button>
+                ) : null}
                 {t.journal_entry_id ? (
                   <button
                     type="button"
@@ -857,6 +943,14 @@ export function TransactionRow({
           </td>
         ) : null}
       </tr>
+
+      {changingPosted && canChangePosted ? (
+        <tr className={`${ROW} !border-t-0 bg-paper sm:bg-transparent sm:[&>td]:bg-paper sm:[&>td]:shadow-[inset_3px_0_0_0_var(--color-ink)]`}>
+          <td colSpan={columns} className={CELL.form}>
+            <ChangePostedCategoryForm t={t} pickers={pickers} onDone={() => setChangingPosted(false)} />
+          </td>
+        </tr>
+      ) : null}
 
       {editing ? (
         <tr

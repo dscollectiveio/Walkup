@@ -8,6 +8,8 @@ import { saveContactDetails } from "@/lib/people/contact-details";
 import { currentPeriodStart, periodLabel, perUnitAmount, type DuesFrequency } from "@/lib/dues/period";
 import { PLAN_FREQUENCIES, perPeriodCents, periodStartFor, planStartsOn } from "@/lib/dues/plan";
 import { applyCategorizations } from "@/app/bank-feed/actions";
+import { dueOnFor, installmentsDueNow } from "@/lib/dues/installments";
+import { isMatchableDescription, normalizeDescription } from "@/lib/plaid/similar";
 
 /**
  * A database error as a sentence a person can use. Messages the database raises on purpose for people (22023)
@@ -133,6 +135,8 @@ export async function chargeDuesPeriod(scheduleId: string) {
   }
   if (!units || units.length === 0) return { error: "Add the building's units first." };
 
+  const { data: dueDayRow } = await supabase.from("associations").select("dues_due_day").eq("id", schedule.association_id).limit(1);
+  const dueOn = dueOnFor(schedule.frequency as DuesFrequency, periodStart, Number(dueDayRow?.[0]?.dues_due_day ?? 1));
   const alreadyCharged = new Set((existing ?? []).map((c) => c.unit_id));
   const amount = perUnitAmount(schedule.allocation_method, Number(schedule.total_amount), units.length);
   if (amount <= 0) return { error: "The per-unit amount works out to zero." };
@@ -147,7 +151,7 @@ export async function chargeDuesPeriod(scheduleId: string) {
       p_unit_id: unit.id,
       p_charge_type: "assessment",
       p_period_start: periodStart,
-      p_due_on: periodStart,
+      p_due_on: dueOn,
       p_amount: amount,
       p_fund_id: schedule.fund_id,
       p_ar_account_id: arAccountId,
@@ -192,6 +196,10 @@ export async function updateDuesPaymentInstructions(_prev: unknown, formData: Fo
     mailing: fields.dues_mailing_address,
   });
   if (problem) return { error: problem.message, field: problem.field };
+  // The due day is one setting for the whole association; a date typed into the notes would contradict it.
+  if (fields.dues_payment_notes && /\bdue\b[^.]{0,40}\b(\d{1,2}(st|nd|rd|th)|first|monthly|quarter|annual|every)/i.test(fields.dues_payment_notes)) {
+    return { error: "Set the due day above instead of writing it in the notes, so owners see only one date.", field: "dues_payment_notes" };
+  }
   if (fields.dues_zelle_phone) fields.dues_zelle_phone = formatUsPhone(fields.dues_zelle_phone);
   if (fields.dues_routing_number) fields.dues_routing_number = fields.dues_routing_number.replace(/[\s-]/g, "");
 
@@ -295,7 +303,9 @@ export async function addUnitCharge(input: {
     amount = ruleAmount;
   }
 
-  const dueOn = input.dueOn ?? new Date().toISOString().slice(0, 10);
+  const dueOn = input.dueOn ?? buildingTodayIso();
+  // A charge is posted on its due date, never before it.
+  if (dueOn > buildingTodayIso()) return { error: "A charge can't be dated in the future. It is posted on its due date." };
   const incomeCode = input.kind === "late_fee" ? "4020" : input.kind === "special_assessment" ? "4010" : "4000";
   const [{ data: fiscalYears }, { data: accounts }, { data: funds }] = await Promise.all([
     supabase.from("fiscal_years").select("id").lte("starts_on", dueOn).gte("ends_on", dueOn).limit(1),
@@ -466,15 +476,19 @@ export async function saveUnitDues(_prev: unknown, formData: FormData) {
   const annual = Number(String(formData.get("annual_amount") ?? "").replace(/[^0-9.]/g, ""));
   const frequency = String(formData.get("frequency") ?? "") as (typeof PLAN_FREQUENCIES)[number];
   const note = String(formData.get("note") ?? "").trim() || null;
+  const startMonth = String(formData.get("starts_month") ?? "").trim();
   if (!unitId) return { error: "Choose the unit." };
   if (!Number.isFinite(annual) || annual <= 0) return { error: "Enter the yearly dues for this unit." };
   if (!PLAN_FREQUENCIES.includes(frequency)) return { error: "Choose how often this unit pays." };
+  if (startMonth && !/^\d{4}-(0[1-9]|1[0-2])$/.test(startMonth)) return { error: "Choose the month charging starts." };
 
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
   if (!associationId) return { error: "No association is visible to you." };
   const today = new Date();
   const periodStart = periodStartFor(frequency, today);
+  const yearStart = `${buildingTodayIso().slice(0, 4)}-01-01`;
+  if (startMonth && `${startMonth}-01` < yearStart) return { error: "Charging can start no earlier than January of this year." };
 
   const [{ data: funds }, { data: units }, { data: existing }, { count: chargedThisPeriod }] = await Promise.all([
     supabase.from("funds").select("id").eq("kind", "operating").limit(1),
@@ -497,7 +511,10 @@ export async function saveUnitDues(_prev: unknown, formData: FormData) {
   const fundId = funds?.[0]?.id;
   if (!fundId) return { error: "No operating fund is set up yet." };
   const label = units?.[0]?.label ?? "Unit";
-  const startsOn = planStartsOn(frequency, today, (chargedThisPeriod ?? 0) > 0);
+  // A start month the board chose is the first installment, snapped to the plan's own period. Without one, a new
+  // plan starts this period (or next if this one is charged) and a running plan keeps its start.
+  const chosen = startMonth ? periodStartFor(frequency, new Date(`${startMonth}-01T12:00:00`)) : null;
+  const startsOn = chosen ?? planStartsOn(frequency, today, (chargedThisPeriod ?? 0) > 0);
   const perPeriod = perPeriodCents(Math.round(annual * 100), frequency) / 100;
 
   const row = existing?.[0];
@@ -509,8 +526,8 @@ export async function saveUnitDues(_prev: unknown, formData: FormData) {
           total_amount: perPeriod,
           annual_amount: annual,
           note,
-          // A plan that hasn't begun yet moves with the new cadence; one already running keeps its start.
-          ...(row.starts_on > startsOn ? { starts_on: startsOn } : {}),
+          // A chosen start wins. Otherwise a plan that hasn't begun yet moves with the new cadence; one already running keeps its start.
+          ...(chosen ? { starts_on: chosen } : row.starts_on > startsOn ? { starts_on: startsOn } : {}),
         })
         .eq("id", row.id)
     : await supabase.from("assessment_schedules").insert({
@@ -536,6 +553,20 @@ export async function saveUnitDues(_prev: unknown, formData: FormData) {
 }
 
 /**
+ * The plan form's one Save: the unit's dues plan, and, when the form carries the extra reserve contribution fields,
+ * that too. The plan saves first; if the contribution then fails its error is shown and the plan stays saved.
+ */
+export async function saveDuesPlan(prev: unknown, formData: FormData): Promise<{ ok: true } | { error: string }> {
+  const plan = await saveUnitDues(prev, formData);
+  if ("error" in plan && plan.error) return { error: plan.error };
+  if (formData.has("agreed_amount")) {
+    const extra = await saveAdditionalAssessment(prev, formData);
+    if ("error" in extra && extra.error) return { error: extra.error as string };
+  }
+  return { ok: true };
+}
+
+/**
  * Charges every unit whose own plan has a period due that isn't in the books
  * yet. Running it twice is harmless — a unit already charged for the period
  * is skipped. One balanced entry per unit, memo "Dues · October 2026".
@@ -544,10 +575,9 @@ export async function chargeDueNow() {
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
   if (!associationId) return { error: "No association is visible to you." };
-  const today = new Date();
-  const todayIso = today.toISOString().slice(0, 10);
+  const todayIso = buildingTodayIso();
 
-  const [{ data: plans }, { data: accounts }] = await Promise.all([
+  const [{ data: plans }, { data: accounts }, { data: contributions }] = await Promise.all([
     supabase
       .from("assessment_schedules")
       .select("id, unit_id, frequency, total_amount, fund_id, starts_on, ends_on")
@@ -555,30 +585,45 @@ export async function chargeDueNow() {
       .eq("is_special", false)
       .or(`ends_on.is.null,ends_on.gte.${todayIso}`),
     supabase.from("accounts").select("id, code").in("code", ["1200", "4000"]).eq("is_active", true),
+    // Required extra reserve contributions whose day has come.
+    supabase
+      .from("assessment_schedules")
+      .select("id, unit_id, total_amount, charge_on")
+      .not("unit_id", "is", null)
+      .eq("is_special", true)
+      .is("ends_on", null)
+      .not("charge_on", "is", null)
+      .lte("charge_on", todayIso),
   ]);
   const ar = accounts?.find((a) => a.code === "1200")?.id;
   const income = accounts?.find((a) => a.code === "4000")?.id;
   if (!ar || !income) return { error: "The Assessments Receivable (1200) or Regular Assessments (4000) account is missing." };
-  if (!plans || plans.length === 0) return { ok: true, charged: 0, skipped: 0, errors: [] as string[] };
+  if ((!plans || plans.length === 0) && (!contributions || contributions.length === 0)) return { ok: true, charged: 0, skipped: 0, errors: [] as string[] };
 
-  const due = plans
-    .map((p) => ({
-      ...p,
-      periodStart: currentPeriodStart(p.frequency as DuesFrequency, today, p.starts_on, p.ends_on),
-    }))
-    .filter((p): p is typeof p & { periodStart: string } => p.periodStart !== null && p.total_amount !== null);
+  const { data: dueDayRow } = await supabase.from("associations").select("dues_due_day").eq("id", associationId).limit(1);
+  const dueDay = Number(dueDayRow?.[0]?.dues_due_day ?? 1);
 
+  // A period already charged to the unit, by any plan or schedule, is not charged again.
+  const unitIds = [...new Set((plans ?? []).map((p) => p.unit_id as string))];
   const { data: existing } =
-    due.length > 0
-      ? await supabase
-          .from("assessment_charges")
-          .select("schedule_id, period_start")
-          .in(
-            "schedule_id",
-            due.map((d) => d.id),
-          )
+    unitIds.length > 0
+      ? await supabase.from("assessment_charges").select("unit_id, period_start").eq("charge_type", "assessment").in("unit_id", unitIds)
       : { data: [] };
-  const already = new Set((existing ?? []).map((c) => `${c.schedule_id}:${c.period_start}`));
+  const startsByUnit = new Map<string, Set<string>>();
+  for (const c of existing ?? []) {
+    const set = startsByUnit.get(c.unit_id as string) ?? new Set<string>();
+    set.add(c.period_start as string);
+    startsByUnit.set(c.unit_id as string, set);
+  }
+
+  // Every installment since each plan started whose due date has come, never one before it.
+  const due = (plans ?? [])
+    .filter((p) => p.total_amount !== null)
+    .flatMap((p) =>
+      installmentsDueNow(p.frequency as DuesFrequency, p.starts_on, p.ends_on, todayIso, dueDay, startsByUnit.get(p.unit_id as string) ?? new Set()).map(
+        (periodStart) => ({ ...p, periodStart }),
+      ),
+    );
 
   const fyCache = new Map<string, string | null>();
   const fiscalYearFor = async (d: string) => {
@@ -593,10 +638,6 @@ export async function chargeDueNow() {
   let skipped = 0;
   const errors: string[] = [];
   for (const p of due) {
-    if (already.has(`${p.id}:${p.periodStart}`)) {
-      skipped += 1;
-      continue;
-    }
     const fy = await fiscalYearFor(p.periodStart);
     if (!fy) {
       errors.push(`No fiscal year covers ${p.periodStart}.`);
@@ -608,7 +649,7 @@ export async function chargeDueNow() {
       p_unit_id: p.unit_id,
       p_charge_type: "assessment",
       p_period_start: p.periodStart,
-      p_due_on: p.periodStart,
+      p_due_on: dueOnFor(p.frequency as DuesFrequency, p.periodStart, dueDay),
       p_amount: Number(p.total_amount),
       p_fund_id: p.fund_id,
       p_ar_account_id: ar,
@@ -617,6 +658,33 @@ export async function chargeDueNow() {
       p_memo: `Dues · ${periodLabel(p.frequency as DuesFrequency, p.periodStart)}`,
     });
     if (error) errors.push(friendly(error));
+    else charged += 1;
+  }
+
+  for (const c of contributions ?? []) {
+    const year = (c.charge_on as string).slice(0, 4);
+    const { data: already } = await supabase
+      .from("assessment_charges")
+      .select("id")
+      .eq("unit_id", c.unit_id as string)
+      .eq("charge_type", "special_assessment")
+      .eq("period_start", `${year}-01-01`)
+      .is("waived_at", null)
+      .is("written_off_at", null)
+      .limit(1);
+    if (already?.length) {
+      skipped += 1;
+      continue;
+    }
+    const res = await addUnitCharge({
+      unitId: c.unit_id as string,
+      amount: Number(c.total_amount),
+      kind: "special_assessment",
+      periodStart: `${year}-01-01`,
+      dueOn: c.charge_on as string,
+      memo: "Extra reserve contribution",
+    });
+    if (res.error) errors.push(res.error as string);
     else charged += 1;
   }
 
@@ -719,6 +787,9 @@ export async function saveAdditionalAssessment(_prev: unknown, formData: FormDat
   if (mode !== "required") {
     const result = await setAgreedAmount(unitId, amount);
     if ("error" in result) return result;
+    // A voluntary amount has no charge day; a scheduled one that was switched to voluntary or ended loses it.
+    const supabase = await createClient();
+    await supabase.from("assessment_schedules").update({ charge_on: null }).eq("unit_id", unitId).eq("is_special", true).not("charge_on", "is", null);
     revalidatePath("/dues");
     return { ok: true as const };
   }
@@ -767,15 +838,29 @@ export async function saveAdditionalAssessment(_prev: unknown, formData: FormDat
 
   const saved = await setAgreedAmount(unitId, amount);
   if ("error" in saved) return saved;
+
+  // Nothing is charged before its due date: a later date is scheduled, and charged on that day.
+  if (dueOn > todayKey) {
+    const { error: scheduleError } = await supabase
+      .from("assessment_schedules")
+      .update({ charge_on: dueOn })
+      .eq("unit_id", unitId)
+      .eq("is_special", true)
+      .is("ends_on", null);
+    if (scheduleError) return { error: friendly(scheduleError) };
+    revalidatePath("/dues");
+    return { ok: true as const };
+  }
   const charged = await addUnitCharge({
     unitId,
     amount,
     kind: "special_assessment",
     periodStart,
     dueOn,
-    memo: "Additional agreed assessment",
+    memo: "Extra reserve contribution",
   });
   if (charged.error) return { error: charged.error as string };
+  await supabase.from("assessment_schedules").update({ charge_on: null }).eq("unit_id", unitId).eq("is_special", true).is("ends_on", null);
   revalidatePath("/dues");
   return { ok: true as const };
 }
@@ -831,7 +916,7 @@ export async function recordReserveContribution(_prev: unknown, formData: FormDa
     p_association_id: associationId,
     p_fiscal_year_id: fiscalYearId,
     p_entry_date: receivedOn,
-    p_memo: `Additional agreed assessment · ${label}`,
+    p_memo: `Extra reserve contribution · ${label}`,
     p_source: "manual",
     p_lines: [
       { account_id: cash, fund_id: fundId, unit_id: unitId, debit: cents / 100 },
@@ -953,4 +1038,156 @@ export async function removePropertyManager(unitId: string): Promise<{ ok: true 
   revalidatePath("/dues");
   revalidatePath("/delinquency");
   return { ok: true };
+}
+
+/**
+ * "Not dues" on a deposit in Needs you. The deposit stays on the bank feed, uncategorized, to be booked
+ * there (interest, refunds). `always` also remembers the payer, so its next deposits never show up here.
+ */
+export async function markDepositNotDues(input: { bankTransactionId: string; always: boolean }) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Please sign in again." };
+  const associationId = await currentAssociationId(supabase);
+  if (!associationId) return { error: "No association is visible to you." };
+
+  const { data: row } = await supabase
+    .from("bank_transactions")
+    .select("id, description")
+    .eq("id", input.bankTransactionId)
+    .maybeSingle();
+  if (!row) return { error: "That deposit isn't there anymore." };
+
+  let insert: { association_id: string; created_by: string; bank_transaction_id?: string; pattern?: string };
+  if (input.always) {
+    const pattern = normalizeDescription(row.description as string);
+    if (!isMatchableDescription(pattern)) return { error: "That description is too short to remember. Use Not dues once instead." };
+    insert = { association_id: associationId, created_by: user.id, pattern };
+  } else {
+    insert = { association_id: associationId, created_by: user.id, bank_transaction_id: row.id as string };
+  }
+  const { error } = await supabase.from("dues_deposit_ignores").insert(insert);
+  if (error && error.code !== "23505") return { error: friendly(error) };
+  revalidatePath("/dues");
+  return { ok: true };
+}
+
+/** The association's one due day: every installment, reminder and owner instruction reads it. Board admin only (RLS). */
+export async function saveDuesDueDay(_prev: unknown, formData: FormData) {
+  const day = Number(String(formData.get("due_day") ?? "").trim());
+  if (!Number.isInteger(day) || day < 1 || day > 28) return { error: "Choose a day from 1 to 28, so every month has it." };
+  const supabase = await createClient();
+  const associationId = await currentAssociationId(supabase);
+  if (!associationId) return { error: "No association is visible to you." };
+  const { data, error } = await supabase.from("associations").update({ dues_due_day: day }).eq("id", associationId).select("id");
+  if (error) return { error: friendly(error) };
+  if (!data || data.length === 0) return { error: "Only a board admin can change the due day." };
+  revalidatePath("/dues");
+  revalidatePath("/owner/pay");
+  return { ok: true };
+}
+
+/** "Not dues" for deposits (one, or a whole payer group): they stop appearing in Needs you and stay on the bank feed. */
+export async function markDepositsNotDues(input: { ids: string[] }) {
+  const ids = [...new Set(input.ids)].filter((x) => typeof x === "string" && x !== "");
+  if (ids.length === 0 || ids.length > 500) return { error: "Choose at least one deposit." };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Please sign in again." };
+  const associationId = await currentAssociationId(supabase);
+  if (!associationId) return { error: "No association is visible to you." };
+  const { error } = await supabase
+    .from("dues_deposit_ignores")
+    .upsert(ids.map((id) => ({ association_id: associationId, created_by: user.id, bank_transaction_id: id })), {
+      onConflict: "association_id,bank_transaction_id",
+      ignoreDuplicates: true,
+    });
+  if (error) return { error: friendly(error) };
+  revalidatePath("/dues");
+  return { ok: true };
+}
+
+/** Takes a payer off the "never dues" list so its deposits can appear in Needs you again. Board admin only (RLS). */
+export async function removeIgnoredPayer(id: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("dues_deposit_ignores").delete().eq("id", id).not("pattern", "is", null).select("id");
+  if (error) return { error: friendly(error) };
+  if (!data || data.length === 0) return { error: "Only a board admin can remove that." };
+  revalidatePath("/dues");
+  revalidatePath("/dues/settings");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Automatic charging (migration 0101). The daily job does the charging; these
+// switch it on or off and undo one of its charges the day it was made.
+// ---------------------------------------------------------------------------
+
+export async function setAutoCharge(enabled: boolean) {
+  const supabase = await createClient();
+  const associationId = await currentAssociationId(supabase);
+  if (!associationId) return { error: "No association is visible to you." };
+  const { error } = await supabase.rpc("dues_set_auto_charge", {
+    p_association_id: associationId,
+    p_enabled: enabled,
+    p_today: buildingTodayIso(),
+  });
+  if (error) return { error: friendly(error) };
+  revalidatePath("/dues/settings");
+  revalidatePath("/dues");
+  return { ok: true as const };
+}
+
+export async function setAutoMatch(enabled: boolean) {
+  const supabase = await createClient();
+  const associationId = await currentAssociationId(supabase);
+  if (!associationId) return { error: "No association is visible to you." };
+  const { error } = await supabase.rpc("dues_set_auto_match", {
+    p_association_id: associationId,
+    p_enabled: enabled,
+    p_today: buildingTodayIso(),
+  });
+  if (error) return { error: friendly(error) };
+  revalidatePath("/dues/settings");
+  revalidatePath("/dues");
+  return { ok: true as const };
+}
+
+export async function setAutoStatements(enabled: boolean) {
+  const supabase = await createClient();
+  const associationId = await currentAssociationId(supabase);
+  if (!associationId) return { error: "No association is visible to you." };
+  const { error } = await supabase.rpc("dues_set_auto_statements", {
+    p_association_id: associationId,
+    p_enabled: enabled,
+    p_today: buildingTodayIso(),
+  });
+  if (error) return { error: error.hint === "sending_off" ? "Set up email sending first." : friendly(error) };
+  revalidatePath("/dues/settings");
+  return { ok: true as const };
+}
+
+export async function undoAutoMatch(logId: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("dues_undo_auto_match", { p_log_id: logId });
+  if (error) return { error: friendly(error) };
+  revalidatePath("/dues");
+  revalidatePath("/dues/settings");
+  revalidatePath("/bank-feed");
+  revalidatePath("/ledger");
+  return { ok: true as const };
+}
+
+export async function undoAutoCharge(logId: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("dues_undo_auto_charge", { p_log_id: logId, p_today: buildingTodayIso() });
+  if (error) return { error: friendly(error) };
+  revalidatePath("/dues");
+  revalidatePath("/dues/settings");
+  revalidatePath("/ledger");
+  return { ok: true as const };
 }

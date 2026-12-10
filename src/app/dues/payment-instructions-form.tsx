@@ -106,11 +106,12 @@ export function PaymentInstructionsForm({
           id="dues_payment_notes"
           name="dues_payment_notes"
           rows={2}
-          placeholder="e.g. Dues are due by the 5th."
+          placeholder=""
           defaultValue={instructions.dues_payment_notes ?? ""}
           className="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-[16px] text-ink min-h-[44px] sm:min-h-0 sm:text-[13px]"
         />
-        <p className="mt-1 text-[12px] text-mute">Each owner&rsquo;s instructions also say &ldquo;Put &lsquo;Unit #&rsquo; in the memo,&rdquo; with their own unit filled in.</p>
+        {fieldError("dues_payment_notes") ? <p role="alert" className="mt-1 text-[12px] text-bad-text">{fieldError("dues_payment_notes")}</p> : null}
+        <p className="mt-1 text-[12px] text-mute">Don&rsquo;t write due dates here. Owners see the due day you set above, and a second date would contradict it. Each owner&rsquo;s instructions also say &ldquo;Put &lsquo;Unit #&rsquo; in the memo,&rdquo; with their own unit filled in.</p>
       </div>
 
       {state?.error && (!state.field || state.field === "form") ? (

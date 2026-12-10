@@ -27,7 +27,7 @@ function row(over: Partial<DirectoryRow>): DirectoryRow {
 
 describe("directory params (repairs-spec §2.2)", () => {
   it("ignores invalid values", () => {
-    expect(parseDirectoryParams({ q: "  acme ", trade: ["plumbing", "nope"], status: "bad", sort: "weird", archived: "yes" })).toEqual({
+    expect(parseDirectoryParams({ q: "  acme ", work: ["plumbing", "nope"], status: "bad", sort: "weird", archived: "yes" })).toEqual({
       q: "acme",
       trades: ["plumbing"],
       status: null,
@@ -37,11 +37,11 @@ describe("directory params (repairs-spec §2.2)", () => {
   });
 
   it("round-trips through the URL", () => {
-    const p = parseDirectoryParams({ q: "roof", trade: ["roofing", "gutters"], status: "preferred", sort: "google_rating", archived: "1" });
+    const p = parseDirectoryParams({ q: "roof", work: ["roofing", "gutters"], status: "preferred", sort: "google_rating", archived: "1" });
     const href = directoryHref(p);
-    expect(href).toBe("/repairs?view=contractors&q=roof&trade=roofing&trade=gutters&status=preferred&sort=google_rating&archived=1");
+    expect(href).toBe("/repairs/find?q=roof&work=roofing&work=gutters&status=preferred&sort=google_rating&archived=1");
     const back = new URLSearchParams(href.split("?")[1]);
-    expect(parseDirectoryParams({ q: back.get("q")!, trade: back.getAll("trade"), status: back.get("status")!, sort: back.get("sort")!, archived: back.get("archived")! })).toEqual(p);
+    expect(parseDirectoryParams({ q: back.get("q")!, work: back.getAll("work"), status: back.get("status")!, sort: back.get("sort")!, archived: back.get("archived")! })).toEqual(p);
   });
 });
 

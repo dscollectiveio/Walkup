@@ -7,26 +7,24 @@ import { Card, Empty } from "@/components/ui";
 import { longDate } from "@/lib/dates";
 import { coverageShort } from "@/lib/insurance/coverage";
 import type { runCoverageCheck } from "@/lib/insurance/coverage-check";
-import { formatMoney, formatPhone, telHref } from "@/lib/insurance/format";
+import { formatPhone, telHref } from "@/lib/insurance/format";
 import { MARKET_COPY } from "@/lib/insurance/market";
 import { stateNameFor, type VerifiedAgency, type VerifiedInsurer } from "@/lib/insurance/market-verify";
-import { perUnitCost, premiumTotals } from "@/lib/insurance/premium";
 import { addressMissingCopy, adminNames, type InsuranceContext, type PolicyWithStatus, type Supabase } from "@/lib/insurance/queries";
 import { LOOKUPS } from "@/lib/insurance/statute";
-import { Disclaimer } from "../components/page-header";
-import { btnPrimary, linkClass, warningBlock } from "../components/styles";
-import { YEAR_SELECT, YearByYear, type YearRow } from "../components/year-by-year";
+import { btnPrimary, linkClass } from "../components/styles";
 import { CONTACT_KIND_LABEL, contactSourceBadge, hostOf } from "../quote-helpers";
-import { loadContacts, requestCoverages, type ContactRow } from "../quotes-data";
+import { loadContacts, loadRequestFlow, requestCoverages, type ContactRow } from "../quotes-data";
 import { AddContactButton, FoundButtons, MarketSearch, PartnerButtons } from "./market-parts";
+import { RequestFlow } from "./request-flow";
+import { SentSection, isUuid, type QuotesSearch } from "./sent";
 import { mailtoLink } from "@/lib/email/mailto";
 import { safeHttpUrl } from "@/lib/security/safe-url";
 
 /**
- * The Marketplace (insurance-spec §9.6, brief decisions 1 and 3 to 5):
- * agencies and insurers found for this building, each with the pages it was
- * found on, never ranked and never endorsed; the board's saved contacts; and
- * what insurance costs now, with no invented prices.
+ * Get quotes (insurance-spec §9.6, §9.7; brief decisions 1 and 3 to 5): what you'd ask for, your contacts,
+ * agencies and insurers found for this building (each with the pages it was found on, never ranked and
+ * never endorsed), then every request, quote and email sent. `?new=1` opens the request flow at the top.
  */
 
 type Check = ReturnType<typeof runCoverageCheck>;
@@ -48,12 +46,6 @@ const DAY_MS = 86_400_000;
 /** A search finished within the last 24 hours ("Searched today" instead of "Search again"). */
 function withinADay(iso: string | null): boolean {
   return iso !== null && Date.now() - Date.parse(iso) < DAY_MS;
-}
-
-function failureCopy(code: string | null): string {
-  if (code === "quota") return "Walkup has searched as much as it can for your building today. Try again tomorrow.";
-  if (code === "not_configured") return MARKET_COPY.notConfigured;
-  return "The search didn't finish. Try again in a minute.";
 }
 
 function SourceLinks({ urls }: { urls: string[] }) {
@@ -107,12 +99,14 @@ export async function MarketTab({
   policies,
   check,
   aiOn,
+  sp,
 }: {
   supabase: Supabase;
   ctx: InsuranceContext;
   policies: PolicyWithStatus[];
   check: Check;
   aiOn: boolean;
+  sp: QuotesSearch;
 }) {
   const assoc = ctx.association;
   const contacts = await loadContacts(supabase, assoc.id);
@@ -120,10 +114,11 @@ export async function MarketTab({
   if (!ctx.isBoard) {
     return (
       <div className="space-y-6">
-        <Card navy title="Marketplace">
+        <Card navy title="Get quotes">
           <p className="text-[13px] text-ink">{MARKET_COPY.boardOnly}</p>
         </Card>
         <ContactsCard contacts={contacts} todayIso={ctx.todayIso} canEdit={false} />
+        <SentSection supabase={supabase} ctx={ctx} policies={policies} aiOn={aiOn} sp={sp} />
       </div>
     );
   }
@@ -134,7 +129,9 @@ export async function MarketTab({
   const illinois = stateCode === "IL";
   const addressMissing = !city || !stateCode;
 
-  const [research, partners, history, usage, admins] = await Promise.all([
+  const showFlow = sp.new === "1";
+  const contactParam = (sp.contact ?? "").split(",").filter(isUuid);
+  const [research, partners, usage, admins, flow] = await Promise.all([
     supabase
       .from("insurance_market_research")
       .select("kind, items, sources, fetched_at, ai_state, ai_started_at, ai_error")
@@ -142,9 +139,9 @@ export async function MarketTab({
     stateCode
       ? supabase.from("insurance_partners").select("id, name, contact_email, phone, states_served").eq("active", true).contains("states_served", [stateCode])
       : Promise.resolve({ data: [] }),
-    supabase.from("insurance_year_over_year").select(YEAR_SELECT).eq("association_id", assoc.id).eq("coverage", "property").order("effective_from", { ascending: false }),
     aiOn ? aiUsageToday(supabase, assoc.id) : Promise.resolve(null),
     addressMissing ? adminNames(supabase, assoc.id) : Promise.resolve(""),
+    showFlow ? loadRequestFlow(supabase, ctx, policies, check) : Promise.resolve(null),
   ]);
   const rows = (research.data ?? []) as unknown as ResearchRow[];
   const byKind = (k: ResearchRow["kind"]) => rows.find((r) => r.kind === k) ?? null;
@@ -154,10 +151,6 @@ export async function MarketTab({
   const savedByPartner = new Map(contacts.filter((c) => c.partner_id).map((c) => [c.partner_id as string, c.id]));
 
   const wanted = requestCoverages(policies, check);
-  const active = policies.filter((p) => p.status === "active");
-  const total = active.length ? premiumTotals(active) : null;
-  const perUnit = total ? perUnitCost(total, ctx.unitCount) : null;
-  const historyRows = (history.data ?? []) as unknown as YearRow[];
   const partnerRows = (partners.data ?? []) as { id: string; name: string; contact_email: string; phone: string | null }[];
 
   const searchCard = (kind: "agencies" | "insurers") => {
@@ -168,6 +161,8 @@ export async function MarketTab({
     const items = (row?.items ?? []) as (VerifiedAgency | VerifiedInsurer)[];
     const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name));
     const searchedToday = withinADay(fetchedAt);
+    // A failed, stalled or empty search is one muted line, "No results yet · Search again".
+    const failedOrEmpty = !running && (status === "failed" || status === "stalled" || (fetchedAt !== null && items.length === 0));
     const noun = kind === "agencies" ? (items.length === 1 ? "agency" : "agencies") : items.length === 1 ? "insurer" : "insurers";
     const title = kind === "agencies" ? `Agencies near ${city ?? "your building"}` : `Insurers that write condo associations in ${stateName}`;
 
@@ -187,9 +182,7 @@ export async function MarketTab({
               It sends only your city, ZIP, unit count, stories, year built, construction type and the coverage you carry.
             </p>
           ) : null}
-          {status === "failed" ? <p className={warningBlock}>{failureCopy(row?.ai_error ?? null)}</p> : null}
-          {status === "stalled" ? <p className={warningBlock}>The search didn&rsquo;t finish. Try again.</p> : null}
-          {fetchedAt && !running ? (
+          {fetchedAt && !running && !failedOrEmpty ? (
             <p className="text-[13px] text-ink">
               Found {items.length} {noun} on {longDate(fetchedAt)}.
             </p>
@@ -202,8 +195,9 @@ export async function MarketTab({
             running={running}
             startedAt={row?.ai_started_at ?? null}
             searchedToday={searchedToday && status !== "failed" && status !== "stalled"}
-            remaining={remaining}
+            remaining={null}
             disabled={left !== null && left <= 0}
+            noResults={failedOrEmpty}
           />
           {running ? (
             <div className="grid gap-3" aria-hidden="true">
@@ -218,13 +212,7 @@ export async function MarketTab({
 
     const list =
       fetchedAt && !addressMissing ? (
-        sorted.length === 0 ? (
-          <p className="text-[13px] text-mute">
-            {kind === "agencies"
-              ? `Walkup didn't find agencies it could verify near ${city}. Try again later, or add an agency you know.`
-              : `Walkup didn't find insurers it could verify in ${stateName}. Try again later, or add one you know.`}
-          </p>
-        ) : (
+        sorted.length === 0 ? null : (
           <div className={`space-y-3 ${running ? "opacity-60" : ""}`}>
             {kind === "agencies" ? (
               <ul className="divide-y divide-line">
@@ -241,7 +229,7 @@ export async function MarketTab({
       ) : null;
 
     return (
-      <Card navy title={title}>
+      <Card navy title={title} hint={kind === "agencies" ? "Listed A to Z, never ranked or endorsed." : undefined}>
         <div className="space-y-4">
           {state}
           {list}
@@ -252,9 +240,7 @@ export async function MarketTab({
 
   return (
     <div className="space-y-6">
-      <p className="text-[13px] text-mute">
-        Agencies and insurers found for your building, with links to where Walkup found them. Walkup isn&rsquo;t an insurance broker and doesn&rsquo;t rank companies.
-      </p>
+      {flow ? <RequestFlow data={flow} preselectContacts={contactParam} preselectCoverage={sp.coverage ?? null} /> : null}
 
       <Card navy title="What you'd ask for">
         <div className="space-y-3">
@@ -265,14 +251,15 @@ export async function MarketTab({
               {wanted.map((w) => (
                 <span key={w.coverage} className={chipClass}>
                   {coverageShort(w.coverage)}
-                  {w.fromCheck ? " · from Coverage check" : ""}
+                  {w.fromCheck ? " · from Needs attention" : ""}
                 </span>
               ))}
             </div>
           )}
-          <Link href="/insurance?view=quotes&new=1" className={btnPrimary}>
+          <Link href="/insurance?view=market&new=1" className={btnPrimary}>
             Ask for quotes
           </Link>
+          <p className="text-[12px] text-mute">Fills in your building&rsquo;s facts, the coverages above and each renewal date. You choose who gets it.</p>
         </div>
       </Card>
 
@@ -303,32 +290,9 @@ export async function MarketTab({
         </Card>
       ) : null}
 
-      <Card navy title="What insurance costs you">
-        <div className="space-y-3 text-[13px]">
-          {total ? (
-            <p className="text-ink">
-              You pay <span className="figures">{formatMoney(total)}</span> a year
-              {perUnit ? (
-                <>
-                  , about <span className="figures">{formatMoney(perUnit.perMonth, { cents: true })}</span> per unit per month
-                </>
-              ) : null}
-              .
-            </p>
-          ) : (
-            <p className="text-mute">No policies in force are recorded, so Walkup can&rsquo;t show what you pay.</p>
-          )}
-          {historyRows.length > 0 ? <YearByYear rows={historyRows} todayIso={ctx.todayIso} showCoverage={false} /> : null}
-          <p className="text-mute">
-            Walkup never shows prices it wasn&rsquo;t given. To see whether you could pay less, ask for quotes. Ask each agency how much notice it needs.
-          </p>
-          <Link href="/insurance?view=quotes&new=1" className={btnPrimary}>
-            Ask for quotes
-          </Link>
-        </div>
-      </Card>
+      <SentSection supabase={supabase} ctx={ctx} policies={policies} aiOn={aiOn} sp={sp} />
 
-      <Disclaimer />
+      {remaining ? <p className="text-[12px] text-mute">{remaining}</p> : null}
     </div>
   );
 }
@@ -365,7 +329,7 @@ function ContactsCard({ contacts, todayIso, canEdit }: { contacts: ContactRow[];
                 <div className="flex flex-wrap gap-2">
                   {canEdit && c.email ? (
                     <>
-                      <Link href={`/insurance?view=quotes&new=1&contact=${c.id}`} className={small}>
+                      <Link href={`/insurance?view=market&new=1&contact=${c.id}`} className={small}>
                         Ask for a quote
                       </Link>
                       <Link href={`/insurance/emails/new?kind=other&contact=${c.id}`} className={small}>

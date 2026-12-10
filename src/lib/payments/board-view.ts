@@ -89,3 +89,12 @@ export function payoutSuggestion(p: PayoutMatchInput, unitLabel: (id: string) =>
   const detail = p.payments.map((x) => `${unitLabel(x.unitId)} ${money(x.amountCents)}`).join(" · ");
   return { ready, text, detail };
 }
+
+/** Cents started or settled at Stripe per unit, not yet confirmed into the books. */
+export function pendingCentsByUnit(rows: BoardOnlineRow[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) {
+    if (r.status === "processing" || r.status === "succeeded") out.set(r.unitId, (out.get(r.unitId) ?? 0) + r.amountCents);
+  }
+  return out;
+}

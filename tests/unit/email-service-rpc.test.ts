@@ -25,8 +25,8 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 describe("serviceRpc", () => {
-  it("allows exactly the six named functions", () => {
-    expect([...SERVICE_RPC_ALLOWED].sort()).toEqual(["email_claim", "email_mark_failed", "email_mark_sent", "email_purge", "email_record_event", "email_run_rules"]);
+  it("allows exactly the eight named functions", () => {
+    expect([...SERVICE_RPC_ALLOWED].sort()).toEqual(["email_claim", "email_mark_failed", "email_mark_sent", "email_purge", "email_record_event", "email_run_rules", "email_run_statement_rule", "email_statement_pdf_data"]);
   });
 
   it("refuses any other name at run time, before reading the key", async () => {
@@ -70,6 +70,7 @@ describe("serviceRpc", () => {
       "app/api/cron/sync-bank-feeds/route.ts",
       "app/api/plaid/webhook/route.ts",
       "lib/billing/service-rpc.ts",
+      "lib/dues/auto-charge-service-rpc.ts",
       "lib/email-outbox/service-rpc.ts",
       "lib/payments/service-rpc.ts",
     ]);

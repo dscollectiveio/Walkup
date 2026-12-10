@@ -54,12 +54,11 @@ describe("Sidebar: expanded and rail", () => {
     expect(render("rail")).toContain('aria-current="page"');
   });
 
-  it("labels the first item Dashboard and gives it its own hue in both states", () => {
+  it("labels the first item Dashboard in both states", () => {
     for (const mode of ["expanded", "rail"] as const) {
       const html = render(mode);
       expect(html).toContain("Dashboard");
       expect(html).not.toMatch(/>Home</);
-      expect(html).toContain("bg-warning-tint");
     }
   });
 
@@ -162,7 +161,7 @@ describe("Sidebar: expanded and rail", () => {
     const building = navFor("board_admin").groups.find((g) => g.label === "Building")!;
     expect(building.items.map((i) => i.href)).not.toContain("/announcements");
     expect(navFor("board_member").ungrouped.map((i) => i.label)).toEqual(["Dashboard", "Announcements"]);
-    expect(navFor("board_admin").trailing.map((i) => i.label)).toEqual(["Test Space"]);
+    expect(navFor("board_admin").trailing).toEqual([]);
     const html = render("expanded", { role: "board_admin" });
     expect(html).not.toContain('data-tour="my-unit"');
     expect(html).not.toContain('href="/billing"');
@@ -191,7 +190,7 @@ describe("Sidebar: expanded and rail", () => {
     expect(pageTitleFor("/announcements/abc")).toBe("Announcement");
     expect(pageTitleFor("/dues/send/abc")).toBe("Review emails");
     expect(pageTitleFor("/dues/statements")).toBe("Owner statements");
-    expect(pageTitleFor("/dues/email")).toBe("Email from Walkup");
+    expect(pageTitleFor("/dues/settings")).toBe("Dues settings");
     expect(pageTitleFor("/dues")).toBe("HOA Dues");
     expect(pageTitleFor("/building/import")).toBe("Import");
     expect(pageTitleFor("/building/import/new")).toBe("Import");

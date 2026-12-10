@@ -20,7 +20,7 @@ export default function TermsPage() {
   return (
     <PolicyPage
       title="Terms of Service"
-      subtitle="Last updated 2026-11-12."
+      subtitle="Last updated 2026-11-13."
       intro={
         <>
           These terms are the agreement between you and {operatorName} (&ldquo;Walkup&rdquo;, &ldquo;we&rdquo;) about
@@ -67,10 +67,14 @@ export default function TermsPage() {
             DUES_PAYMENTS_ENABLED
               ? "Walkup never holds the association's money. Bank access through Plaid is read-only. If a board administrator turns on online payments, owners can pay dues by bank transfer through Stripe: the payment goes to the association's own Stripe account and from there to the association's bank. The association, not Walkup, is the merchant, and its agreement with Stripe covers those payments. Stripe's fee is charged to the association; Walkup takes no part of any payment. Each payment starts only when an owner presses Pay. The only money Walkup receives is its own subscription fee, paid through Stripe."
               : "Walkup never holds or moves the association's money. Bank access through Plaid is read-only, and owners pay the association the way they do today. The only money Walkup receives is its own subscription fee, paid through Stripe.",
-            "Walkup sends email only after a board administrator has approved it, either by pressing Send on a batch they reviewed or by switching on a standing reminder rule that they can pause at any time. Each email says who it is from, can be unsubscribed from, and is recorded in a log the board can read. Walkup does not send email to anyone who has unsubscribed, and never puts bank account details in an email. Everything else, such as messages to contractors or insurance agents, opens as a draft in your own email app.",
+            "Walkup sends email only after a board administrator has approved it, either by pressing Send on a batch they reviewed or by switching on a standing reminder rule that they can pause at any time. A board member can also email a financial report from Walkup to up to five people they choose, with the report attached as a PDF; that email goes out when they press Send, is sent to the addresses they typed, and is not part of the reminder log. Each reminder, statement and notice says who it is from, can be unsubscribed from, and is recorded in a log the board can read. Walkup does not send email to anyone who has unsubscribed, and never puts bank account details in an email. Everything else, such as messages to contractors or insurance agents, opens as a draft in your own email app.",
             "Walkup is not a tax adviser, accountant, lawyer, or insurance broker, and nothing in it is tax, legal, accounting or insurance advice. Tax figures, forms, deadlines and coverage notes are prepared from the information you give us and from sources we link to. Rules change and our information can be out of date or wrong. Have a qualified professional review anything before you file it, sign it, or rely on it.",
             "Walkup does not file anything with the IRS, the State of Illinois, or anyone else. Filing is yours to do.",
             "Walkup is not a bank, money transmitter, payment processor, collection agency, law firm, property manager, or insurer, and it does not act as your association's fiduciary or agent. Reminders, statements and notices are drafts that your board reviews and sends. The board decides who is sent what, and what is owed.",
+            "Financial statements, reports, budgets, charts and PDFs that Walkup produces are generated from the entries in Walkup. They are unaudited. They are not compiled, reviewed or audited by a certified public accountant, and Walkup gives no opinion or assurance on them. Do not give them to a lender, insurer, buyer, court, government body or anyone else as the association's official or certified statements unless a qualified professional has first checked them. If you share one, you are responsible for what it says and who gets it.",
+            "Upkeep schedules, due dates, \u201coverdue\u201d and \u201cdue soon\u201d labels, and reminders are a planning aid. They are not an inspection, a safety or code check, or a promise that any job is done, safe, or required or not required by law, your documents or your insurer. The board remains responsible for the condition, maintenance, repair and safety of the building and for scheduling and paying for work, including any inspection or service the law or an insurer requires (such as boilers, fire and life-safety equipment, elevators and backflow devices).",
+            "Reporting a problem in Walkup is not an emergency service, and nobody is watching it around the clock. For a fire, gas smell, flooding, a medical emergency or any danger to people, call 911 and the right utility or emergency contractor first. Walkup's emergency flags and suggestions are automated, can be wrong, and do not replace your judgment.",
+            "Contractor records, paperwork status (such as \u201cW-9 missing\u201d, \u201cAll set\u201d, insurance and licence dates) and ratings are reminders based on what the board or an automated search entered. Walkup does not verify a contractor's identity, licence, insurance, tax status, reputation or work. A contractor shown as \u201cAll set\u201d may still be uninsured, unlicensed or unfit, and one shown as \u201cNot needed\u201d (such as a utility) is only as correct as the board's own choice of that label. Walkup is not a party to any agreement between the association and a contractor, and the board decides whom to hire, on what terms, and what paperwork it needs.",
             "What is in Walkup is a working record. Your board remains responsible for the official books and records that your declaration, bylaws and Illinois law require, and should keep its own copies of anything it must keep.",
             "Insurers, agencies and contractors that Walkup shows you are found from public sources or saved by your board. Showing one is not an endorsement, a recommendation to buy, or a check of their licence, insurance, or quality. Check them yourself.",
           ]}
@@ -89,6 +93,8 @@ export default function TermsPage() {
             "The board decides what each owner owes, whether to charge a late fee, and whether to start any collection step. Walkup does not decide these things, does not contact owners about debts on its own, and does not act as a debt collector.",
             "The board is responsible for the accuracy of unit, owner, charge, payment and bank information in Walkup, and for fixing mistakes it finds.",
             "The board is responsible for its tax and information returns and filings, and for any other filing or deadline. Walkup does not file anything for you.",
+            "The board is responsible for the content of every announcement it posts or emails, for deciding who may see it, and for any personal information or confidential matter it includes. Read counts and audience figures are approximate.",
+            "The board is responsible for choosing, hiring, supervising and paying contractors, for checking their licences, insurance and references, for collecting any tax forms it needs (such as a W-9), and for deciding whether a 1099 or any other tax form is due. Walkup's paperwork flags and 1099 lists are aids, not determinations.",
             "The board is responsible for who it invites and what access each person gets, and for removing access when someone leaves the board or the association.",
             "Anyone who accepts a role, a plan or these terms for the association confirms that the association has given them authority to do so.",
           ]}
@@ -101,7 +107,7 @@ export default function TermsPage() {
             "Your association's records are yours. We don't claim ownership of anything you put into Walkup.",
             "Documents and information you upload or enter must be yours to share. If an upload contains other people's personal information, you confirm that the association is allowed to hold it and to put it into Walkup. We may remove content that breaks these terms or the law.",
             "You give us permission to store, process and display that information only as needed to run Walkup for you, including with the service providers named in the Privacy Policy.",
-            "You are responsible for the accuracy of what you enter, and for having the right to enter it. That includes personal information about owners and contractors.",
+            "You are responsible for the accuracy of what you enter, and for having the right to enter it. That includes personal information about owners and contractors. Do not type names, addresses, phone numbers, account numbers or other personal or confidential information into free-text boxes that are used for searches or sent to outside services (for example the \u201cDescribe the job\u201d box on the contractor search).",
             "Your board is responsible for what it sends through Walkup and for having a reason to contact each person. Every email has an unsubscribe link at the bottom that works without signing in.",
             "You can download your financial statements, budget, tax forms and documents at any time, ask us for a copy of the rest of your association's records, and ask us to delete your information. What we keep and for how long is in the Data Retention and Deletion Policy under Policies.",
           ]}
@@ -114,7 +120,16 @@ export default function TermsPage() {
           contractors and suggest addresses, and Anthropic&rsquo;s Claude to read uploaded documents, suggest
           categories, and draft text. Those services have their own terms. Results from automated features can be
           wrong or incomplete. Check them before you act on them. You are always the one who approves a posting, a
-          figure, or a message. Resend delivers the emails a board administrator approves, and the account emails Walkup sends.
+          figure, or a message. Resend delivers the emails a board administrator approves, the financial reports a board member emails from Walkup, and the account emails Walkup sends.
+        </p>
+        <p>
+          Contractor searches can run automatically when a board member opens or updates a search, and each association
+          has a daily limit on web searches (currently 25). They use the words you typed or chose, the building&rsquo;s
+          location and the kind of work, and send them to Google and, for web searches, Anthropic, as described in the
+          Privacy Policy. Ratings, hours, phone numbers and other details come from those outside sources, may be
+          out of date, wrong, or missing, and are not checked by Walkup. A search result is not a recommendation or an
+          endorsement, and Walkup is not responsible for what any business listed does or does not do, or for the
+          result of hiring one.
         </p>
         <p>
           We choose these services with care, but we don&rsquo;t control them. If one is slow, down, changes, or
@@ -171,8 +186,10 @@ export default function TermsPage() {
           items={[
             "use Walkup for anything unlawful, or to store information you have no right to hold;",
             "try to get into another association's information or any part of Walkup you haven't been given access to;",
-            "disrupt or overload the service, or probe it for weaknesses outside the good-faith research described on our Security page;",
-            "copy, resell or build a competing service from Walkup, or use it to send spam.",
+            "disrupt or overload the service, try to get around its limits (such as the daily limit on web searches), or probe it for weaknesses outside the good-faith research described on our Security page;",
+            "copy, resell or build a competing service from Walkup, or use it to send spam or to email people who have no connection to your association;",
+            "put another person's personal or confidential information into Walkup, or into an email you send from it, unless you have the right to share it;",
+            "use Walkup's searches, drafts or automated features to harass, mislead or discriminate against anyone, including owners, tenants and contractors, or in a way that breaks fair housing or consumer protection law.",
           ]}
         />
         <p>
@@ -268,6 +285,13 @@ export default function TermsPage() {
           decisions made on the strength of information in Walkup.
         </p>
         <p>
+          To the same extent, they will not be liable for any injury, death, illness or damage to people or property, or any loss, claim or cost that
+          arises from the condition, repair, maintenance or upkeep of a building, from work a contractor does or fails to
+          do, from a contractor the board chose, from a reminder, schedule or flag that was missing, late or wrong, or from
+          an owner&rsquo;s or a third party&rsquo;s reliance on a statement, report or email the board sent. Walkup does
+          not inspect, supervise or control any building or contractor.
+        </p>
+        <p>
           That includes anything that goes wrong with a payment: its amount, its timing, a failure, a return, a
           dispute, a hold, or a decision by Stripe, Plaid, a bank or any other outside service. It also includes loss
           caused by someone using an account whose sign-in details were not kept private.
@@ -292,6 +316,8 @@ export default function TermsPage() {
             "the association's use of Walkup in breach of these terms;",
             "information or documents the association entered or uploaded, or messages it sent;",
             "the association's decisions about assessments, late fees, collection, liens, owner records or any other governance matter, and how it deals with its owners;",
+            "the association's choice, hiring, supervision or payment of a contractor, and the condition, maintenance, repair, upkeep and safety of its building, including work that was done, not done or done late;",
+            "financial statements, reports, announcements, emails and other documents the association produced, shared or relied on, whether or not Walkup helped prepare them;",
             "the association's Stripe account and the payments it accepts.",
           ]}
         />
@@ -339,7 +365,14 @@ export default function TermsPage() {
         $500, with payments and outside services named in section 13. (4) Stripe
         is named only as "Stripe's services agreement", the agreement a Standard
         connected account accepts; confirm current Stripe wording and the ACH
-        debit authorization shown on Stripe's page.
+        debit authorization shown on Stripe's page. (5) Added 2026-11-13: sections
+        3, 4, 5, 6, 8, 13 and 14 now cover unaudited financial reports, upkeep and
+        safety (no inspection, 911 first), contractor paperwork flags and the
+        "Utility" label, free-text search boxes, the emailed financial report
+        (sent to board-chosen addresses, not in the reminder log), automatic
+        searches with a daily limit, and bodily-injury and property-damage
+        carve-outs. Confirm each with counsel, and whether an entity-level
+        insurance policy (general liability, E&O, cyber) should be in place.
       */}
       <PolicySection title="17. General terms">
         <PolicyList

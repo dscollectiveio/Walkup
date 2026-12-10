@@ -30,8 +30,11 @@ const all = (v: string | string[] | undefined): string[] => (Array.isArray(v) ? 
 export function viewsFor(viewer: Viewer): RepairsView[] {
   return REPAIRS_VIEWS.filter((v) => {
     // A property manager reads the contractors; the bills are the books', so they stay with the board and the accountant.
-    if (v === "contractors") return staffLayout(viewer);
-    if (v === "bills") return viewer.canReadFinancials;
+    // The board finds and keeps its contractors under Find a Contractor; the accountant and a property manager, who
+    // have no Find page, keep the tab.
+    if (v === "contractors") return staffLayout(viewer) && !viewer.isBoard;
+    // Bills is hidden for now (it is shown as "Coming Soon" under Budget & Spending); BillsView stays in place.
+    if (v === "bills") return false;
     return true;
   });
 }

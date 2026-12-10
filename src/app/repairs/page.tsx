@@ -1,18 +1,20 @@
 import { vendorSource } from "@/lib/contractors/vendor-source";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
 import { Restricted } from "@/components/ui";
 import { btnPrimary } from "@/components/repairs/styles";
 import { loadRepairsSince, loadViewer, type RepairsViewer } from "@/lib/repairs/page-data";
 import { parseProblemParams, problemsHref, resolveView, viewsFor, type RepairsView, type SearchParams } from "@/lib/repairs/problems-params";
 import type { Supabase } from "@/lib/repairs/server";
-import { parseDirectoryParams } from "@/lib/contractors/directory";
+import { parseDirectoryParams, REPAIRS_HOME } from "@/lib/contractors/directory";
 import { ContractorsView } from "./contractors-view";
 import { OwnerProblemsView } from "./owner-problems-view";
 import { ProblemsView } from "./problems-view";
 import { LayoutMemory, MarkSeen } from "./repairs-islands";
 import { TodayView } from "./today-view";
 import { UpkeepView } from "./upkeep-view";
+import { UpkeepScheduleCard } from "./upkeep-schedule-card";
 import { BillsView } from "./bills-view";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +46,14 @@ export default async function RepairsPage({ searchParams }: { searchParams: Prom
   const viewer = await loadViewer(supabase);
   if (!viewer || !viewer.isMember) return <Restricted what="repairs and upkeep" />;
 
+  // The board's contractor list lives under Find a Contractor now; old links land there with their filters.
+  if (first(sp.view) === "contractors" && viewer.isBoard) {
+    const q = new URLSearchParams();
+    for (const k of ["q", "status", "sort", "archived"]) if (first(sp[k])) q.set(k, first(sp[k])!);
+    const work = Array.isArray(sp.trade) ? sp.trade : sp.trade ? [sp.trade] : [];
+    for (const t of work) q.append("work", t);
+    redirect(q.toString() ? `/repairs/find?${q.toString()}` : "/repairs/find");
+  }
   const view = resolveView(sp.view, viewer);
   const views = viewsFor(viewer);
   const [badges, since] = await Promise.all([loadBadges(supabase, viewer), loadRepairsSince(supabase, viewer.associationId)]);
@@ -110,6 +120,7 @@ export default async function RepairsPage({ searchParams }: { searchParams: Prom
           <>
             {viewer.canManage ? <TodayView supabase={supabase} viewer={viewer} since={since} /> : null}
             <ProblemsView supabase={supabase} viewer={viewer} params={problemParams} />
+            {viewer.canManage ? <UpkeepScheduleCard supabase={supabase} viewer={viewer} /> : null}
           </>
         ) : (
           <OwnerProblemsView supabase={supabase} viewer={viewer} since={since} />
@@ -117,7 +128,7 @@ export default async function RepairsPage({ searchParams }: { searchParams: Prom
       ) : view === "upkeep" ? (
         <UpkeepView supabase={supabase} viewer={viewer} show={first(sp.show)} archived={first(sp.archived) === "1"} layout={first(sp.layout)} month={first(sp.month)} />
       ) : view === "contractors" ? (
-        <ContractorsView supabase={supabase} viewer={viewer} params={parseDirectoryParams(sp)} />
+        <ContractorsView supabase={supabase} viewer={viewer} params={parseDirectoryParams(sp)} home={REPAIRS_HOME} />
       ) : (
         <BillsView supabase={supabase} viewer={viewer} show={first(sp.show)} q={first(sp.q)} pay={first(sp.pay)} freq={first(sp.freq)} sort={first(sp.sort)} />
       )}

@@ -76,13 +76,17 @@ export function standingFor(
   return { standing: "current", ...base };
 }
 
-/** This calendar year's charges for a unit: what was billed and how much of it is paid. Waived and written-off charges are left out. */
-export function yearCharged(charges: ChargeLine[], year: string): { chargedCents: number; paidCents: number } {
+/**
+ * This calendar year's charges for a unit: what was billed and how much of it is paid. Waived and written-off
+ * charges are left out, and so is anything dated after `asOf` (a charge that is not due yet is not billed).
+ */
+export function yearCharged(charges: ChargeLine[], year: string, asOf?: string): { chargedCents: number; paidCents: number } {
   let chargedCents = 0;
   let paidCents = 0;
   for (const c of charges) {
     if (c.status === "waived" || c.status === "written_off") continue;
     if (c.period_start.slice(0, 4) !== year) continue;
+    if (asOf && c.due_on > asOf) continue;
     chargedCents += c.amountCents;
     paidCents += c.amountCents - c.balanceCents;
   }

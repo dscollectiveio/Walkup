@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 
 /**
  * The only place the service key is read for email (DECISIONS #36, money spec
- * 4.4). It can call six named functions and nothing else: there is no way to
+ * 4.4). It can call eight named functions and nothing else: there is no way to
  * read or write a table from here. Imported by exactly two routes, the
  * reminder cron and the Resend webhook; a unit test fails on any other import.
  */
@@ -14,6 +14,9 @@ export const SERVICE_RPC_ALLOWED = [
   "email_mark_failed",
   "email_record_event",
   "email_purge",
+  // Monthly statement emails (0103): queue last month's statements, and read the figures for a PDF.
+  "email_run_statement_rule",
+  "email_statement_pdf_data",
 ] as const;
 
 export type ServiceRpcName = (typeof SERVICE_RPC_ALLOWED)[number];
