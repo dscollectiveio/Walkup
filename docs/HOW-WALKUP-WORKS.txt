@@ -323,7 +323,7 @@ into a problem, .ics calendar download.
 FIND A CONTRACTOR (/repairs/find, board only): your own contractors ranked
 first (history, your reviews, ratings, distance, emergency calls, insurance);
 then Google Places results (about 10 miles, 24-hour cache, 60 calls a building
-a day) and web-search results (AI, 12 a day, 7-day cache, URL-verified). Save
+a day) and web-search results (AI, 25 a day, 7-day cache, URL-verified). Save
 a result as a contractor; "Ask bar" saves and opens Get quotes.
 CONTRACTOR RECORDS: contact, emergency flag, insurance and license expiry, W-9,
 1099-exempt, rates, Google and web ratings, board-only reviews, notes, job

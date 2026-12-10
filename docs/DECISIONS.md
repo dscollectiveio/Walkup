@@ -2419,3 +2419,24 @@ Owners can pay dues by ACH from the HOA Dues tab. This narrows "No payment initi
 2. **The indemnity binds the association only**, never a board member personally who signs in its name with authority. The one-year claim period stays.
 3. **Liability cap:** the greater of 12 months of fees or **$500** (was $100). Payments and outside services are named in section 13.
 4. **Stripe wording:** "Stripe's services agreement", the agreement a Standard connected account accepts. Counsel confirms Stripe's current wording and the ACH debit authorization on Stripe's page.
+
+## Bills: built, hidden, saved as a future feature (2026-11-13)
+
+Doug moved Bills from Repairs & Upkeep to Budget & Spending, showed it as "Coming Soon", then hid the tabs entirely. Nothing was deleted. It stays a **future feature to add**.
+
+- **Kept in place:** `src/app/repairs/bills-view.tsx`, `src/app/bills/` (form, table, actions), `bill-filters.tsx`, `bill-metrics.tsx`, `src/lib/upkeep/bills*.ts`, and the `recurring_bills` table. Walkup records and reminds; it never pays a bill.
+- **Hidden by:** `BILLS_TAB_ON = false` in `src/components/budget-tabs.tsx` (also hides the Budget pill, since there is nothing to switch between), and `viewsFor` in `src/lib/repairs/problems-params.ts` no longer lists Bills for Repairs & Upkeep. `/budget?tab=bills` still shows "Coming Soon" only.
+- **To bring it back:** set `BILLS_TAB_ON = true`, render `BillsView` for `?tab=bills` in `src/app/budget/page.tsx` instead of "Coming Soon", and update the views test in `tests/unit/repairs-problems-params.test.ts`.
+
+## Policy pages updated for the 2026-11-13 app changes (extends #44, #57, #58)
+
+**Done 2026-11-13 by Doug's request ("think like a lawyer").** Still **not reviewed by a lawyer.** Terms, Privacy and Security were brought in line with what the app does now:
+- **Terms (3, 4, 5, 6, 8, 13, 14):** financial reports and PDFs are unaudited and not for lenders or courts without a professional check; upkeep schedules and flags are a planning aid, not an inspection, and the board owns building safety; "call 911 first"; contractor paperwork flags, ratings and the "Utility / Not needed" label are reminders, not verification; the emailed financial report; automatic contractor searches and the 25-a-day limit; no personal information in free-text boxes; no bodily-injury or property-damage liability for building condition or contractor work; indemnity extended to contractor choice, building condition and documents the association shared.
+- **Privacy:** contractor records (W-9 flag, last four of a tax ID, insurance and licence dates), upkeep and problem records, recent searches kept only in the browser, the "Describe the job" box sends typed words (up to 8, letters only) to Google and Anthropic, automatic searches, the financial report email (Resend, PDF, up to five typed addresses, not in the email log), a "Information your board shares" section and a breach-notice line.
+- **Security:** Resend line covers the emailed financial report.
+
+**Open items for the lawyer and for Doug**
+1. `DUES_PAYMENTS_ENABLED` is still false, so the Terms say Walkup takes no dues payments, yet the Collections page now has a Set Up Online Payments button and the app lets a board admin connect Stripe. The two must agree before anyone connects: either flip the flag (after counsel reviews section 7) or hide the button.
+2. The emailed financial report is sent straight through Resend and is **not** written to `email_outbox`, so the board has no in-app record of it. The policies say so; better to log it.
+3. Free-text search words cannot contain digits but could contain a name; a name filter is not built.
+4. Consider an entity insurance policy (general liability, E&O, cyber) and a written contractor-vetting disclaimer in the contractor pages themselves.
