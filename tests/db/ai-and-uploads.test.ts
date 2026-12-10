@@ -220,7 +220,7 @@ describe("ai and uploads (0051)", () => {
         insurance_market: 6,
         insurance_draft: 40,
         ticket_triage: 60,
-        contractor_search: 12,
+        contractor_search: 25,
         contractor_draft: 40,
         bid_read: 25,
         coi_read: 25,
