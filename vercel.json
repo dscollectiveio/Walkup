@@ -12,6 +12,14 @@
       "schedule": "0 15 * * *"
     },
     {
+      "path": "/api/cron/auto-charge",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/cron/auto-match",
+      "schedule": "0 19 * * *"
+    },
+    {
       "path": "/api/cron/billing-notices",
       "schedule": "30 15 * * *"
     }

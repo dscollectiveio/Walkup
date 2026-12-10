@@ -4990,7 +4990,7 @@ Code: `src/app/repairs/find/**`, `src/lib/contractors/**`
 - Steps:
   1. `startWebSearch`: validate; `webLocation`; board check. If no city or ZIP: `NEEDS_CITY`.
   2. Cache hit (done and fresh within 7 days) is returned immediately.
-  3. `claimAiCall(contractor_search)` enforces the daily quota of 12.
+  3. `claimAiCall(contractor_search)` enforces the daily quota of 25.
   4. Upsert the cache row (provider web); `claimAiRun` (an already running search says running).
   5. `after()`: `webResearch` (up to 4 searches, the task from `webSearchTask` with city, state, ZIP, trade label, phrase and wants; redaction; `verifyWebContractor` checks each item against its cited sources). Write `results_json`, `sources_json`, `dropped_count`; `finishAiRun`.
   6. Revalidate `/repairs/find`. The page polls; the Dashboard notice is OPS-D-16.

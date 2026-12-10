@@ -69,7 +69,7 @@ describe("figuresPack", () => {
     for (const s of pack) expect(s.rows.length, s.title).toBeGreaterThan(0);
     expect(row(pack, "1120-H figures (cash basis)", "Gross income")).toMatchObject({ value: "$0.00", note: "0 receipts: owner fees plus everything else" });
     expect(section(pack, "Income that isn't owner fees, by account").rows).toEqual([{ label: "No income other than owner fees recorded this fiscal year", value: "$0.00" }]);
-    expect(row(pack, "1120-H tests", "Owner fees ÷ gross income (the income test)").value).toBe("n/a, no gross income recorded: passes (needs 60%)");
+    expect(row(pack, "1120-H tests", "Owner fees ÷ gross income (the income test)").value).toBe("can't be measured yet, no income recorded (needs 60%)");
     expect(row(pack, "Estimated tax (provisional)", "Estimated tax before any deductions").value).toBe("$0.00");
   });
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { addOneOffCharge, saveLateFeeRule } from "./actions";
+import { addOneOffCharge, saveDuesDueDay, saveLateFeeRule } from "./actions";
+import { dueDaySentence } from "@/lib/dues/installments";
 import { MoneyInput } from "@/components/money-input";
 import { btnPrimary, btnSecondary } from "@/components/repairs/styles";
 
@@ -37,8 +38,8 @@ export function LateFeeRuleForm({
             </>
           ) : (
             <>
-              <span className="font-medium">No late fees.</span>{" "}
-              <span className="text-mute">Set a rule and this page will propose them. Nothing is added without your click.</span>
+              <span className="font-medium">No late-fee rule yet.</span>{" "}
+              <span className="text-mute">Set one and Walkup will suggest fees for you to approve.</span>
             </>
           )}
         </p>
@@ -84,6 +85,49 @@ export function LateFeeRuleForm({
   );
 }
 
+/** The one due day. Changing it moves charges made from now on; charges already made keep the date they were made with. */
+export function DueDayForm({ dueDay }: { dueDay: number }) {
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState(saveDuesDueDay, null);
+  const [prev, setPrev] = useState(state);
+  if (state !== prev) {
+    setPrev(state);
+    if (state?.ok) setOpen(false);
+  }
+  if (!open) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 text-[13px]">
+        <p className="text-ink">
+          {dueDaySentence(dueDay)}
+        </p>
+        <button type="button" onClick={() => setOpen(true)} className={btnGhost}>
+          Change
+        </button>
+      </div>
+    );
+  }
+  return (
+    <form action={action} className="space-y-3 rounded-lg border border-line bg-fill/40 p-4">
+      <div className="max-w-[16rem]">
+        <label htmlFor="due-day" className="block text-[12px] font-medium text-ink">
+          Day of the month dues are due
+        </label>
+        <input id="due-day" name="due_day" type="number" min="1" max="28" step="1" defaultValue={dueDay} className={inputClass} />
+        <p className="mt-1 text-[12px] text-mute">1 to 28. Charges you have already made keep their date.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" disabled={pending} className={btnPrimary}>
+          {pending ? "Saving…" : "Save"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={btnGhost}>
+          Cancel
+        </button>
+        {state?.error ? <span className="text-[12px] text-bad-text">{state.error}</span> : null}
+      </div>
+    </form>
+  );
+}
+
 /** A one-off charge to one unit — a key, a repair the owner caused, a fine the bylaws allow. */
 export function OneOffChargeForm({ units }: { units: { id: string; label: string }[] }) {
   const [open, setOpen] = useState(false);
@@ -97,7 +141,7 @@ export function OneOffChargeForm({ units }: { units: { id: string; label: string
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} className={btnGhost}>
-        Charge one unit for something
+        Add a one-off charge
       </button>
     );
   }

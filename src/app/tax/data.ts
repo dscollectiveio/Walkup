@@ -23,7 +23,7 @@ export interface TaxFiscalYear {
   ends_on: string;
 }
 
-/** A tax_parameters row, every one of them — for "Where these tax rules come from". */
+/** A tax_parameters row, every one of them — for "How these numbers are set". */
 export interface TaxParameterRow {
   id: string;
   key: string;
@@ -166,7 +166,7 @@ export interface TaxContext {
   accountant: Accountant | null;
   settings: FilingSettings;
   boardMembers: BoardMember[];
-  /** Every tax_parameters row, past and future, for "Where these tax rules come from". The resolved ones are input.parameters. */
+  /** Every tax_parameters row, past and future, for "How these numbers are set". The resolved ones are input.parameters. */
   parametersAll: TaxParameterRow[];
   /** Income accounts with activity this fiscal year, and whether a board member has confirmed their classification. */
   incomeAccounts: { id: string; name: string; isExempt: boolean; confirmedAt: string | null; totalCents: number }[];
@@ -188,6 +188,8 @@ export interface TaxContext {
   /** Per-line overrides entered this fiscal year (a manual edit to the classified set). */
   overridesThisYear: number;
   thresholdsVerified: boolean;
+  /** True when the income or spending read failed. Show "couldn't load", never $0. */
+  figuresFailed: boolean;
 }
 
 export interface LoadTaxContextOptions {
@@ -298,11 +300,10 @@ export async function loadTaxContext(supabase: Supabase, opts: LoadTaxContextOpt
   const asOf = { fiscalYearEnd: fy.ends_on, contractorYearEnd: `${contractorYear}-12-31` };
 
   const [
-    { data: figuresRows },
     { data: paramRows },
-    { data: receipts },
-    { data: disbursements },
-    { data: incomeAccounts },
+    { data: receipts, error: receiptsError },
+    { data: disbursements, error: disbursementsError },
+    { data: incomeAccounts, error: incomeAccountsError },
     { data: contractorRows },
     { data: templateRows },
     { data: overrides },
@@ -311,7 +312,6 @@ export async function loadTaxContext(supabase: Supabase, opts: LoadTaxContextOpt
     { data: grantRows },
     { data: fieldRows },
   ] = await Promise.all([
-    supabase.rpc("form_1120h_figures", { p_association_id: association.id, p_fiscal_year_id: fy.id }),
     supabase
       .from("tax_parameters")
       .select("id, key, numeric_value, source_url, verified_on, effective_from, effective_to, notes")
@@ -320,8 +320,14 @@ export async function loadTaxContext(supabase: Supabase, opts: LoadTaxContextOpt
     supabase
       .from("cash_basis_receipts")
       .select("journal_line_id, income_account_id, income_account_name, is_exempt, amount")
+      .eq("association_id", association.id)
       .eq("fiscal_year_id", fy.id),
-    supabase.from("cash_basis_disbursements").select("journal_line_id, is_exempt, amount").eq("fiscal_year_id", fy.id),
+    // association_id lets the database use its index; without it this read took over two seconds and timed out.
+    supabase
+      .from("cash_basis_disbursements")
+      .select("journal_line_id, is_exempt, amount")
+      .eq("association_id", association.id)
+      .eq("fiscal_year_id", fy.id),
     supabase
       .from("accounts")
       .select("id, name, is_exempt_function_income, tax_classification_confirmed_at")
@@ -359,7 +365,14 @@ export async function loadTaxContext(supabase: Supabase, opts: LoadTaxContextOpt
     supabase.from("tax_form_fields").select("tax_form_id, source, value, confirmed_at, leave_blank, proposed_value"),
   ]);
 
-  const f = (Array.isArray(figuresRows) ? figuresRows[0] : figuresRows) as Record<string, string> | undefined;
+  // A failed read must never pass for "$0". The page shows "couldn't load" instead of figures (see figuresFailed).
+  const figuresFailed = Boolean(receiptsError || disbursementsError || incomeAccountsError);
+  if (figuresFailed) console.error("[tax] figures read failed", { receiptsError, disbursementsError, incomeAccountsError });
+  // The 1120-H figures are summed here from the same cash-basis rows the lists below show, so the totals and the
+  // lists cannot disagree. (The form_1120h_figures function sums the same views but took about 4 s under row-level
+  // security and timed out.)
+  const sumCents = (rows: { is_exempt: boolean; amount: unknown }[] | null, exemptOnly: boolean) =>
+    (rows ?? []).filter((r) => !exemptOnly || r.is_exempt).reduce((n, r) => n + toCents(String(r.amount)), 0);
 
   const parametersAll: TaxParameterRow[] = (paramRows ?? []).map((p) => ({
     id: p.id,
@@ -393,7 +406,10 @@ export async function loadTaxContext(supabase: Supabase, opts: LoadTaxContextOpt
     .map(([name, cents]) => ({ name, cents }))
     .sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name));
 
-  const contractors = (contractorRows ?? []).map((c) => ({
+  // A utility (ComEd, Peoples Gas) owes no W-9, so it is left out of the 1099 list and its missing-W-9 count.
+  const { data: utilityRows } = await supabase.from("vendors").select("id").contains("trades", ["utility"]);
+  const utilityIds = new Set((utilityRows ?? []).map((u) => u.id as string));
+  const contractors = (contractorRows ?? []).filter((c) => !utilityIds.has(c.vendor_id as string)).map((c) => ({
     vendorId: c.vendor_id,
     name: c.name,
     address: c.address,
@@ -519,10 +535,10 @@ export async function loadTaxContext(supabase: Supabase, opts: LoadTaxContextOpt
     fiscalYear: { label: fy.label, endsOn: fy.ends_on, taxYear },
     contractorYear,
     figures: {
-      exemptIncomeCents: f ? toCents(String(f.exempt_income)) : 0,
-      grossIncomeCents: f ? toCents(String(f.gross_income)) : 0,
-      exemptExpendituresCents: f ? toCents(String(f.exempt_expenditures)) : 0,
-      totalExpendituresCents: f ? toCents(String(f.total_expenditures)) : 0,
+      exemptIncomeCents: sumCents(receipts, true),
+      grossIncomeCents: sumCents(receipts, false),
+      exemptExpendituresCents: sumCents(disbursements, true),
+      totalExpendituresCents: sumCents(disbursements, false),
     },
     unconfirmedIncomeAccounts: incomeWithActivity.filter((a) => !a.confirmedAt).map((a) => a.name),
     contractors: contractors.map((c) => ({ vendorId: c.vendorId, name: c.name, totalCents: c.totalCents, w9OnFile: c.w9OnFile })),
@@ -592,6 +608,7 @@ export async function loadTaxContext(supabase: Supabase, opts: LoadTaxContextOpt
     },
     contractorRows: contractors,
     overridesThisYear: (overrides ?? []).length,
+    figuresFailed,
     thresholdsVerified: tests ? tests.every((t) => t.thresholdVerified) : false,
   };
 }

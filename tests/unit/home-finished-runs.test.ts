@@ -47,7 +47,7 @@ describe("finished background runs on Home (foundation-spec 5.3)", () => {
       now,
     });
     expect(runs.map((r) => [r.title, r.action, r.href])).toEqual([
-      ["Insurer search finished: 0 found", "Open the Marketplace", "/insurance?view=market"],
+      ["Insurer search finished: 0 found", "Open Get quotes", "/insurance?view=market"],
       ["Agency search finished: 4 found", "See them", "/insurance?view=market"],
     ]);
   });

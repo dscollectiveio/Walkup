@@ -44,6 +44,7 @@ const READS: Record<string, string> = {
   "src/app/bills/actions.ts: recentExpensesForBill": "reads recent expenses, writes nothing",
   "src/app/building/unit-documents-actions.ts: listUnitDocuments": "lists documents, writes nothing",
   "src/app/documents/actions.ts: getDownloadUrl": "a download link; downloads are never blocked",
+  "src/app/dues/unit-timeline-actions.ts: loadUnitTimeline": "reads one unit's history for the timeline; changes nothing",
   "src/app/documents/notice-actions.ts: markOwnerDocumentsSeen": "an owner's own seen marker; owners are never blocked",
   "src/app/dues/email-actions.ts: previewRuleRecipients": "previews who a rule would email, sends nothing",
   "src/app/maintenance/actions.ts: recentExpensesForTicket": "reads recent expenses, writes nothing",

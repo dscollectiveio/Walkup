@@ -70,6 +70,7 @@ export const ACCESS_MATRIX: Record<string, Access> = {
   "/dues": "admin",
   "/dues/email": "admin",
   "/dues/send/[batchId]": "admin",
+  "/dues/settings": "admin",
   "/dues/statements": "admin",
   "/financial-statements": "admin",
   "/insurance/claims/new": "admin",

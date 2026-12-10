@@ -27,6 +27,7 @@ export function MarketSearch({
   searchedToday,
   remaining,
   disabled,
+  noResults = false,
 }: {
   kind: "agencies" | "insurers";
   label: string;
@@ -40,6 +41,8 @@ export function MarketSearch({
   remaining: string | null;
   /** No searches left today. */
   disabled: boolean;
+  /** A failed or empty search: one muted line, "No results yet · Search again". */
+  noResults?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -69,6 +72,26 @@ export function MarketSearch({
       >
         <p className="text-[12px] text-mute">This usually takes under a minute. You can leave; results will be here.</p>
       </PollWhileRunning>
+    );
+  }
+
+  if (noResults) {
+    return (
+      <div className="space-y-2">
+        <p className="text-[13px] text-mute">
+          No results yet ·{" "}
+          <button
+            type="button"
+            disabled={pending || disabled}
+            onClick={() => search(true)}
+            className="inline-flex min-h-[44px] items-center text-ink underline underline-offset-2 disabled:opacity-50 sm:min-h-0"
+          >
+            {pending ? "Searching…" : "Search again"}
+          </button>
+        </p>
+        {notice ? <p className={infoBlock}>{notice}</p> : null}
+        {error ? <p className={errorBlock}>{error}</p> : null}
+      </div>
     );
   }
 
@@ -144,7 +167,7 @@ export function FoundButtons({
             type="button"
             className={small}
             disabled={pending}
-            onClick={() => save((id) => router.push(`/insurance?view=quotes&new=1&contact=${id}`))}
+            onClick={() => save((id) => router.push(`/insurance?view=market&new=1&contact=${id}`))}
             aria-label={`Ask ${name} for a quote`}
           >
             Ask for a quote
@@ -192,7 +215,7 @@ export function PartnerButtons({ partnerId, name, savedContactId }: { partnerId:
           type="button"
           className={small}
           disabled={pending}
-          onClick={() => save((id) => router.push(`/insurance?view=quotes&new=1&contact=${id}`))}
+          onClick={() => save((id) => router.push(`/insurance?view=market&new=1&contact=${id}`))}
           aria-label={`Ask ${name} for a quote`}
         >
           Ask for a quote

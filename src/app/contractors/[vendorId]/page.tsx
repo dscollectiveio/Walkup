@@ -165,6 +165,7 @@ export default async function ContractorPage({ params }: { params: Promise<{ ven
       archived_at: (v.archived_at as string | null) ?? null,
       inUse,
       tradeNeedsLicense: trades.some((s) => tradeBySlug(s)?.licenseTypical),
+      trades,
     },
     today,
   );
@@ -436,7 +437,7 @@ export default async function ContractorPage({ params }: { params: Promise<{ ven
             ) : null}
           </dl>
           {stateCode === "IL" ? <CertificateRule /> : null}
-          <div className="border-t border-line pt-4">
+          <div id="documents" className="scroll-mt-20 border-t border-line pt-4">
             <EntityDocuments targetTable="vendors" targetId={vendorId} documents={documents} canWrite={canEdit} />
           </div>
           {canEdit && aiConfigured() && pdfs.length > 0 ? <CertificateReader vendorId={vendorId} documents={pdfs} todayIso={today} /> : null}
@@ -546,9 +547,11 @@ export default async function ContractorPage({ params }: { params: Promise<{ ven
         </div>
       </Card>
 
-      <Card navy title="Work with you">
-        {historyRes ? <History h={historyRes} todayIso={today} /> : <p className="text-[13px] text-bad-text">Walkup couldn&rsquo;t load their history. Reload the page to try again.</p>}
-      </Card>
+      <div id="problems" className="scroll-mt-20">
+        <Card navy title="Work with you">
+          {historyRes ? <History h={historyRes} todayIso={today} /> : <p className="text-[13px] text-bad-text">Walkup couldn&rsquo;t load their history. Reload the page to try again.</p>}
+        </Card>
+      </div>
 
       {viewer.isBoard ? (
         <Card navy title="Reviews from the board">

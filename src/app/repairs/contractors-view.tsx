@@ -1,24 +1,24 @@
 import { taxFlag, vendorColumns, vendorRows, vendorSource } from "@/lib/contractors/vendor-source";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { needsInsuranceUpload, needsW9, paperworkState, monthYearShort } from "@/lib/contractors/paperwork-label";
 import { Card, Restricted } from "@/components/ui";
 import { ContractorFilters } from "./contractor-filters";
-import { DismissibleOnceAnswer } from "./dismissible-answer";
-import { Pill } from "@/components/repairs/pills";
 import { telHref } from "@/components/repairs/emergency-banner";
-import { btnLink, btnPrimary, btnSecondary, linkClass } from "@/components/repairs/styles";
+import { btnSecondary, linkClass } from "@/components/repairs/styles";
 import { AddVendorButton } from "@/app/contractors/vendor-form";
 import { DraftList, type DraftRow } from "@/app/contractors/emails-card";
 import { WriteToContractor } from "@/app/contractors/write-dialog";
-import { complianceFor, usedRecently, type ComplianceItem } from "@/lib/contractors/compliance";
+import { complianceFor, isUtility, usedRecently, type ComplianceItem } from "@/lib/contractors/compliance";
 import {
   DRAFT_KIND_LABEL,
   directoryHref,
+  FIND_HOME,
   hasDirectoryFilters,
   matchesQuery,
   orderDrafts,
-  paperworkSummary,
   sortDirectory,
+  type DirectoryHome,
   type DirectoryParams,
   type DirectoryRow,
 } from "@/lib/contractors/directory";
@@ -29,7 +29,6 @@ import type { Supabase } from "@/lib/repairs/server";
 import { mailtoLink } from "@/lib/email/mailto";
 import { safeHttpUrl } from "@/lib/security/safe-url";
 
-export const CONTRACTORS_HREF = "/repairs?view=contractors";
 
 type Row = DirectoryRow & {
   phone: string | null;
@@ -45,6 +44,7 @@ type Row = DirectoryRow & {
   w9OnFile: boolean;
   exempt1099: boolean;
   openProblems: number;
+  utility: boolean;
 };
 
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
@@ -56,7 +56,20 @@ const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? 
  * parameters, plus the emails waiting to be sent. Financial readers only;
  * the accountant reads, the board writes.
  */
-export async function ContractorsView({ supabase, viewer, params }: { supabase: Supabase; viewer: RepairsViewer; params: DirectoryParams }) {
+export async function ContractorsView({
+  supabase,
+  viewer,
+  params,
+  home = FIND_HOME,
+  subtitle,
+}: {
+  supabase: Supabase;
+  viewer: RepairsViewer;
+  params: DirectoryParams;
+  home?: DirectoryHome;
+  /** Replaces the card's usual one-line description, e.g. to say the list is narrowed to a search. */
+  subtitle?: string;
+}) {
   // The board and the accountant, and a property manager who reads the list (0080). The write controls below stay with the board.
   if (!viewer.staffView) return <Restricted what="contractors" />;
   const today = viewer.todayIso;
@@ -86,7 +99,7 @@ export async function ContractorsView({ supabase, viewer, params }: { supabase: 
     isBoard
       ? supabase
           .from("contractor_messages")
-          .select("id, kind, subject, body, to_email, created_at, vendors(name), tickets(reference)")
+          .select("id, kind, subject, body, to_email, created_at, vendors(name), tickets(reference, title)")
           .eq("status", "draft")
           .order("created_at", { ascending: false })
           .limit(50)
@@ -142,6 +155,7 @@ export async function ContractorsView({ supabase, viewer, params }: { supabase: 
         archived_at: (v.archived_at as string | null) ?? null,
         inUse,
         tradeNeedsLicense: trades.some((s) => tradeBySlug(s)?.licenseTypical),
+        trades,
       },
       today,
     );
@@ -169,17 +183,11 @@ export async function ContractorsView({ supabase, viewer, params }: { supabase: 
       w9OnFile: taxFlag(v.w9_on_file, fin),
       exempt1099: fin && v.is_1099_exempt === true,
       openProblems: openCount.get(id) ?? 0,
+      utility: isUtility(trades),
     };
   });
 
   const live = all.filter((r) => !r.archived);
-  const paperwork = paperworkSummary(
-    live
-      .filter((r) => r.inUse && r.compliance.length > 0)
-      .sort((a, b) => Number(b.compliance[0].tone === "bad") - Number(a.compliance[0].tone === "bad") || a.name.localeCompare(b.name))
-      .map((r) => ({ id: r.id, name: r.name, text: r.compliance[0].text, tone: r.compliance[0].tone === "bad" ? "bad" : "warning" })),
-  );
-
   const shown = sortDirectory(
     all
       .filter((r) => (params.archived ? true : !r.archived))
@@ -196,16 +204,19 @@ export async function ContractorsView({ supabase, viewer, params }: { supabase: 
   const mainTrades = TRADES.filter((t) => tradesInUse.has(t.slug) || params.trades.includes(t.slug));
   const moreTrades = TRADES.filter((t) => !mainTrades.includes(t));
   const filtered = hasDirectoryFilters(params);
+  // The rating filter only means something once somebody has been rated.
+  const anyRating = all.some((r) => r.boardCount > 0 || r.googleRating !== null);
 
   const drafts: DraftRow[] = orderDrafts(
     (draftsRes.data ?? []).map((d) => {
       const vendor = one(d.vendors as { name: string } | { name: string }[] | null);
-      const ticket = one(d.tickets as { reference: number } | { reference: number }[] | null);
+      const ticket = one(d.tickets as { reference: number; title: string } | { reference: number; title: string }[] | null);
       return {
         id: d.id as string,
         kind: (d.kind as string) ?? "general",
         createdAt: d.created_at as string,
-        label: `${DRAFT_KIND_LABEL[(d.kind as string) ?? "general"] ?? "Email"} to ${vendor?.name ?? "a contractor"}${ticket ? ` about #${ticket.reference}` : ""}`,
+        // "[Contractor] · [problem title]", or the kind of email when it is not about a problem.
+        label: `${vendor?.name ?? "A contractor"} \u00b7 ${str(ticket?.title) ?? DRAFT_KIND_LABEL[(d.kind as string) ?? "general"] ?? "Email"}`,
         to: d.to_email ? [d.to_email as string] : [],
         subject: (d.subject as string) ?? "",
         body: (d.body as string) ?? "",
@@ -223,7 +234,7 @@ export async function ContractorsView({ supabase, viewer, params }: { supabase: 
           {archivedCount > 0 ? (
             <p className="text-[13px] text-mute">
               You have {archivedCount} archived {archivedCount === 1 ? "contractor" : "contractors"}.{" "}
-              <Link href={directoryHref({ ...params, archived: true })} className={linkClass}>
+              <Link href={directoryHref({ ...params, archived: true }, home)} className={linkClass}>
                 Show archived
               </Link>
             </p>
@@ -231,9 +242,6 @@ export async function ContractorsView({ supabase, viewer, params }: { supabase: 
           {isBoard ? (
             <div className="flex flex-wrap gap-2">
               <AddVendorButton />
-              <Link href="/repairs/find" className={btnSecondary}>
-                Find a contractor
-              </Link>
               {viewer.isAdmin ? (
                 <Link href="/building/import/new?kind=contractors" className={btnSecondary}>
                   Import contractors
@@ -248,97 +256,69 @@ export async function ContractorsView({ supabase, viewer, params }: { supabase: 
 
   return (
     <div className="space-y-6">
-      {paperwork ? (
-        <DismissibleOnceAnswer status={paperwork.status} headline={paperwork.headline}>
-          <ul className="space-y-1 text-[13px]">
-            {paperwork.shown.map((p) => (
-              <li key={p.id}>
-                <Link href={`/contractors/${p.id}`} className={linkClass}>
-                  {p.name}
-                </Link>
-                : {p.text}
-              </li>
-            ))}
-            {paperwork.more > 0 ? <li>and {paperwork.more} more</li> : null}
-          </ul>
-        </DismissibleOnceAnswer>
-      ) : null}
-
-      {isBoard ? (
-        <div className="flex flex-wrap justify-end gap-2">
-          <AddVendorButton variant="solid" />
-          <Link href="/repairs/find" className={btnPrimary}>
-            Find a contractor
-          </Link>
-        </div>
-      ) : null}
-
       <section aria-labelledby="contractors-card-title" className="rounded-xl border border-line bg-paper">
         {/* On desktop everything down to the column headers stays put while the rows scroll under it. */}
         <div className="z-20 rounded-t-xl bg-paper xl:sticky xl:top-[56px]">
-          <header className="rounded-t-[11px] band bg-ink px-5 py-3">
-            <h2 id="contractors-card-title" className="eyebrow text-paper">
-              {params.archived ? "Your contractors, including archived" : "Your contractors"}
-            </h2>
-            <p className="mt-0.5 text-[12px] text-ondark-mute">Who you call, their paperwork, and how they&rsquo;ve done.</p>
+          <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-t-[11px] band bg-ink px-5 py-3">
+            <div className="min-w-0">
+              <h2 id="contractors-card-title" className="eyebrow text-paper">
+                {params.archived ? "Your contractors, including archived" : "Your contractors"}
+              </h2>
+              <p className="mt-0.5 text-[12px] text-ondark-mute">{subtitle ?? "Who you call, their paperwork, and how they\u2019ve done."}</p>
+            </div>
+            {isBoard ? <AddVendorButton variant="header" /> : null}
           </header>
 
-          {/* Search and filters, set apart from the list by a hard line. */}
-          <div className="border-b-2 border-line-strong bg-fill/40">
+          {/* Search and filters: a hairline under them, no band. */}
+          <div className="border-b border-line">
             <ContractorFilters
-              key={directoryHref(params)}
+              key={directoryHref(params, home)}
               params={params}
               mainTrades={mainTrades}
               moreTrades={moreTrades}
               archivedCount={archivedCount}
-              clearHref={filtered || params.sort !== "status" ? CONTRACTORS_HREF : null}
+              showRating={anyRating || params.status !== null}
+              archivedHref={directoryHref({ ...params, archived: !params.archived }, home)}
+              clearHref={filtered || params.sort !== "status" ? directoryHref({ ...params, q: "", trades: [], status: null, sort: "status", archived: false }, home) : null}
+              home={home}
             />
           </div>
 
           {shown.length > 0 ? (
-            <div className="hidden px-5 pt-3 xl:block">
-              <div className="relative isolate">
-                <ColumnLines />
-                <div aria-hidden="true" className={`${COLUMNS} border-b border-line pb-2 text-[11px] font-bold uppercase tracking-wide text-ink xl:pl-9`}>
-                  <span className="text-center">Contractor</span>
-                  <span className="text-center">Contact</span>
-                  <span className="text-center">Rating</span>
-                  <span className="text-center">Last used</span>
-                  <span className="text-center">Paperwork</span>
-                </div>
-              </div>
+            <div aria-hidden="true" className={`${COLUMNS} hidden border-b border-line px-5 py-2 text-[12px] text-mute xl:grid`}>
+              <span className="pl-6">Contractor</span>
+              <span>Contact</span>
+              <span>Rating</span>
+              <span className="text-right">Last used</span>
+              <span>Paperwork</span>
             </div>
           ) : null}
         </div>
 
-        <div className="px-5 pb-3 pt-1">
+        <div>
           {shown.length === 0 ? (
-            <p className="py-2 text-[13px] text-mute">
+            <p className="px-5 py-4 text-[13px] text-mute">
               No contractors match.{" "}
-              <Link href={directoryHref({ ...params, q: "", trades: [], status: null, archived: false })} className={linkClass}>
+              <Link href={directoryHref({ ...params, q: "", trades: [], status: null, archived: false }, home)} className={linkClass}>
                 Clear the search or filters.
               </Link>
             </p>
           ) : (
-            <div className="relative isolate">
-              <ColumnLines />
-              {/* Every other contractor gets a faint blue band, edge to edge. */}
-              <ul className="divide-y divide-line [&>li:nth-child(even)]:bg-ink/[0.045]">
-                {shown.map((r) => (
-                  <ContractorRow key={r.id} r={r} isBoard={isBoard} todayIso={today} />
-                ))}
-              </ul>
-            </div>
+            <ul className="divide-y divide-line">
+              {shown.map((r) => (
+                <ContractorRow key={r.id} r={r} isBoard={isBoard} todayIso={today} />
+              ))}
+            </ul>
           )}
         </div>
       </section>
 
       {isBoard ? (
         <section id="emails" className="scroll-mt-4">
-          <Card navy title="Emails waiting to be sent" hint="Drafts Walkup wrote for you. Open each in your email app, send it, then mark it sent.">
+          <Card navy title={`Emails waiting to be sent \u00b7 ${drafts.length}`}>
             {drafts.length > 0 ? <DraftList drafts={drafts} /> : <p className="text-[13px] text-mute">Nothing waiting.</p>}
-            <div className="mt-4">
-              <WriteToContractor contractors={writeContractors} tickets={openTickets} />
+            <div className="mt-3">
+              <WriteToContractor contractors={writeContractors} tickets={openTickets} variant="link" label="+ Write to a contractor" />
             </div>
           </Card>
         </section>
@@ -347,156 +327,167 @@ export async function ContractorsView({ supabase, viewer, params }: { supabase: 
   );
 }
 
-const STATUS_PILL: Record<Row["status"], { label: string; tone: "good" | "outline" | "bad" }> = {
-  preferred: { label: "Preferred", tone: "good" },
-  okay: { label: "Okay", tone: "outline" },
-  do_not_use: { label: "Do not use", tone: "bad" },
-};
+/** The contractors table's columns, desktop only. Below that each row stacks into one card. */
+const COLUMNS = "xl:grid xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_8.5rem_6.5rem_11rem] xl:items-start xl:gap-x-4";
 
-/** The contractors table's fixed columns, desktop only. Below that each row stacks into one block. */
-const COLUMNS = "xl:grid xl:grid-cols-[minmax(0,1fr)_13rem_9rem_7rem_11rem] xl:items-center xl:gap-x-3";
-
-/**
- * Thin vertical rules between the columns, drawn once down the table at each
- * column's fixed right-hand offset (the running width of the columns to its
- * right plus half a 0.75rem gap). Desktop only.
- */
-function ColumnLines() {
-  const lines = ["xl:right-[11.375rem]", "xl:right-[19.125rem]", "xl:right-[28.875rem]", "xl:right-[42.625rem]"];
-  return (
-    <>
-      {lines.map((c) => (
-        <span key={c} aria-hidden="true" className={`pointer-events-none absolute inset-y-0 -z-10 hidden w-px bg-line xl:block ${c}`} />
-      ))}
-    </>
-  );
-}
+const BADGE_FACT = "text-mute";
 
 function ContractorRow({ r, isBoard, todayIso }: { r: Row; isBoard: boolean; todayIso: string }) {
-  const s = STATUS_PILL[r.status];
   const worst = r.compliance[0];
+  const paper = paperworkState({ utility: r.utility, worst, insuredUntil: r.insuredUntil, licenseExpiresOn: r.licenseExpiresOn });
+  const kinds = r.trades.filter((t) => t !== "other").map(tradeLabel);
+  const sub = [
+    kinds.length ? kinds.join(", ") : null,
+    r.status === "preferred" ? "Preferred" : r.status === "do_not_use" ? "Do not use" : null,
+    r.archived ? "Archived" : null,
+  ].filter(Boolean) as string[];
+  const hasBoard = isBoard && r.boardCount > 0 && r.boardAverage !== null;
+  const hasRating = hasBoard || r.googleRating !== null;
+  const mailOk = r.email ? mailtoLink(r.email) : null;
   const lapsed = (d: string | null) => d !== null && d < todayIso;
-  const label = "text-[11px] font-medium uppercase tracking-wide text-mute";
+  const showW9 = isBoard && !r.utility && needsW9(r.compliance) && r.status !== "do_not_use" && !r.archived;
+  const showInsurance = isBoard && !r.utility && needsInsuranceUpload(r.compliance) && !r.archived;
+  const facts = [
+    <span key="ins">
+      <span className={BADGE_FACT}>Insurance</span>{" "}
+      <span className={lapsed(r.insuredUntil) ? "font-medium text-bad-text" : "text-ink"}>
+        {r.insuredUntil ? `${lapsed(r.insuredUntil) ? "ended" : "through"} ${monthYearShort(r.insuredUntil)}` : "none on file"}
+      </span>
+    </span>,
+    <span key="lic">
+      <span className={BADGE_FACT}>License</span>{" "}
+      <span className={lapsed(r.licenseExpiresOn) ? "font-medium text-bad-text" : "text-ink"}>{r.licenseNumber ?? "none on file"}</span>
+    </span>,
+    <span key="em">
+      <span className={BADGE_FACT}>Emergency calls</span> <span className="text-ink">{r.emergency ? "yes" : "not noted"}</span>
+    </span>,
+    r.openProblems > 0 ? (
+      <Link key="op" href={`/contractors/${r.id}#problems`} className="text-ink underline underline-offset-2">
+        {r.openProblems} open {r.openProblems === 1 ? "problem" : "problems"}
+      </Link>
+    ) : (
+      <span key="op">
+        <span className={BADGE_FACT}>Open problems</span> <span className="text-ink">none</span>
+      </span>
+    ),
+  ];
+
   return (
-    <li className="-mx-5 px-5">
-      <details className="group py-3">
-        <summary className="flex cursor-pointer list-none items-start gap-3 [&::-webkit-details-marker]:hidden">
-          <span
-            aria-hidden="true"
-            className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-line-strong bg-paper text-ink group-hover:bg-fill"
-          >
-            <ChevronRight size={15} strokeWidth={2.2} className="transition-transform group-open:rotate-90" />
-          </span>
-          <span className="sr-only">Show or hide more about {r.name}</span>
-          <div className={`flex min-w-0 flex-1 flex-col gap-2 ${COLUMNS}`}>
-            {/* Contractor */}
-            <div className="min-w-0 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Link href={`/contractors/${r.id}`} className="text-[15px] font-medium text-ink underline-offset-2 hover:underline">
-                  {r.name}
-                </Link>
-                <Pill tone={s.tone}>{s.label}</Pill>
-                {r.archived ? <Pill tone="outline">Archived</Pill> : null}
-                {r.emergency ? <Pill tone="info">Takes emergency calls</Pill> : null}
+    <li>
+      <details className="group">
+        <summary className="block cursor-pointer list-none px-5 py-3 hover:bg-bone [&::-webkit-details-marker]:hidden">
+          <div className={`flex flex-col gap-2 ${COLUMNS}`}>
+            {/* Contractor: the chevron and name toggle the row; one muted line under it. */}
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-2">
+                <ChevronRight
+                  role="img"
+                  aria-label={`Show details for ${r.name}`}
+                  size={14}
+                  strokeWidth={2.2}
+                  className="relative top-[2px] shrink-0 text-mute transition-transform group-open:rotate-90"
+                />
+                <span className="min-w-0 text-[15px] font-medium text-ink">{r.name}</span>
               </div>
-              {r.trades.length > 0 ? (
-                <div className="flex flex-wrap gap-1">
-                  {r.trades.map((t) => (
-                    <span key={t} className="rounded-full bg-fill px-2 py-0.5 text-[11px] text-mute">
-                      {tradeLabel(t)}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
+              {sub.length > 0 ? <p className={`pl-[22px] text-[13px] ${r.status === "do_not_use" ? "text-bad-text" : "text-mute"}`}>{sub.join(" \u00b7 ")}</p> : null}
             </div>
 
-            {/* Contact */}
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 xl:flex-col xl:items-center xl:gap-x-0">
-              {r.phone ? (
-                <a href={telHref(r.phone)} className={`${btnLink} !min-h-[44px] xl:!min-h-[24px] text-[12px]`}>
-                  {r.phone}
-                </a>
+            {/* Contact: the person, then phone and Email. */}
+            <div className="min-w-0 pl-[22px] text-[13px] xl:pl-0">
+              {r.contactName ? <div className="truncate text-ink">{r.contactName}</div> : null}
+              {r.phone || mailOk ? (
+                <div className="text-mute">
+                  {r.phone ? (
+                    <a href={telHref(r.phone)} className="inline-flex min-h-[44px] items-center text-ink underline-offset-2 hover:underline xl:min-h-0">
+                      {r.phone}
+                    </a>
+                  ) : null}
+                  {r.phone && mailOk ? " \u00b7 " : null}
+                  {mailOk ? (
+                    <a href={mailOk} title={r.email ?? undefined} className="inline-flex min-h-[44px] items-center text-ink underline-offset-2 hover:underline xl:min-h-0">
+                      Email
+                    </a>
+                  ) : null}
+                </div>
+              ) : !r.contactName ? (
+                <span className="text-mute">No phone or email</span>
               ) : null}
-              {r.email ? (
-                <a href={mailtoLink(r.email)} title={r.email} className={`${btnLink} !min-h-[44px] xl:!min-h-[24px] max-w-full break-all text-[12px] xl:break-normal xl:truncate`}>
-                  {r.email}
-                </a>
-              ) : null}
-              {r.website ? (
-                <a href={safeHttpUrl(r.website) ?? undefined} target="_blank" rel="noopener noreferrer" className={`${btnLink} !min-h-[44px] xl:!min-h-[24px] text-[12px]`}>
-                  Website
-                </a>
-              ) : null}
-              {!r.phone && !r.email && !r.website ? <span className="text-[13px] text-mute">No phone, email or website</span> : null}
             </div>
 
             {/* Rating */}
-            <div className="space-y-0.5 text-[12px] text-mute xl:text-center">
-              {isBoard && r.boardCount > 0 && r.boardAverage !== null ? (
-                <div>
-                  Your board {r.boardAverage.toFixed(1)} ({r.boardCount})
-                </div>
-              ) : null}
-              {r.googleRating !== null ? (
-                <div>
-                  Google {r.googleRating.toFixed(1)}
-                  {r.googleCount !== null ? ` (${r.googleCount.toLocaleString("en-US")})` : ""}
-                </div>
-              ) : null}
-              {!(isBoard && r.boardCount > 0 && r.boardAverage !== null) && r.googleRating === null ? <div className="text-mute-soft">No ratings</div> : null}
+            <div className={`pl-[22px] text-[13px] text-mute max-xl:order-4 xl:pl-0 ${hasRating ? "" : "max-xl:hidden"}`}>
+              {hasRating ? (
+                <>
+                  {hasBoard ? (
+                    <div>
+                      Your board {r.boardAverage!.toFixed(1)} ({r.boardCount})
+                    </div>
+                  ) : null}
+                  {r.googleRating !== null ? (
+                    <div>
+                      Google {r.googleRating.toFixed(1)}
+                      {r.googleCount !== null ? ` (${r.googleCount.toLocaleString("en-US")})` : ""}
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <span aria-label="No rating">{"\u2014"}</span>
+              )}
             </div>
 
             {/* Last used */}
-            <div className="text-[12px] text-mute xl:text-center">{r.lastUsed ? monthYear(r.lastUsed) : "Not used yet"}</div>
+            <div className="pl-[22px] text-[13px] text-mute max-xl:order-5 xl:pl-0 xl:text-right">
+              {r.lastUsed ? <span className="xl:hidden">Last used </span> : null}
+              {r.lastUsed ? monthYear(r.lastUsed) : "Not used yet"}
+            </div>
 
-            {/* Paperwork */}
-            <div className="xl:flex xl:justify-center">
-              {worst ? <Pill tone={worst.tone === "bad" ? "bad" : "warning"}>{worst.text}</Pill> : <span className="text-[12px] text-good-text">In order</span>}
+            {/* Paperwork: a small dot and a few words. */}
+            <div className="pl-[22px] text-[13px] max-xl:order-3 xl:pl-0">
+              {paper.kind === "none-needed" ? (
+                <span className="text-mute">Not needed</span>
+              ) : (
+                <span className={`inline-flex items-center gap-2 ${paper.kind === "ok" ? "text-good-text" : "text-warning-text"}`}>
+                  <span aria-hidden="true" className={`h-[7px] w-[7px] shrink-0 rounded-full ${paper.kind === "ok" ? "bg-good" : "bg-brass"}`} />
+                  {paper.text}
+                </span>
+              )}
             </div>
           </div>
         </summary>
 
-        {/* The short version of everything about them. The full profile has the rest. */}
-        <div className="ml-9 mt-3 rounded-lg border border-line bg-paper p-4">
-          <dl className="grid gap-x-6 gap-y-3 text-[13px] sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <dt className={label}>Contact person</dt>
-              <dd className="text-ink">{r.contactName ?? "Not recorded"}</dd>
-            </div>
-            <div>
-              <dt className={label}>Insurance</dt>
-              <dd className={lapsed(r.insuredUntil) ? "font-medium text-bad-text" : "text-ink"}>
-                {r.insuredUntil ? `${lapsed(r.insuredUntil) ? "Expired" : "Through"} ${monthYear(r.insuredUntil)}` : "None on file"}
-              </dd>
-            </div>
-            <div>
-              <dt className={label}>License</dt>
-              <dd className={lapsed(r.licenseExpiresOn) ? "font-medium text-bad-text" : "text-ink"}>
-                {r.licenseNumber ? `${r.licenseNumber}${r.licenseExpiresOn ? `, ${lapsed(r.licenseExpiresOn) ? "expired" : "through"} ${monthYear(r.licenseExpiresOn)}` : ""}` : "None on file"}
-              </dd>
-            </div>
-            <div>
-              <dt className={label}>W-9</dt>
-              <dd className={r.w9OnFile || r.exempt1099 ? "text-good-text" : "text-ink"}>
-                {r.w9OnFile ? "On file" : r.exempt1099 ? "Not needed (exempt)" : "Not collected yet"}
-              </dd>
-            </div>
-            <div>
-              <dt className={label}>Open problems</dt>
-              <dd className="text-ink">{r.openProblems === 0 ? "None" : r.openProblems}</dd>
-            </div>
-            <div>
-              <dt className={label}>Last used</dt>
-              <dd className="text-ink">{r.lastUsed ? monthYear(r.lastUsed) : "Not used yet"}</dd>
-            </div>
-            <div>
-              <dt className={label}>Emergency calls</dt>
-              <dd className="text-ink">{r.emergency ? "Your board says yes" : "Not noted"}</dd>
-            </div>
-          </dl>
-          <div className="mt-3 border-t border-line pt-3">
-            <Link href={`/contractors/${r.id}`} className="text-[13px] font-medium text-ink underline underline-offset-2">
-              Open {isBoard ? "the full profile" : "their profile"}
+        {/* One full-width row under the contractor: a line of facts, then what to do about them. */}
+        <div className="bg-bone px-5 py-3 pl-[42px] text-[13px]">
+          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            {facts.map((f, i) => (
+              <span key={i} className="inline-flex items-baseline gap-2">
+                {i > 0 ? <span aria-hidden="true" className="text-mute">{"\u00b7"}</span> : null}
+                {f}
+              </span>
+            ))}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            {showW9 ? (
+              <WriteToContractor
+                contractors={[{ id: r.id, name: r.name, email: r.email }]}
+                tickets={[]}
+                vendorId={r.id}
+                preset={{ kind: "w9_request" }}
+                label="Request W-9"
+                variant="secondary"
+              />
+            ) : null}
+            {showInsurance ? (
+              <Link href={`/contractors/${r.id}#documents`} className={btnSecondary}>
+                Upload insurance
+              </Link>
+            ) : null}
+            {r.website ? (
+              <a href={safeHttpUrl(r.website) ?? undefined} target="_blank" rel="noopener noreferrer" className="text-ink underline underline-offset-2">
+                Website
+              </a>
+            ) : null}
+            <Link href={`/contractors/${r.id}`} className="font-medium text-ink underline underline-offset-2">
+              Open {isBoard ? "full profile" : "their profile"}
             </Link>
           </div>
         </div>

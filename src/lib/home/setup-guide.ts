@@ -404,13 +404,13 @@ export function buildSetupGuide(input: SetupInputs): SetupSection[] {
           key: "email_sending",
           name: "Turn on email from Walkup (optional)",
           detail: emailSendingOn ? "Sending is on." : "So reminders and statements can go out after you approve them.",
-          href: "/dues/email",
+          href: "/dues/settings",
           done: emailSendingOn,
           doneOn: null,
           informational: true,
           instructions: [
             "Add the board contact email on Building & Owners first; replies go there.",
-            "On Email & reminders, turn sending on. Nothing is sent until a board admin approves it.",
+            "On the Settings tab, turn sending on. Nothing is sent until a board admin approves it.",
           ],
         },
         {

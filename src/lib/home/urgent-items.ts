@@ -285,7 +285,7 @@ export function urgentItems(input: UrgentInputs): UrgentItem[] {
       severity: 2,
       title: `${coverageShort(renewal.policy.coverage)} renews in ${d} day${d === 1 ? "" : "s"}`,
       why: "Check the terms and compare quotes.",
-      action: { label: "Get quotes", href: "/insurance?view=quotes&new=1" },
+      action: { label: "Get quotes", href: "/insurance?view=market&new=1" },
       tone: "warning",
     });
   }
@@ -353,7 +353,7 @@ export function urgentItems(input: UrgentInputs): UrgentItem[] {
       severity: 1,
       title: "Walkup couldn't send your last email",
       why: `Reminders are paused. Email ${SUPPORT_EMAIL}.`,
-      action: { label: "Check", href: "/dues/email" },
+      action: { label: "Check", href: "/dues/settings" },
       tone: "bad",
     });
   }
@@ -363,7 +363,7 @@ export function urgentItems(input: UrgentInputs): UrgentItem[] {
       severity: 2,
       title: `${plural(mail.failed, "email")} failed to send in the last 7 days`,
       why: "Check the address or try again.",
-      action: { label: "See the log", href: "/dues/email#log" },
+      action: { label: "See the log", href: "/dues/settings#log" },
       tone: "warning",
     });
   }
@@ -373,7 +373,7 @@ export function urgentItems(input: UrgentInputs): UrgentItem[] {
       severity: 2,
       title: `${plural(mail.bounced, "owner")} didn't get an email (bounced)`,
       why: "Their address may be wrong. Fix it so reminders arrive.",
-      action: { label: "See who", href: "/dues/email" },
+      action: { label: "See who", href: "/dues/settings" },
       tone: "warning",
     });
   }

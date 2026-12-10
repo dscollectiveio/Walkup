@@ -7,6 +7,7 @@ import { LINE_COVERAGE } from "@/lib/insurance/coverage";
 import type { Finding } from "@/lib/insurance/coverage-check";
 import { FIELD_BY_KEY } from "@/lib/insurance/fields";
 import { longDate } from "@/lib/insurance/format";
+import { plainMeaning } from "@/lib/insurance/plain-words";
 import { actLinkText } from "@/lib/insurance/statute";
 import { todayIso } from "@/lib/dates";
 import { dismissFinding, restoreFinding } from "../check-actions";
@@ -36,8 +37,8 @@ export function severityWords(f: Pick<Finding, "severity" | "notOnFile">): { tex
   }
 }
 
-const quotesHref = (f: Finding) =>
-  `/insurance?view=quotes&new=1${f.line ? `&coverage=${LINE_COVERAGE[f.line]}` : ""}`;
+export const quotesHref = (f: Finding) =>
+  `/insurance?view=market&new=1${f.line ? `&coverage=${LINE_COVERAGE[f.line]}` : ""}`;
 
 export function FindingCard({
   finding,
@@ -46,6 +47,7 @@ export function FindingCard({
   canEdit,
   compact = false,
   answerPolicy,
+  hideAsk = false,
 }: {
   finding: Finding;
   stateName: string;
@@ -54,8 +56,10 @@ export function FindingCard({
   compact?: boolean;
   /** The policy "Our agent answered" updates, with its updated_at for the concurrency check. */
   answerPolicy: { id: string; updatedAt: string } | null;
+  /** Inside the "Ask your agent" list, the one email button above covers asking. */
+  hideAsk?: boolean;
 }) {
-  const sev = severityWords(finding);
+  const sev = hideAsk && !finding.notOnFile ? { text: "Ask your agent", dot: "bg-warning" } : severityWords(finding);
   const [dialog, setDialog] = useState<"answer" | "dismiss" | null>(null);
   const [toast, setToast] = useState<{ message: string; stamp: number } | null>(null);
   const canAnswer = canEdit && finding.answerableFields.length > 0 && !!answerPolicy;
@@ -77,6 +81,7 @@ export function FindingCard({
         ) : null}
       </div>
       <h3 className="mt-2 text-[14px] font-bold leading-snug text-ink">{finding.title}</h3>
+      {!compact && plainMeaning(finding.ruleId) ? <p className="mt-1 text-[13px] leading-relaxed text-ink">{plainMeaning(finding.ruleId)}</p> : null}
       {!compact ? <p className="mt-1 text-[13px] leading-relaxed text-ink">{finding.detail}</p> : null}
 
       {!compact && finding.citation ? (
@@ -110,7 +115,7 @@ export function FindingCard({
               </Link>
             </>
           ) : null}
-          {finding.question ? (
+          {finding.question && !hideAsk ? (
             <Link href={askHref} className={btn}>
               Ask your agent
             </Link>
@@ -163,7 +168,7 @@ function useDialog(open: boolean) {
   return ref;
 }
 
-function DismissDialog({ open, finding, onClose }: { open: boolean; finding: Finding; onClose: (saved: boolean) => void }) {
+export function DismissDialog({ open, finding, onClose }: { open: boolean; finding: Finding; onClose: (saved: boolean) => void }) {
   const router = useRouter();
   const ref = useDialog(open);
   const saved = useRef(false);
@@ -233,7 +238,7 @@ function DismissDialog({ open, finding, onClose }: { open: boolean; finding: Fin
   );
 }
 
-function AgentAnswerDialog({
+export function AgentAnswerDialog({
   open,
   finding,
   policy,

@@ -80,8 +80,6 @@ export function TopBar({
       <div className="flex min-w-0 items-baseline gap-2">
         <span className="truncate text-[15px] font-semibold text-paper" title={userEmail}>
           {associationName ?? "Walkup"}
-          <span className="hidden font-normal text-ondark-mute sm:inline"> - </span>
-          <span className="hidden font-normal sm:inline">{shownName}</span>
         </span>
         {page ? (
           <>

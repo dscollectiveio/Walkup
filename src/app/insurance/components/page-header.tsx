@@ -14,9 +14,9 @@ export function InsuranceHeader({ isBoard }: { isBoard: boolean }) {
   );
 }
 
-/** The decision-point disclaimer (§9): Coverage check, Marketplace, Compare, Request quotes. */
+/** The one disclaimer: the foot of the Insurance page, and the pages for comparing and requesting quotes. */
 export const DISCLAIMER =
-  "Walkup organises your insurance and finds options. It isn't an insurance broker and doesn't give insurance or legal advice. Your agent can confirm what fits your building.";
+  "Walkup isn't an insurance broker, accountant, or lawyer. Your agent can confirm what fits your building.";
 
 export function Disclaimer() {
   return <p className="text-[12px] leading-relaxed text-mute">{DISCLAIMER}</p>;

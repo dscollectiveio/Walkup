@@ -19,6 +19,8 @@ import {
   usageFromMessages,
 } from "@/lib/ai/usage";
 
+// The daily limits were last redefined by 0106 (contractor searches 12 -> 25); everything else is still 0051.
+const LIMITS_SQL = readFileSync(path.resolve(__dirname, "../../supabase/migrations/0106_contractor_search_limit_25.sql"), "utf8");
 const SQL = readFileSync(path.resolve(__dirname, "../../supabase/migrations/0051_ai_and_uploads.sql"), "utf8");
 
 function message(over: Partial<BetaMessage["usage"]> & { model?: string; fallbackBlock?: boolean } = {}): BetaMessage {
@@ -77,7 +79,7 @@ describe("limits mirror the SQL", () => {
     expect(kinds.sort()).toEqual([...AI_KINDS].sort());
   });
   it("limits equal ai_daily_limit() case arms", () => {
-    const fn = /function public\.ai_daily_limit\(p_kind text\)[\s\S]*?end \$\$;/.exec(SQL)![0];
+    const fn = /function public\.ai_daily_limit\(p_kind text\)[\s\S]*?end \$\$;/.exec(LIMITS_SQL)![0];
     const arms = Object.fromEntries([...fn.matchAll(/when '([a-z_]+)'\s+then (\d+)/g)].map((m) => [m[1], Number(m[2])]));
     expect(arms).toEqual(AI_DAILY_LIMITS);
   });
@@ -153,9 +155,9 @@ describe("logAiCall", () => {
 
 describe("assertAiQuota / aiUsageToday", () => {
   it("throws AiQuotaError at the limit", async () => {
-    await expect(assertAiQuota(fakeRpc(() => ({ data: 11, error: null })).supabase, "a", "contractor_search")).resolves.toBeUndefined();
-    await expect(assertAiQuota(fakeRpc(() => ({ data: 12, error: null })).supabase, "a", "contractor_search")).rejects.toMatchObject({
-      name: "AiQuotaError", scope: "building", limit: 12, used: 12,
+    await expect(assertAiQuota(fakeRpc(() => ({ data: 24, error: null })).supabase, "a", "contractor_search")).resolves.toBeUndefined();
+    await expect(assertAiQuota(fakeRpc(() => ({ data: 25, error: null })).supabase, "a", "contractor_search")).rejects.toMatchObject({
+      name: "AiQuotaError", scope: "building", limit: 25, used: 25,
     });
     await expect(assertAiQuota(fakeRpc(() => ({ data: null, error: { code: "x" } })).supabase, "a", "contractor_search")).rejects.toThrow(
       "couldn't read",

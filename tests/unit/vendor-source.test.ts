@@ -109,6 +109,7 @@ describe("who reads the vendors table in the app", () => {
     "src/app/bank-feed/page.tsx": "bank feed: board and accountant",
     "src/app/repairs/bills-view.tsx": "bills: board and accountant",
     "src/app/tax/page.tsx": "taxes: board and accountant",
+    "src/app/tax/data.ts": "taxes: board and accountant (leaves utilities out of the 1099 list)",
     "src/app/tax/forms/[formId]/page.tsx": "taxes: board and accountant",
     "src/app/tax/forms/[formId]/export/route.ts": "taxes: board and accountant",
     "src/app/bills/actions.ts": "bills: board",

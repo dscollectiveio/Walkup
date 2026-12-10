@@ -3,12 +3,16 @@
 import { useActionState, useState } from "react";
 import { recordPayment } from "./actions";
 import { MoneyInput } from "@/components/money-input";
+import { HEADER_BUTTON } from "@/components/ui";
 import { btnPrimary } from "@/components/repairs/styles";
 
 export function PaymentForm({
   units,
+  header = false,
 }: {
   units: { id: string; label: string; owed: number }[];
+  /** In a navy card header: the light header button instead of the filled one. */
+  header?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(recordPayment, null);
@@ -20,7 +24,7 @@ export function PaymentForm({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={btnPrimary}
+        className={header ? HEADER_BUTTON : btnPrimary}
       >
         Record a payment
       </button>

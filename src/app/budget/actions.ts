@@ -92,7 +92,7 @@ export async function addExpenseCategory(_prev: unknown, formData: FormData) {
   if (!name) return { error: "Enter a category name." };
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("create_expense_account", {
+  const { data, error } = await supabase.rpc("create_expense_account", {
     p_association_id: associationId,
     p_name: name,
   });
@@ -100,5 +100,6 @@ export async function addExpenseCategory(_prev: unknown, formData: FormData) {
   if (error) return { error: error.message };
 
   revalidatePath("/budget");
-  return { ok: true };
+  const id = (data as { id?: string } | null)?.id;
+  return { ok: true, id: typeof id === "string" ? id : null };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Siren, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import { labelClass } from "@/components/repairs/styles";
 import { btnPrimary } from "@/components/repairs/styles";
 import { MILES_MAX, MILES_MIN, MILES_STEP, MIN_REVIEWS_OPTIONS, RATING_STEP, WANT_LABEL } from "@/lib/contractors/find-params";
@@ -9,6 +9,7 @@ import { JOB_WANTS, type JobWant } from "@/lib/contractors/ranking";
 import type { HistoryEntry } from "@/lib/contractors/search-history";
 import { PreviousSearches } from "./search-history";
 import { TradeFields } from "./trade-fields";
+import { Spinner } from "@/components/spinner";
 
 const smallLabel = "block text-[12px] text-mute";
 const selectClass = "mt-1 block min-h-[44px] sm:min-h-[40px] w-full rounded-lg border border-line-strong bg-paper px-3 text-[16px] text-ink sm:text-[14px]";
@@ -38,6 +39,7 @@ export function SearchSettings(props: {
   /** The search on the page now, to add to the history; null before anything has been searched. */
   searchNow?: Omit<HistoryEntry, "at"> | null;
 }) {
+  const [searching, setSearching] = useState(false);
   const [wants, setWants] = useState<JobWant[]>(props.wants);
   const [miles, setMiles] = useState(Math.max(MILES_MIN, props.miles));
   const [rating, setRating] = useState(props.minRating);
@@ -52,7 +54,7 @@ export function SearchSettings(props: {
 
       <div className="border-t border-line pt-4">
       <fieldset>
-        <legend className={`${labelClass} px-0`}>What matters for this job</legend>
+        <legend className={`${labelClass} px-0`}>What matters</legend>
         <div className="mt-2 flex flex-wrap gap-2">
           {JOB_WANTS.map((w) => (
             <label key={w} className={pill}>
@@ -127,26 +129,35 @@ export function SearchSettings(props: {
           <span className="hidden h-9 w-px shrink-0 self-center bg-line-strong/60 xl:block" aria-hidden="true" />
           <div className="min-w-[10rem] flex-1 text-center">
             <p className={smallLabel}>Availability</p>
-            <label
-              title="Only businesses open right now or open 24 hours, or whose own site says they take emergency calls"
-              className="mt-1 flex min-h-[44px] sm:min-h-[40px] w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-bad-line bg-paper px-3.5 text-[13px] font-semibold text-bad-text hover:bg-bad-tint has-[:checked]:border-bad has-[:checked]:bg-bad has-[:checked]:text-paper has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brass"
-            >
+            <label title="Only businesses open right now or open 24 hours, or whose own site says they take emergency calls" className={`${pill} mt-1 w-full justify-center`}>
               <input type="checkbox" name="open" value="1" defaultChecked={props.openNow} className="sr-only" />
-              <Siren size={16} strokeWidth={2} aria-hidden="true" />
-              Emergency Services
+              Open now or 24 hours
             </label>
           </div>
           <div className="min-w-[10rem] shrink-0 text-center">
             <span className={`${smallLabel} invisible`} aria-hidden="true">
               Search
             </span>
-            <button type="submit" className={`${btnPrimary} mt-1 w-full min-w-[10rem] !min-h-[44px] sm:!min-h-[40px] px-8`}>
-              {props.submitLabel}
+            <button
+              type="submit"
+              aria-busy={searching}
+              // The page reloads with the results, so the button only needs to say it is working.
+              onClick={() => setSearching(true)}
+              className={`${btnPrimary} mt-1 inline-flex w-full min-w-[10rem] items-center justify-center gap-2 !min-h-[44px] sm:!min-h-[40px] px-8`}
+            >
+              {searching ? <Spinner /> : null}
+              {searching ? "Searching…" : props.submitLabel}
             </button>
           </div>
         </div>
         <p className="mt-2 text-[12px] text-mute">
-          The minimums and Emergency Services apply to what is found nearby. Emergency Services keeps businesses open right now or open 24 hours, or whose own site says they take emergency calls. When one is set, results with no rating, review count or hours listed are left out. The distance sets how far Google looks, 5 to 100 miles.
+          Results without ratings or hours are left out when a minimum is set.{" "}
+          <details className="relative inline">
+            <summary className="inline cursor-pointer list-none font-medium text-ink underline underline-offset-2 [&::-webkit-details-marker]:hidden">How search works</summary>
+            <span role="note" className="absolute left-0 top-full z-30 mt-1 block w-[min(24rem,80vw)] rounded-lg border border-line-strong bg-paper p-3 text-[12px] font-normal text-ink shadow-lg">
+              The minimums and Open now or 24 hours apply to what is found nearby. Open now or 24 hours keeps businesses open right now or open 24 hours, or whose own site says they take emergency calls. When one is set, results with no rating, review count or hours listed are left out. The distance sets how far Google looks, 5 to 100 miles.
+            </span>
+          </details>
         </p>
       </div>
       <PreviousSearches job={props.ticketId ?? props.taskId ?? ""} current={props.searchNow ?? null} />

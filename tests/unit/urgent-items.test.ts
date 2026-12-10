@@ -62,19 +62,19 @@ describe("urgentItems — Worth a minute today", () => {
       tone: "bad",
       title: "Walkup couldn't send your last email",
       why: "Reminders are paused. Email support@walkuphoa.com.",
-      action: { label: "Check", href: "/dues/email" },
+      action: { label: "Check", href: "/dues/settings" },
     });
     expect(items[1]).toMatchObject({
       severity: 2,
       tone: "warning",
       title: "2 emails failed to send in the last 7 days",
       why: "Check the address or try again.",
-      action: { label: "See the log", href: "/dues/email#log" },
+      action: { label: "See the log", href: "/dues/settings#log" },
     });
     expect(items[2]).toMatchObject({
       title: "1 owner didn't get an email (bounced)",
       why: "Their address may be wrong. Fix it so reminders arrive.",
-      action: { label: "See who", href: "/dues/email" },
+      action: { label: "See who", href: "/dues/settings" },
     });
   });
 
@@ -138,7 +138,7 @@ describe("urgentItems — Worth a minute today", () => {
       expect(item).toMatchObject({
         key: "insurance",
         title: "Master policy renews in 90 days",
-        action: { label: "Get quotes", href: "/insurance?view=quotes&new=1" },
+        action: { label: "Get quotes", href: "/insurance?view=market&new=1" },
       });
     });
 

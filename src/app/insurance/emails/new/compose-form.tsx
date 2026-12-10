@@ -62,6 +62,8 @@ export function ComposeForm(props: {
   findings: (Option & { policyId: string | null })[];
   defaultFindingId: string | null;
   ownQuestion: boolean;
+  /** Several coverage-check questions, numbered, to start the "My own question" box with. */
+  defaultQuestion?: string | null;
   requests: (Option & { contactId: string | null })[];
   defaultRequestId: string | null;
   quotes: (Option & { contactId: string | null })[];
@@ -97,7 +99,7 @@ export function ComposeForm(props: {
   const findingKnown = props.defaultFindingId && props.findings.some((f) => f.id === props.defaultFindingId) ? props.defaultFindingId : null;
   const [findingId, setFindingId] = useState(props.ownQuestion || !props.findings.length ? "" : (findingKnown ?? props.findings[0].id));
   const [ownMode, setOwnMode] = useState(props.ownQuestion || props.findings.length === 0);
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(props.defaultQuestion ?? "");
   const [requestId, setRequestId] = useState(props.defaultRequestId ?? props.requests[0]?.id ?? "");
   const [quoteId, setQuoteId] = useState(props.defaultQuoteId ?? props.quotes[0]?.id ?? "");
 
@@ -170,7 +172,7 @@ export function ComposeForm(props: {
         <h1 className="text-[20px] font-bold tracking-tight text-ink">{MESSAGE_KIND_LABEL[kind] ?? "Email"}</h1>
         <MessageBody message={written.message} canEdit notice={written.notice} />
         <div className="flex flex-wrap gap-2">
-          <Link href="/insurance?view=quotes#emails" className={btnGhost}>
+          <Link href="/insurance?view=market#emails" className={btnGhost}>
             Back to Quotes &amp; emails
           </Link>
         </div>

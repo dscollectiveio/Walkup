@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { Settings } from "lucide-react";
 
 const TABS = [
   { key: "collections", label: "Collections", href: "/dues" },
   { key: "statements", label: "Owner statements", href: "/dues/statements" },
-  { key: "email", label: "Email & reminders", href: "/dues/email" },
+  { key: "settings", label: "Settings", href: "/dues/settings" },
 ] as const;
 
 export type DuesTab = (typeof TABS)[number]["key"];
@@ -19,6 +20,7 @@ export function DuesTabs({ current }: { current: DuesTab }) {
     <nav aria-label="HOA Dues pages" className="mt-3 flex flex-wrap gap-2">
       {TABS.map((t) => (
         <Link key={t.key} href={t.href} aria-current={t.key === current ? "page" : undefined} className={t.key === current ? PILL_ACTIVE : PILL}>
+          {t.key === "settings" ? <Settings size={14} strokeWidth={1.8} aria-hidden="true" className="mr-1.5 shrink-0" /> : null}
           {t.label}
         </Link>
       ))}

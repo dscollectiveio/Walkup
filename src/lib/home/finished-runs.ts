@@ -100,9 +100,9 @@ export function finishedRuns(input: { contractor: ContractorRunRow[]; market: Ma
         ? {
             key: `market:${m.kind}`,
             title: `The ${who} search didn't finish`,
-            why: "Open the Marketplace to see why and try again.",
+            why: "Open Get quotes to see why and try again.",
             href: "/insurance?view=market",
-            action: "Open the Marketplace",
+            action: "Open Get quotes",
             failed,
           }
         : {
@@ -110,7 +110,7 @@ export function finishedRuns(input: { contractor: ContractorRunRow[]; market: Ma
             title: `${who === "insurer" ? "Insurer" : "Agency"} search finished: ${m.itemCount} found`,
             why: BACKGROUND,
             href: "/insurance?view=market",
-            action: m.itemCount > 0 ? "See them" : "Open the Marketplace",
+            action: m.itemCount > 0 ? "See them" : "Open Get quotes",
             failed,
           },
     });

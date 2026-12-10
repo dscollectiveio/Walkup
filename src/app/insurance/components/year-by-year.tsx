@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { shortDate } from "@/lib/dates";
 import { coverageShort } from "@/lib/insurance/coverage";
-import { formatMoney } from "@/lib/insurance/format";
+import { formatMoney, shortDay } from "@/lib/insurance/format";
 
 /** insurance_year_over_year with every money and percent column selected as text (§9.2). */
 export const YEAR_SELECT =
@@ -21,19 +20,24 @@ export interface YearRow {
   quotes_obtained: number;
 }
 
-function Change({ row }: { row: YearRow }) {
-  if (row.change_percent === null) return <span className="text-mute-soft">first year</span>;
+/** The label under Change when there is no earlier premium: "first year", or where a split-off policy came from. */
+function firstLabel(row: YearRow, splitIds: ReadonlySet<string> | undefined): string {
+  return splitIds?.has(row.policy_id) ? "split from the property policy" : "first year";
+}
+
+function Change({ row, splitIds }: { row: YearRow; splitIds?: ReadonlySet<string> }) {
+  if (row.change_percent === null) return <span className="text-mute-soft">{firstLabel(row, splitIds)}</span>;
   const pct = row.change_percent.replace(/\.0$/, "");
-  const up = !pct.startsWith("-") && pct !== "0";
+  const down = pct.startsWith("-");
+  const up = !down && pct !== "0";
   const amount = row.change_amount ? formatMoney(row.change_amount.replace(/^-/, "")) : null;
   return (
-    <span className={up ? "text-warning-text" : "text-good-text"}>
-      {up ? "+" : ""}
-      {pct}%
+    <span className={up ? "text-warning-text" : down ? "text-good-text" : "text-mute"}>
+      {amount ? `${down ? "-" : "+"}${amount}` : `${up ? "+" : ""}${pct}%`}
       {amount ? (
         <span className="ml-1 text-[12px] text-mute-soft">
-          ({row.change_amount?.startsWith("-") ? "-" : "+"}
-          {amount})
+          ({up ? "+" : ""}
+          {pct}%)
         </span>
       ) : null}
     </span>
@@ -44,86 +48,70 @@ function Quotes({ n }: { n: number }) {
   return n === 0 ? <span className="text-[12px] text-warning-text">none</span> : <span className="figures text-mute">{n}</span>;
 }
 
+const gridWith = "grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1.4fr)_6.5rem_8rem_6rem] sm:items-baseline";
+const gridWithout = "grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 sm:grid-cols-[7.5rem_minmax(0,1.4fr)_6.5rem_8rem_6rem] sm:items-baseline";
+
 /**
- * Each term, what it cost, and whether quotes were gathered before it (§9.2).
- * A table from sm up; stacked on phones (§11.6).
+ * The year-by-year table (§9.2): each term, what it cost, what it changed by, and whether quotes were
+ * gathered before it. One list of rows, set as a grid from sm up and as stacked lines on a phone, so
+ * nothing is printed twice and nothing scrolls sideways.
  */
-export function YearByYear({ rows, todayIso, showCoverage = true }: { rows: YearRow[]; todayIso: string; showCoverage?: boolean }) {
+export function YearByYear({
+  rows,
+  splitIds,
+  showCoverage = true,
+}: {
+  rows: YearRow[];
+  /** Policies that were split off a property policy that already carried liability. */
+  splitIds?: ReadonlySet<string>;
+  /** False on one policy's own page, where every row is the same coverage. */
+  showCoverage?: boolean;
+  /** Not used any more; kept so older callers still compile. */
+  todayIso?: string;
+}) {
+  const grid = showCoverage ? gridWith : gridWithout;
   return (
-    <>
-      <ul className="divide-y divide-line sm:hidden">
+    <div className="text-[13px]">
+      <div className={`${grid} border-b border-line pb-2 text-mute max-sm:hidden`} role="row">
+        <span className="font-medium">From</span>
+        {showCoverage ? <span className="font-medium">Coverage</span> : null}
+        <span className="font-medium">Insurer</span>
+        <span className="text-right font-medium">Premium</span>
+        <span className="text-right font-medium">Change</span>
+        <span className="text-right font-medium">Quotes compared</span>
+      </div>
+      <ul className="divide-y divide-line">
         {rows.map((h) => (
-          <li key={h.policy_id} className="py-3 text-[13px]">
-            <Link href={`/insurance/policies/${h.policy_id}`} className="inline-block py-2.5 font-medium text-ink underline-offset-2 hover:underline">
-              {showCoverage ? `${coverageShort(h.coverage)} · ` : ""}
+          <li key={h.policy_id} className={`${grid} py-3`}>
+            <span className="figures order-2 text-[12px] text-mute sm:order-none sm:text-[13px] sm:text-ink">{shortDay(h.effective_from)}</span>
+            {showCoverage ? (
+              <Link
+                href={`/insurance/policies/${h.policy_id}`}
+                className="order-1 min-w-0 font-medium text-ink underline-offset-2 hover:underline sm:order-none sm:font-normal"
+              >
+                {coverageShort(h.coverage)}
+              </Link>
+            ) : (
+              <span className="order-1 sm:hidden" />
+            )}
+            <span className="order-3 col-span-2 min-w-0 text-ink sm:order-none sm:col-span-1">
               {h.carrier_name}
-            </Link>
-            <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]">
-              <dt className="text-mute">From</dt>
-              <dd className="figures text-ink">{shortDate(h.effective_from, todayIso)}</dd>
-              <dt className="text-mute">Premium</dt>
-              <dd className="figures text-ink">{formatMoney(h.annual_premium)}</dd>
-              <dt className="text-mute">Change</dt>
-              <dd className="figures">
-                <Change row={h} />
-              </dd>
-              <dt className="text-mute">Quotes got</dt>
-              <dd>
-                <Quotes n={h.quotes_obtained} />
-              </dd>
-            </dl>
+              {h.previous_carrier && h.previous_carrier !== h.carrier_name ? (
+                <span className="ml-2 text-[12px] text-mute-soft">switched from {h.previous_carrier}</span>
+              ) : null}
+            </span>
+            <span className="figures order-4 text-ink sm:order-none sm:text-right">{formatMoney(h.annual_premium)}</span>
+            <span className="figures order-5 sm:order-none sm:text-right">
+              <Change row={h} splitIds={splitIds} />
+            </span>
+            <span className="order-6 col-span-2 text-[12px] text-mute sm:order-none sm:col-span-1 sm:text-right sm:text-[13px]">
+              <span className="sm:hidden">Quotes compared: </span>
+              <Quotes n={h.quotes_obtained} />
+            </span>
           </li>
         ))}
       </ul>
-      <div className="hidden overflow-x-auto sm:block">
-        <table className="w-full min-w-[36rem] text-[13px]">
-          <thead>
-            <tr className="border-b border-line text-left text-mute">
-              {showCoverage ? <th scope="col" className="pb-2 font-medium">Cover</th> : null}
-              <th scope="col" className="pb-2 font-medium">From</th>
-              <th scope="col" className="pb-2 font-medium">Insurer</th>
-              <th scope="col" className="pb-2 text-right font-medium">Premium</th>
-              <th scope="col" className="pb-2 text-right font-medium">Change</th>
-              <th scope="col" className="pb-2 text-right font-medium">Quotes got</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {rows.map((h) => (
-              <tr key={h.policy_id}>
-                {showCoverage ? (
-                  <th scope="row" className="py-3 text-left font-normal text-ink">
-                    <Link href={`/insurance/policies/${h.policy_id}`} className="underline-offset-2 hover:underline">
-                      {coverageShort(h.coverage)}
-                    </Link>
-                  </th>
-                ) : null}
-                <td className="figures py-3 text-ink">
-                  {showCoverage ? (
-                    shortDate(h.effective_from, todayIso)
-                  ) : (
-                    <Link href={`/insurance/policies/${h.policy_id}`} className="underline-offset-2 hover:underline">
-                      {shortDate(h.effective_from, todayIso)}
-                    </Link>
-                  )}
-                </td>
-                <td className="py-3 text-ink">
-                  {h.carrier_name}
-                  {h.previous_carrier && h.previous_carrier !== h.carrier_name ? (
-                    <span className="ml-2 text-[12px] text-mute-soft">switched from {h.previous_carrier}</span>
-                  ) : null}
-                </td>
-                <td className="figures py-3 text-right text-ink">{formatMoney(h.annual_premium)}</td>
-                <td className="figures py-3 text-right">
-                  <Change row={h} />
-                </td>
-                <td className="py-3 text-right">
-                  <Quotes n={h.quotes_obtained} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
+      <p className="mt-3 text-[12px] text-mute">Quotes compared: the quotes you looked at before that renewal.</p>
+    </div>
   );
 }

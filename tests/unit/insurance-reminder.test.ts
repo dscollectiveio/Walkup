@@ -115,7 +115,7 @@ describe("insurance renewal reminders", () => {
     expect(quotes.kind).toBe(
       "Your liability policy renews on January 28, 2027. This is a good time to get quotes.",
     );
-    expect(quotes.href).toBe("/insurance?view=quotes&new=1");
+    expect(quotes.href).toBe("/insurance?view=market&new=1");
   });
 
   it("gives a legacy replaced row with no successor no reminder (Home passes only active and upcoming policies)", async () => {
@@ -177,7 +177,7 @@ describe("insurance renewal reminders", () => {
     ]);
     expect(followUps[0].due.getTime()).toBe(today.getTime());
     expect(followUps[1].due.getTime()).toBe(new Date(2026, 9, 7).getTime());
-    expect(followUps[1].href).toBe("/insurance?view=quotes");
+    expect(followUps[1].href).toBe("/insurance?view=market");
   });
 
   it("nudges a quote expiry from 7 days before, never for a declined or chosen quote", () => {

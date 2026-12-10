@@ -152,7 +152,7 @@ export function FormCard({ view, canWrite, children }: { view: FormCardView; can
             </p>
             {reasonRest || view.note ? (
               <details className="text-mute">
-                <summary className="cursor-pointer py-2.5 text-[12px] font-medium text-ink underline underline-offset-2 sm:py-0">More</summary>
+                <summary className="inline-flex min-h-[44px] cursor-pointer items-center text-[12px] font-medium text-ink underline underline-offset-2 sm:min-h-0">More</summary>
                 {reasonRest ? <p className="mt-1">{reasonRest}</p> : null}
                 {view.note ? <p className="mt-1">{view.note}</p> : null}
               </details>
@@ -176,7 +176,7 @@ export function FormCard({ view, canWrite, children }: { view: FormCardView; can
                 {view.links.map((l, i) => (
                   <span key={l.href}>
                     {i > 0 ? " · " : ""}
-                    <a href={l.href} target="_blank" rel="noreferrer" title={l.words} className="inline-block py-2 text-ink underline underline-offset-2 hover:no-underline sm:py-0">
+                    <a href={l.href} target="_blank" rel="noreferrer" title={l.words} className="inline-flex min-h-[44px] items-center text-ink underline underline-offset-2 hover:no-underline sm:min-h-0">
                       {l.label} ↗<span className="sr-only"> ({l.words})</span>
                     </a>
                   </span>

@@ -60,7 +60,8 @@ export function longDate(iso: string): string {
   return datesLongDate(iso);
 }
 
-function shortDay(iso: string): string {
+/** "2027-03-01" -> "Mar 1, 2027": always with the year. */
+export function shortDay(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
   if (!m) return iso;
   const mo = Number(m[2]);

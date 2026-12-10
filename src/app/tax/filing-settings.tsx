@@ -37,7 +37,7 @@ export function SosFileNumber({ current, canWrite }: { current: string | null; c
         {canWrite ? (
           <>
             {" "}
-            <button type="button" onClick={() => setEditing(true)} className="underline underline-offset-2 hover:text-ink">
+            <button type="button" onClick={() => setEditing(true)} className="inline-flex min-h-[44px] items-center underline underline-offset-2 hover:text-ink sm:min-h-0">
               {current ? "Change" : "Add it"}
             </button>
           </>

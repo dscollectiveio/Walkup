@@ -20,7 +20,7 @@ export const runtime = "nodejs";
 type Outcome = "connected" | "canceled" | "expired" | "taken" | "mode" | "error";
 
 function back(request: NextRequest, outcome: Outcome): NextResponse {
-  const url = new URL("/dues", request.nextUrl.origin);
+  const url = new URL("/dues/settings", request.nextUrl.origin);
   url.searchParams.set("online", outcome);
   url.hash = "online-payments";
   return NextResponse.redirect(url, 303);

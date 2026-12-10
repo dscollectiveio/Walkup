@@ -1,9 +1,10 @@
 import { CollapsibleCard } from "@/components/collapsible-card";
 import { btnPrimary } from "@/components/repairs/styles";
+import { Jargon } from "@/components/ui";
 
 interface Item {
   key: string;
-  title: string;
+  title: React.ReactNode;
   done: boolean;
   doneText: string;
   todoText: string;
@@ -16,11 +17,16 @@ interface Item {
  * file, the income is classified and the W-9s are in, the 1120-H check and the 1099s can't be trusted.
  */
 export function SetupChecklist({
+  allClear,
+  figuresFailed,
   ein,
   incomeAccounts,
   unconfirmedIncome,
   missingW9,
 }: {
+  /** False while a return is open or the figures failed to load: "All set" would be untrue. */
+  allClear: boolean;
+  figuresFailed: boolean;
   ein: boolean;
   incomeAccounts: number;
   unconfirmedIncome: number;
@@ -29,7 +35,7 @@ export function SetupChecklist({
   const items: Item[] = [
     {
       key: "ein",
-      title: "The association's EIN",
+      title: <>The association&rsquo;s <Jargon term="EIN">tax ID</Jargon></>,
       done: ein,
       doneText: "On file.",
       todoText: "Every federal form asks for the employer identification number.",
@@ -38,14 +44,16 @@ export function SetupChecklist({
     {
       key: "income",
       title: "Income classified",
-      done: unconfirmedIncome === 0,
+      done: unconfirmedIncome === 0 && !figuresFailed,
       doneText: incomeAccounts === 0 ? "No income recorded this year yet." : `All ${incomeAccounts} income ${incomeAccounts === 1 ? "account is" : "accounts are"} confirmed.`,
-      todoText: `${unconfirmedIncome} income ${unconfirmedIncome === 1 ? "account needs" : "accounts need"} a board member to say whether it is owner income. The 1120-H check can't run until then.`,
+      todoText: figuresFailed
+        ? "We couldn't load your income just now. Refresh the page."
+        : `${unconfirmedIncome} income ${unconfirmedIncome === 1 ? "account needs" : "accounts need"} a board member to say whether it is owner income. The 1120-H check can't run until then.`,
       action: { label: "Classify your income", href: "#income" },
     },
     {
       key: "w9",
-      title: "W-9s from the contractors you paid",
+      title: <><Jargon term="W-9">Tax ID forms</Jargon> from the contractors you paid</>,
       done: missingW9.length === 0,
       doneText: "Every contractor paid at or above the 1099 threshold has one on file.",
       todoText:
@@ -62,9 +70,11 @@ export function SetupChecklist({
       <CollapsibleCard
         title="Do these first"
         hint={
-          open === 0
+          open === 0 && allClear
             ? "All set. Everything below can be trusted."
-            : "These need to be done before this tab works well. The forms, dates and checks below depend on them."
+            : open === 0
+              ? "Everything here is done. Check the notices above and the dates below."
+              : "These need to be done before this tab works well. The forms, dates and checks below depend on them."
         }
       >
         <ul className="divide-y divide-line">

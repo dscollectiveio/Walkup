@@ -92,7 +92,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-6">
-      <BackLink href="/insurance?view=quotes">Insurance</BackLink>
+      <BackLink href="/insurance?view=market">Insurance</BackLink>
       <h1 className="text-[20px] font-bold tracking-tight text-ink">Compare: {label}</h1>
       {withQuotes.length > 1 ? pills : null}
 
@@ -102,7 +102,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
             <Empty>No quotes for {label.toLowerCase()} yet.</Empty>
             {canEdit ? (
               <div className="flex flex-wrap justify-center gap-2">
-                <Link href={`/insurance?view=quotes&new=1&coverage=${coverage}`} className={btnPrimary}>
+                <Link href={`/insurance?view=market&new=1&coverage=${coverage}`} className={btnPrimary}>
                   Ask for quotes
                 </Link>
                 <Link href={`/insurance/quotes/new?coverage=${coverage}`} className={btnGhost}>

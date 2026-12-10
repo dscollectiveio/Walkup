@@ -26,14 +26,14 @@ export function AnnouncementItem({
   extra?: React.ReactNode;
   /** The Announcements page: the title sits in a navy bar with white text, like the other cards, and the card is the caller's. */
   band?: boolean;
-  /** Under the body, inside the card (the board's buttons). Only used with `band`. */
+  /** At the right of the body, inside the card (the board's buttons). Only used with `band`. */
   actions?: React.ReactNode;
 }) {
   const when = row.published_at ? (compact ? shortDate(row.published_at, todayIso) : longDate(row.published_at)) : null;
   if (band) {
     return (
       <>
-        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 band bg-ink px-5 py-2.5">
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-t-[11px] band bg-ink px-5 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
             {unread ? <span role="img" aria-label="Not read yet" className="inline-block h-2 w-2 shrink-0 rounded-full bg-brass" /> : null}
             <Link href={`/announcements/${row.id}`} className="min-w-0 break-words text-[15px] font-semibold text-paper underline-offset-2 hover:underline">
@@ -48,7 +48,8 @@ export function AnnouncementItem({
             </span>
           ) : null}
         </header>
-        <div className="px-5 pb-4 pt-3">
+        <div className="flex flex-col gap-3 px-5 pb-4 pt-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+          <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
             <ImportancePill importance={row.importance} />
             {row.pinned ? <Pill tone="info">Pinned</Pill> : null}
@@ -58,7 +59,8 @@ export function AnnouncementItem({
           </div>
           <p className="mt-1.5 line-clamp-2 break-words text-[13px] text-ink">{announcementPreview(row.body)}</p>
           {extra ? <div className="mt-2">{extra}</div> : null}
-          {actions ? <div className="mt-3">{actions}</div> : null}
+          </div>
+          {actions ? <div className="shrink-0">{actions}</div> : null}
         </div>
       </>
     );

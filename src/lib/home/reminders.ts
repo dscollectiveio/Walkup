@@ -299,7 +299,7 @@ export function assembleReminders({
       name: "Get insurance quotes",
       kind: `Your ${list} ${g.kinds.length === 1 ? "policy renews" : "policies renew"} on ${formatDueDate(g.renews, today)}. This is a good time to get quotes.`,
       due: g.due,
-      href: "/insurance?view=quotes&new=1",
+      href: "/insurance?view=market&new=1",
     });
   }
 
@@ -313,7 +313,7 @@ export function assembleReminders({
       name: `Follow up with ${q.contactName} about your quote`,
       kind: "Insurance quote request",
       due: on < today ? today : on,
-      href: "/insurance?view=quotes",
+      href: "/insurance?view=market",
     });
   }
   for (const q of quotes) {
@@ -326,7 +326,7 @@ export function assembleReminders({
       name: `${q.carrier} quote expires ${ends.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`,
       kind: "Insurance quote",
       due: ends,
-      href: "/insurance?view=quotes",
+      href: "/insurance?view=market",
     });
   }
 

@@ -61,6 +61,13 @@ export interface DraftEmailProps {
   onChange?: (v: { to: string[]; subject: string; body: string }) => void;
   /** Called by every "open" path: mail app, Gmail, Outlook.com, copy-and-open (repairs-spec 18.12 b). */
   onOpenMailApp?: () => void;
+  /**
+   * The quieter layout: no repeated title, one "Open in Gmail" button with the other mail apps in a menu (Gmail first
+   * until the person picks another), "Copy text", "Mark as sent" as a link on the right, and one muted line under them
+   * that `afterNote` can add to (for example a Discard link). Everywhere else keeps the full set of buttons.
+   */
+  compact?: boolean;
+  afterNote?: React.ReactNode;
 }
 
 // The remembered mail app: a per-browser convenience in localStorage, read
@@ -70,15 +77,17 @@ export interface DraftEmailProps {
 const APP_EVENT = "walkup:mail-app";
 let memoryApp: MailApp | null = null;
 
-function readApp(): MailApp {
+function readAppOr(fallback: MailApp): MailApp {
   try {
     const stored = window.localStorage.getItem(MAIL_APP_STORAGE_KEY);
     if (stored) return parseMailApp(stored);
   } catch {
     // fall through to the in-memory choice
   }
-  return memoryApp ?? "mailto";
+  return memoryApp ?? fallback;
 }
+const readApp = () => readAppOr("mailto");
+const readAppGmailFirst = () => readAppOr("gmail");
 
 function rememberApp(app: MailApp) {
   memoryApp = app;
@@ -114,7 +123,7 @@ const joinList = (xs: string[] | undefined) => (xs ?? []).join(", ");
 export function DraftEmail(props: DraftEmailProps) {
   const {
     editable = true, onMarkSent, onSave, onChange, onOpenMailApp,
-    title, note, attachments, warnings, sentAt,
+    title, note, attachments, warnings, sentAt, compact = false, afterNote,
   } = props;
   const id = useId();
 
@@ -154,7 +163,7 @@ export function DraftEmail(props: DraftEmailProps) {
     setStatus(null);
   }
 
-  const app = useSyncExternalStore(subscribeApp, readApp, () => "mailto" as MailApp);
+  const app = useSyncExternalStore(subscribeApp, compact ? readAppGmailFirst : readApp, () => (compact ? "gmail" : "mailto") as MailApp);
 
   const to = parseEmailList(toText);
   const cc = parseEmailList(ccText);
@@ -316,7 +325,7 @@ export function DraftEmail(props: DraftEmailProps) {
         {pending === "mark" ? "Recording…" : DRAFT_COPY.sentAgain}
       </button>
     ) : (
-      <button type="button" className={btnSecondary} disabled={pending === "mark"} onClick={() => void markSent()}>
+      <button type="button" className={compact ? btnGhost : btnSecondary} disabled={pending === "mark"} onClick={() => void markSent()}>
         {pending === "mark" ? "Recording…" : "Mark as sent"}
       </button>
     )
@@ -380,7 +389,7 @@ export function DraftEmail(props: DraftEmailProps) {
 
   return (
     <div className="space-y-4">
-      {title ? <p className="eyebrow text-mute">{title}</p> : null}
+      {title && !compact ? <p className="eyebrow text-mute">{title}</p> : null}
 
       {editable ? (
         <div className="space-y-3">
@@ -525,8 +534,39 @@ export function DraftEmail(props: DraftEmailProps) {
         </div>
       ) : null}
 
-      {/* sm and up: one row of actions. */}
-      <div className="hidden space-y-2 sm:block">
+      {compact ? (
+        <div className="space-y-3">
+          {askPrompt}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative inline-flex">
+              {appAction(app, primary.label, `${btnPrimary} !rounded-r-none`)}
+              <details className="group">
+                <summary
+                  aria-label="Choose another email app"
+                  className="inline-flex min-h-[44px] cursor-pointer list-none items-center justify-center rounded-r-md border-l border-paper/30 bg-ink px-2.5 text-paper hover:bg-ink-mid [&::-webkit-details-marker]:hidden"
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                    <path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </summary>
+                <div className="absolute left-0 top-full z-20 mt-1 flex min-w-[14rem] flex-col rounded-lg border border-line bg-paper p-1 shadow-lg">
+                  {otherApps(app).map((a) => appAction(a, otherAppLabel(a, fits), "block min-h-[44px] rounded-md px-3 py-2.5 text-[13px] text-ink hover:bg-fill", a))}
+                </div>
+              </details>
+            </div>
+            {copyButton}
+            {saveButton}
+            {markButton ? <span className="ml-auto">{markButton}</span> : null}
+          </div>
+          <p className="text-[12px] text-mute">
+            Walkup doesn&rsquo;t send this. It opens in your email so you can send it yourself.
+            {afterNote ? <> {afterNote}</> : null}
+          </p>
+        </div>
+      ) : null}
+
+      {/* Everywhere else: sm and up: one row of actions. */}
+      <div className={compact ? "hidden" : "hidden space-y-2 sm:block"}>
         {askPrompt}
         <div className="flex flex-wrap gap-2">
           {primaryButton}
@@ -540,7 +580,7 @@ export function DraftEmail(props: DraftEmailProps) {
 
       {/* Phones: a sticky bar with the two main actions; the rest under "More". */}
       <div
-        className="sticky bottom-0 -mx-4 space-y-2 border-t border-line bg-paper px-4 py-3 sm:hidden"
+        className={`sticky bottom-0 -mx-4 space-y-2 border-t border-line bg-paper px-4 py-3 sm:hidden ${compact ? "!hidden" : ""}`}
         style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
       >
         {askPrompt}
@@ -563,7 +603,7 @@ export function DraftEmail(props: DraftEmailProps) {
         {status ? <p className={status.bad ? "text-bad-text" : "text-ink"}>{status.text}</p> : null}
         {sentDate ? <p className="text-good-text">Marked as sent on {longDate(sentDate)}.</p> : null}
       </div>
-      <p className="text-[11px] text-mute">{DRAFT_COPY.footer}</p>
+      {compact ? null : <p className="text-[11px] text-mute">{DRAFT_COPY.footer}</p>}
     </div>
   );
 }

@@ -77,7 +77,7 @@ export default async function QuotePage({
 
   return (
     <div className="space-y-6">
-      <BackLink href="/insurance?view=quotes">Insurance</BackLink>
+      <BackLink href="/insurance?view=market">Insurance</BackLink>
 
       <header className="space-y-2">
         <h1 className="text-[20px] font-bold tracking-tight text-ink">{quote.carrier_name}</h1>

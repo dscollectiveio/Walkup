@@ -137,7 +137,7 @@ export function DeleteQuoteButton({ quoteId }: { quoteId: string }) {
         danger
         onConfirm={async () => {
           const r = await deleteQuote(quoteId);
-          if ("ok" in r) router.push("/insurance?view=quotes");
+          if ("ok" in r) router.push("/insurance?view=market");
           return r;
         }}
         onClose={() => setOpen(false)}

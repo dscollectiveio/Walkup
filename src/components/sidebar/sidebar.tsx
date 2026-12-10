@@ -57,9 +57,7 @@ function NavItemLink({
         className={`relative flex min-h-[44px] items-center gap-2.5 rounded-md border-l-[3px] px-2.5 md:min-h-[40px] text-[13px] font-bold transition-colors duration-300 ease-out ${
           active
             ? "border-brass bg-nav-active text-nav-active-text"
-            : item.featured
-              ? "border-brass/60 bg-warning-tint text-warning-text hover:brightness-95"
-              : "border-transparent text-nav-muted hover:bg-nav-hover hover:text-nav-text"
+            : "border-transparent text-nav-muted hover:bg-nav-hover hover:text-nav-text"
         }`}
       >
         <Icon size={16} strokeWidth={1.6} className={active ? "text-brass" : "text-current"} aria-hidden="true" />
@@ -88,9 +86,7 @@ function NavItemLink({
         className={`relative mx-auto flex h-11 w-11 items-center justify-center rounded-lg transition-colors duration-300 ease-out ${
           active
             ? "bg-nav-active text-nav-active-text"
-            : item.featured
-              ? "bg-warning-tint text-warning-text hover:brightness-95"
-              : "text-nav-muted hover:bg-nav-hover hover:text-nav-text"
+            : "text-nav-muted hover:bg-nav-hover hover:text-nav-text"
         }`}
       >
         {/* The "where am I" cue: a 3px gold bar on the rail's left edge, level with the active item. */}
@@ -297,41 +293,11 @@ export function Sidebar({
           ) : null}
         </div>
 
-        {!narrow ? (
-          <div className={`border-t border-nav-rule pt-2 ${expanded ? "px-3" : ""}`}>
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label={pinned ? "Collapse navigation" : "Expand navigation"}
-            aria-expanded={pinned}
-            title={pinned ? "Collapse navigation  ( [ )" : "Keep navigation open  ( ] )"}
-            className={`mb-2 flex items-center text-nav-muted transition-colors duration-300 hover:bg-nav-hover hover:text-nav-text ${
-              expanded
-                ? "min-h-[40px] w-full gap-2.5 rounded-md border-l-[3px] border-transparent px-2.5 text-[13px] font-bold"
-                : "mx-auto h-11 w-11 justify-center rounded-lg"
-            }`}
-          >
-            {expanded ? (
-              <>
-                {pinned ? (
-                  <PanelLeftClose size={16} strokeWidth={1.6} aria-hidden="true" />
-                ) : (
-                  <PanelLeftOpen size={16} strokeWidth={1.6} aria-hidden="true" />
-                )}
-                <span>{pinned ? "Collapse" : "Keep open"}</span>
-              </>
-            ) : (
-              <PanelLeftOpen size={18} strokeWidth={1.6} aria-hidden="true" />
-            )}
-          </button>
-          </div>
-        ) : null}
-
-        <div className={`flex items-center ${expanded ? "gap-2.5 px-3 py-3" : "flex-col gap-2 py-3"} pb-[max(0.75rem,env(safe-area-inset-bottom))]`}>
+        <div className={`flex items-center border-t border-nav-rule ${expanded ? "gap-1.5 px-3 py-2" : "flex-col gap-1 py-2"} pb-[max(0.5rem,env(safe-area-inset-bottom))]`}>
           <Link
             href="/account"
             title="Your account"
-            className={`flex min-w-0 items-center gap-2.5 rounded-md hover:text-nav-text ${expanded ? "flex-1 -mx-1 min-h-[44px] px-1 py-0.5 hover:bg-nav-hover" : ""}`}
+            className={`flex min-w-0 items-center gap-2 rounded-md hover:text-nav-text ${expanded ? "-mx-1 min-h-[36px] flex-1 px-1 py-0.5 hover:bg-nav-hover" : ""}`}
           >
             <span
               aria-hidden="true"
@@ -345,7 +311,23 @@ export function Sidebar({
               <span className="sr-only">Your account</span>
             )}
           </Link>
-          <ThemeToggle showLabel={expanded} className={expanded ? "ml-auto" : ""} />
+          {!narrow ? (
+            <button
+              type="button"
+              onClick={toggle}
+              aria-label={pinned ? "Collapse navigation" : "Expand navigation"}
+              aria-expanded={pinned}
+              title={pinned ? "Collapse navigation  ( [ )" : "Keep navigation open  ( ] )"}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-nav-muted transition-colors duration-300 md:h-7 md:w-7 hover:bg-nav-hover hover:text-nav-text"
+            >
+              {pinned ? (
+                <PanelLeftClose size={16} strokeWidth={1.6} aria-hidden="true" />
+              ) : (
+                <PanelLeftOpen size={16} strokeWidth={1.6} aria-hidden="true" />
+              )}
+            </button>
+          ) : null}
+          <ThemeToggle showLabel={false} />
         </div>
         </div>
       </nav>

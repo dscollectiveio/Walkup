@@ -10,6 +10,7 @@ import {
   setRulePaused,
   setSendingEnabled,
 } from "@/app/dues/email-actions";
+import { removeIgnoredPayer } from "../actions";
 import type { RuleFieldErrors } from "@/lib/email-outbox/actions-core";
 import { btnPrimary, btnSecondary } from "@/components/repairs/styles";
 
@@ -274,9 +275,15 @@ function RuleRow({ rule, sendingOn, canAdmin, canBoard }: { rule: RuleView; send
           </button>
         ) : null}
         {canAdmin && !rule.enabled ? (
-          <button type="button" className={btn} disabled={pending || !sendingOn} onClick={() => setConfirmOn(true)} title={sendingOn ? undefined : "Turn on sending first."}>
-            Turn on
-          </button>
+          sendingOn ? (
+            <button type="button" className={btn} disabled={pending} onClick={() => setConfirmOn(true)}>
+              Turn on
+            </button>
+          ) : (
+            <a href="#email-status" className={`${btn} inline-flex items-center`}>
+              Set up email sending
+            </a>
+          )
         ) : null}
         {canAdmin && rule.enabled ? (
           <button type="button" className={btnGhost} disabled={pending} onClick={() => save(false)}>
@@ -294,7 +301,6 @@ function RuleRow({ rule, sendingOn, canAdmin, canBoard }: { rule: RuleView; send
           </button>
         ) : null}
       </div>
-      {!sendingOn && !rule.enabled && canAdmin ? <p className="mt-2 text-[12px] text-mute">Turn on sending first.</p> : null}
       {rule.lastRunOn ? <p className="mt-2 text-[12px] text-mute">Last ran {rule.lastRunOn}.</p> : null}
       <p aria-live="polite" className="mt-2 text-[13px] text-ink">
         {info}
@@ -346,6 +352,38 @@ export function BlockedList({ items, canAdmin }: { items: { email: string; reaso
         ))}
       </ul>
       <p className="mt-3 text-[12px] text-mute">Clear only after you&apos;ve fixed the address.</p>
+      <Err text={error} />
+    </div>
+  );
+}
+
+/** Payers whose deposits never show up in Needs you on HOA Dues. Each can be taken off the list. */
+export function IgnoredPayersList({ items, canAdmin }: { items: { id: string; payer: string }[]; canAdmin: boolean }) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const remove = (id: string) => {
+    setError(null);
+    start(async () => {
+      const res = await removeIgnoredPayer(id);
+      if (res.error) setError(res.error);
+      else router.refresh();
+    });
+  };
+  return (
+    <div>
+      <ul className="divide-y divide-line text-[13px]">
+        {items.map((i) => (
+          <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span className="min-w-0 break-words text-ink">{i.payer}</span>
+            {canAdmin ? (
+              <button type="button" className={btnGhost} disabled={pending} onClick={() => remove(i.id)}>
+                Remove
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
       <Err text={error} />
     </div>
   );

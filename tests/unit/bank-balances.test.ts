@@ -134,7 +134,7 @@ describe("Bank accounts section", () => {
 
   it("splits the total into day-to-day and reserve, with each account in its own fund", async () => {
     const fundChoices = [
-      { id: "f-op", label: "Day-to-day (operating)", kind: "operating" },
+      { id: "f-op", label: "Day-to-Day (Operating)", kind: "operating" },
       { id: "f-res", label: "Savings (Reserve Fund)", kind: "reserve" },
     ];
     const few: ConnectionBalance[] = [
@@ -160,7 +160,7 @@ describe("Bank accounts section", () => {
 
   it("asks a treasurer to confirm a savings account as reserve instead of guessing silently", async () => {
     const fundChoices = [
-      { id: "f-op", label: "Day-to-day (operating)", kind: "operating" },
+      { id: "f-op", label: "Day-to-Day (Operating)", kind: "operating" },
       { id: "f-res", label: "Savings (Reserve Fund)", kind: "reserve" },
     ];
     const few: ConnectionBalance[] = [

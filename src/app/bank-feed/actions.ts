@@ -916,6 +916,32 @@ export async function unpostBankTransaction(
   return { ok: true };
 }
 
+/**
+ * Changes the category of a transaction that is already posted, in one step (migration 0104): the old entry is
+ * reversed, the row is filed under the new account and posted again, or none of it happens. Expense and
+ * other-income postings only; anything else still goes through "Undo posting".
+ */
+export async function recategorizePostedTransaction(input: {
+  transactionId: string;
+  accountId: string;
+}): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
+  if (!input.accountId) return { error: "Choose a category." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("recategorize_bank_transaction", {
+    p_transaction_id: input.transactionId,
+    p_account_id: input.accountId,
+  });
+  if (error) {
+    if (error.code === "42501") return { error: "Only a board admin can change a posted transaction." };
+    if (error.code === "22023") return { error: error.message.charAt(0).toUpperCase() + error.message.slice(1) + "." };
+    return { error: error.message };
+  }
+  revalidateLedgerPages();
+  return { ok: true };
+}
+
 /** Posts every categorized, settled, un-retracted row that isn't in the books yet. */
 export async function postAllReady(): Promise<{
   ok?: true;

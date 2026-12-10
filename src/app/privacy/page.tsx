@@ -41,7 +41,7 @@ export default function PrivacyPage() {
         Privacy Policy
       </h1>
       <p className="mt-1 text-[13px] text-mute">
-        Last updated 2026-10-16.
+        Last updated 2026-11-13.
       </p>
 
       <p className="mt-6 text-[13px] leading-relaxed text-mute">
@@ -76,12 +76,14 @@ export default function PrivacyPage() {
           removed, unless the board keeps a copy in Documents.
         </p>
         <p>
-          A record of each email Walkup sends for your board: who it went to,
+          A record of each reminder, statement and notice Walkup sends for your board: who it went to,
           which kind it was, its subject, when it was sent and whether it was
           delivered, bounced or reported as spam. We keep it for 24 months. The
           email address of a person whose address bounces or who reports spam is
           kept on a block list for that association so Walkup does not write to
-          it again.
+          it again. A financial report that a board member emails from Walkup is not
+          part of that record: Walkup keeps no copy of it, and only Resend&rsquo;s
+          own delivery records, kept under Resend&rsquo;s policy, show that it was sent.
         </p>
         <p>
           Your choices about email: which kinds of email you accept, and whether
@@ -107,6 +109,27 @@ export default function PrivacyPage() {
           Walkup sends Plaid only the connection request and the token. To
           disconnect a bank, a board admin chooses Disconnect on the Bank feed
           page.
+        </p>
+        <p>
+          Contractor records your board keeps: a contractor&rsquo;s business name,
+          the contact person, phone, email, website, kinds of work, ratings your
+          board gives, and paperwork details such as whether a W-9 is on file, the
+          last four digits of a tax ID if your board enters them, and insurance and
+          license numbers and dates. Walkup never stores a full tax ID number.
+          Search results from Google (a business&rsquo;s name, address, phone,
+          website, rating and hours) are shown to your board and are saved only if
+          your board saves them.
+        </p>
+        <p>
+          Upkeep jobs and problem reports your board and owners enter: titles,
+          descriptions, locations in the building, dates, costs and who did the
+          work.
+        </p>
+        <p>
+          Recent contractor searches (the kind of work, the distance and the words
+          typed) are remembered in your own browser only, so you can run one again.
+          They are not sent to Walkup&rsquo;s servers. The Clear link on the search
+          card, or clearing your browser&rsquo;s site data, removes them.
         </p>
         <p>
           Photos and documents your board or a unit owner uploads, such as an
@@ -211,23 +234,29 @@ export default function PrivacyPage() {
           <li>the number of units and stories, the year built and the construction type</li>
           <li>the kinds of insurance coverage being looked for</li>
           <li>
-            the kind of work needed, a short phrase made only of words from
-            Walkup&rsquo;s own list of repair terms, and what matters for the
-            job (such as emergency service or free estimates)
+            the kind of work needed, a short phrase (for the standard kinds of work,
+            made only of words from Walkup&rsquo;s own list of repair terms; for
+            &ldquo;Describe the job&rdquo; or &ldquo;Other,&rdquo; the words your board
+            member types, up to eight words, letters only), and what matters for
+            the job (such as emergency service or free estimates)
           </li>
         </ul>
         <p>
-          Owner names, the building&rsquo;s street address, email addresses,
-          phone numbers, unit numbers, financial figures and policy numbers are
-          removed from searches, and what an owner wrote when reporting a problem is never searched.
+          Digits are removed from typed words, so phone numbers, unit numbers and
+          addresses cannot be sent that way, but a name typed in words could be.
+          Please do not type a person&rsquo;s name into a search box. Owner names,
+          the building&rsquo;s street address, email addresses, phone numbers, unit
+          numbers, financial figures and policy numbers are otherwise removed from
+          searches, and what an owner wrote when reporting a problem is never searched.
           Results show the web pages they came from; Walkup shows what it found
           and does not endorse anyone.
         </p>
         <p>
-          If your board uses &ldquo;Find a contractor,&rdquo; Google receives
+          If your board uses &ldquo;Find a Contractor Nearby,&rdquo; Google receives
           the building&rsquo;s street address (to place it on a map, once), the
-          kind of work being searched for and, when your board chooses it, the
-          same short phrase of repair terms. Nothing else about your
+          kind of work being searched for, the distance, and the same short
+          phrase. These searches can start automatically when a board member opens
+          or updates a search. Each association is limited to 25 web searches a day. Nothing else about your
           association, its owners, or its finances is sent to Google.
         </p>
         <p>
@@ -239,6 +268,17 @@ export default function PrivacyPage() {
           the recipient&rsquo;s name and email address and the text of the
           message, including a statement PDF when one is attached, and tells
           Walkup whether each message was delivered.
+        </p>
+        <p>
+          <strong className="font-semibold text-ink">Financial reports by email.</strong>{" "}
+          A board member can email the association&rsquo;s financial report from
+          Walkup to up to five addresses they type. The email goes through Resend
+          with the report attached as a PDF, which contains the association&rsquo;s
+          income, spending, balances and budget figures, and the board member&rsquo;s
+          address is set as the reply-to. Walkup sends it to exactly the addresses
+          typed, so the board member is responsible for choosing recipients who
+          should see it. Once it is delivered, what the recipient does with it is
+          outside Walkup&rsquo;s control.
         </p>
         <p>
           <strong className="font-semibold text-ink">Paying for Walkup (Stripe).</strong>{" "}
@@ -332,6 +372,27 @@ export default function PrivacyPage() {
           Financial and tax records your association is required to keep
           can&rsquo;t be deleted while the association is active, for the
           reason above. We&rsquo;ll say so if that applies.
+        </p>
+      </Section>
+
+      <Section title="Information your board shares">
+        <p>
+          Your association&rsquo;s board decides what it enters into Walkup, who it
+          invites, and what it posts, emails or exports. When a board member emails
+          a report, an announcement or a statement, or opens a draft in their own
+          email app, that information leaves Walkup and is no longer governed by this
+          policy. Walkup is not responsible for how the association, its board members,
+          accountants, contractors or other recipients use or protect information they
+          receive.
+        </p>
+      </Section>
+
+      <Section title="If something goes wrong">
+        <p>
+          No system is perfectly secure. If personal information we hold is accessed
+          without authorization in a way the law requires us to report, we will notify
+          the board administrators and, where the law requires it, the affected
+          people and regulators, as the law requires.
         </p>
       </Section>
 

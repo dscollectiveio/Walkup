@@ -165,6 +165,7 @@ export function CategoryPicker({
   excludeAccountId,
   placeholder = "Choose a category",
   dropUp = false,
+  onlyKinds,
 }: {
   pickers: Pickers;
   direction: Direction;
@@ -185,10 +186,12 @@ export function CategoryPicker({
   placeholder?: string;
   /** Open the list above the field, for a field at the bottom of the screen. */
   dropUp?: boolean;
+  /** Offer only these kinds of choice (e.g. a posted expense can only move to another expense account). */
+  onlyKinds?: PostingKind[];
 }) {
   const id = useId();
   const listId = `${id}-list`;
-  const options = categoryOptions(pickers, direction, excludeAccountId);
+  const options = categoryOptions(pickers, direction, excludeAccountId).filter((o) => !onlyKinds || onlyKinds.includes(o.kind));
   const chosen = optionFor(options, value);
 
   // `query` is null while the input is just showing the chosen label.

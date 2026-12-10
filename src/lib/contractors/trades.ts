@@ -55,6 +55,7 @@ export const TRADES: Trade[] = [
   { slug: "locksmith", label: "Locksmith", group: "common", googleQuery: "locksmith", placesType: "locksmith", related: [], licenseTypical: false },
   { slug: "appliance", label: "Appliance repair", group: "common", googleQuery: "appliance repair", related: [], licenseTypical: false },
   { slug: "engineer", label: "Structural engineer", group: "specialist", googleQuery: "structural engineer", related: [], licenseTypical: true },
+  { slug: "utility", label: "Utility", group: "other", googleQuery: null, related: [], licenseTypical: false },
   { slug: "other", label: "Other", group: "other", googleQuery: null, related: [], licenseTypical: false },
 ];
 

@@ -56,7 +56,7 @@ async function adminViewer(): Promise<{ viewer: Viewer } | Err> {
 function refreshEmailPages(batchId?: string) {
   if (batchId) revalidatePath(`/dues/send/${batchId}`);
   revalidatePath("/delinquency");
-  revalidatePath("/dues/email");
+  revalidatePath("/dues/settings");
   revalidatePath("/dues/statements");
 }
 
@@ -277,7 +277,7 @@ export async function markSentByHand(outboxId: string): Promise<{ ok: true } | E
   if (error) return { error: mapDbError(error, "mark_sent_by_hand") };
   revalidatePath("/dues/send/[batchId]", "page");
   revalidatePath("/delinquency");
-  revalidatePath("/dues/email");
+  revalidatePath("/dues/settings");
   return { ok: true };
 }
 

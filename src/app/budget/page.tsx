@@ -10,13 +10,13 @@ import { PERIOD_LABEL, parsePeriod, resolvePeriod, type PeriodKey } from "@/lib/
 import { forecastYearEnd, MIN_FORECAST_MONTHS } from "@/lib/money/budget";
 import { buildPlanRows, suggestAnnualFromSpend, type PlanRow } from "@/lib/money/plan";
 import { dateRangeLabel, shortDate, todayIso as todayIsoOf } from "@/lib/dates";
-import { BudgetRow } from "./budget-row";
-import { AddCategoryForm } from "./add-category-form";
+import { BudgetEditor } from "./budget-editor";
+import { EditBudgetButton } from "./edit-budget-button";
 import { SuggestedBudget } from "./suggested-budget";
 import { PlannedAmount } from "./planned-amount";
 import { inForce } from "@/lib/insurance/status";
 import { toCents } from "@/lib/money/cents";
-import { btnSecondary } from "@/components/repairs/styles";
+import { BudgetTabs } from "@/components/budget-tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +24,7 @@ const looseCents = (v: string | number | null | undefined) => Math.round(Number(
 const dollars = (cents: number) => formatMoney(Math.round(cents / 100) * 100).replace(/\.00$/, "");
 
 interface Params {
+  tab?: string;
   period?: string;
   edit?: string;
 }
@@ -42,30 +43,21 @@ interface RecentEntry {
 }
 
 /**
- * The row bar, 5px. Within budget (or within 5% of it): one green fill, spent ÷ budget.
- * Over budget: the whole bar is what was spent, green up to the budget and brick for the rest.
- * `fill` recolors the single fill (the reserve's savings bar is navy).
+ * The row bar: 3px, spent ÷ budget capped at 100%. Navy at or under budget (or within the 5% rule), brick when over.
  */
-function BudgetBar({ spent, target, over = false, fill = "bg-moss" }: { spent: number; target: number; over?: boolean; fill?: string }) {
-  if (over && spent > 0) {
-    const within = Math.min(100, (target / spent) * 100);
-    return (
-      <div className="mt-1.5 flex h-[5px] overflow-hidden rounded-full bg-fill">
-        <div className="h-full bg-moss" style={{ width: `${within}%` }} />
-        <div className="h-full flex-1 bg-bad" />
-      </div>
-    );
-  }
-  const used = target > 0 ? Math.min(100, (spent / target) * 100) : 0;
+function BudgetBar({ spent, target, over = false }: { spent: number; target: number; over?: boolean }) {
+  const used = target > 0 ? Math.min(100, Math.max(0, (spent / target) * 100)) : 0;
   return (
-    <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-fill">
-      <div className={`h-full ${fill}`} style={{ width: `${used}%` }} />
+    <div className="h-[3px] overflow-hidden rounded-full bg-fill" aria-hidden="true">
+      <div className={`h-full ${over ? "bg-bad" : "bg-ink"}`} style={{ width: `${used}%` }} />
     </div>
   );
 }
 
-/** Spent | Budget | Status as three fixed, right-aligned columns from sm up; "$spent of $budget" then the status below that on a phone. */
-const NUM_GRID = "sm:grid sm:grid-cols-[minmax(0,1fr)_5rem_6rem_7rem] sm:items-baseline sm:gap-x-3";
+/** Name | bar | Spent | Budget | Status on one line from sm up; on a phone the bar goes and Spent, Budget and Status sit under the name. */
+const ROW_GRID = "sm:grid sm:w-full sm:grid-cols-[minmax(0,1fr)_110px_5.5rem_5.5rem_6.5rem] sm:items-center sm:gap-x-4";
+/** The figures line under the name on a phone; its cells join the grid from sm up. */
+const MOBILE_FIGS = "mt-0.5 flex items-baseline gap-x-3 text-[13px] sm:contents";
 
 export default async function BudgetPage({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
@@ -94,6 +86,19 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const canAddCategory = booksDuty === true;
   const canSeeActuals = canReadFinancialsRes === true;
 
+  // Bills moved here from Repairs & Upkeep and is hidden until it is ready. Nothing of it is shown.
+  if (sp.tab === "bills" && canSeeActuals) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-[20px] font-bold tracking-tight text-ink">Budget &amp; spending</h1>
+          <BudgetTabs current="bills" showBills />
+        </div>
+        <p className="py-8 text-center text-[15px] font-medium text-mute">Coming Soon</p>
+      </div>
+    );
+  }
+
   const today = new Date();
   const todayIso = todayIsoOf(today);
   const fyList = fiscalYears ?? [];
@@ -117,7 +122,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
 
   // Next to the Insurance category: what the policies in force cost a year
   // (insurance-spec §12 I-11). Readers of the books only, like the policies.
-  let premiumsHint: { text: string; href: string } | null = null;
+  let premiumsHint: number | null = null;
   if (canSeeActuals && expenseAccounts.some((a) => /insurance/i.test(a.name))) {
     const { data: policyRows } = await supabase
       .from("insurance_policies")
@@ -144,7 +149,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         return sum;
       }
     }, 0);
-    if (active.length > 0) premiumsHint = { text: `Current premiums: ${dollars(totalCents)} a year`, href: "/insurance" };
+    if (active.length > 0) premiumsHint = Math.round(totalCents / 100);
   }
   const reserveCashAccount = (accounts ?? []).find((a) => a.is_cash_account && /reserve/i.test(a.name)) ?? null;
   const accountName = new Map((accounts ?? []).map((a) => [a.id, a.name]));
@@ -209,8 +214,6 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       : undefined;
   const reservePlanAnnualCents = reserveBudgetRow ? looseCents(reserveBudgetRow.budgeted) : null;
 
-  const editHref = `${hrefFor({ period })}${period === "year" ? "?" : "&"}edit=1#edit-budget`;
-
   const header = (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
@@ -218,55 +221,34 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         <p className="mt-1 text-mute">
           {association.legal_name} · Fiscal year {dateRangeLabel(fiscalYear.starts_on, fiscalYear.ends_on)}
         </p>
+        <BudgetTabs current="budget" showBills={canSeeActuals} />
       </div>
     </div>
   );
 
   /** spentById: this period's spending per category (same figures as every other number on the page); null when the viewer can't see actuals. */
   const renderEditTable = (spentById: Map<string, number> | null) => (
-    <>
-      {expenseAccounts.length === 0 ? (
-        <Empty>No spending categories on file.</Empty>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[34rem] text-[13px]">
-            <thead>
-              <tr className="border-b border-line text-left text-[11px] uppercase tracking-wide text-mute">
-                <th className="pb-2 font-medium">Category</th>
-                <th className="pb-2 text-right font-medium">Budget for the year</th>
-                <th className="pb-2 text-right font-medium">{period === "month" ? "Spent this month" : "Spent so far this year"}</th>
-                <th className="pb-2 text-right font-medium">{period === "month" ? "Over / under this month\u2019s share" : "Over / under the budget"}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {expenseAccounts.map((a) => {
-                const annualBudget = budgetedByAccount.get(a.id) ?? null;
-                const spent = (spentById?.get(a.id) ?? 0) / 100;
-                // Over/under compares spending with the same share of the year the period covers.
-                const variance = annualBudget === null ? null : spent - annualBudget * p.budgetShare;
-                return (
-                  <BudgetRow
-                    key={a.id}
-                    associationId={association.id}
-                    fiscalYearId={fiscalYear.id}
-                    fundId={operatingFund.id}
-                    accountId={a.id}
-                    name={a.name}
-                    budgeted={annualBudget}
-                    actual={spent}
-                    variance={variance}
-                    canEdit={canEdit}
-                    canSeeActuals={canSeeActuals}
-                    hint={/insurance/i.test(a.name) ? premiumsHint : null}
-                  />
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {canAddCategory ? <AddCategoryForm associationId={association.id} /> : null}
-    </>
+    <BudgetEditor
+      rows={[...expenseAccounts]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((a) => {
+          const annual = budgetedByAccount.get(a.id) ?? null;
+          return {
+            id: a.id,
+            name: a.name,
+            budget: annual !== null && annual > 0 ? Math.round(annual) : null,
+            spentCents: spentById ? (spentById.get(a.id) ?? 0) : null,
+            premium: /insurance/i.test(a.name) ? premiumsHint : null,
+          };
+        })}
+      canEdit={canEdit}
+      canAddCategory={canAddCategory}
+      associationId={association.id}
+      fiscalYearId={fiscalYear.id}
+      fundId={operatingFund.id}
+      share={p.budgetShare}
+      spentLabel={period === "month" ? "Spent this month" : "Spent so far"}
+    />
   );
 
   // Owners see the plan, not the spending detail — same line as the RLS on
@@ -320,7 +302,6 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   );
   /** One rule for "over": more than 5% past the budget so far. Anything closer counts as on budget. */
   const isOver = (spent: number, target: number) => spent > target * 1.05;
-  const biggestOverage = planRows.find((r) => isOver(r.spentCents, r.targetCents)) ?? null;
   const unbudgetedSpend = periodSpend.filter((a) => !budgetByAccount.has(a.accountId));
   const totalTarget = planRows.reduce((s, r) => s + r.targetCents, 0);
   const totalSpent = periodSpend.reduce((s, a) => s + a.cents, 0);
@@ -368,8 +349,8 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const rowShell = "group";
   // A hairline between rows that stops short of both side edges.
   const rowLi = "relative after:pointer-events-none after:absolute after:inset-x-5 after:bottom-0 after:h-px after:bg-line last:after:hidden";
-  const summaryShell =
-    "cursor-pointer list-none px-5 py-2.5 hover:bg-fill/40 [&::-webkit-details-marker]:hidden";
+  const summaryShell = "cursor-pointer list-none px-5 py-1.5 sm:flex sm:min-h-[36px] sm:items-center sm:py-0 hover:bg-fill/40 [&::-webkit-details-marker]:hidden";
+  const groupLabel = "px-5 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wide";
 
   const recentList = (accountId: string) => {
     const list = (recentByAccount.get(accountId) ?? []).slice(0, 5);
@@ -397,31 +378,27 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
 
   const planRowItem = (r: PlanRow) => {
     const over = isOver(r.spentCents, r.targetCents);
-    const statusText = over
-      ? `${dollars(-r.leftCents)} over`
-      : r.leftCents < 0
-        ? "On budget"
-        : `${dollars(r.leftCents)} left`;
+    const statusText = over ? `${dollars(-r.leftCents)} over` : r.leftCents < 0 ? "On budget" : `${dollars(r.leftCents)} left`;
     return (
       <li key={r.accountId} className={rowLi}>
         <details className={rowShell}>
           <summary className={summaryShell}>
-            <div className={NUM_GRID}>
-              <span className="flex min-w-0 items-center gap-2">
-                <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" className="shrink-0 text-mute-soft transition-transform group-open:rotate-90" />
-                <span className="truncate text-[13px] font-medium text-ink">{r.name}</span>
-              </span>
-              <div className="mt-0.5 pl-[22px] text-[13px] sm:contents sm:pl-0">
-                <span className="figures font-medium text-ink sm:block sm:text-right">{dollars(r.spentCents)}</span>
-                <span className="figures ml-1 text-mute sm:ml-0 sm:block sm:text-right">of {dollars(r.targetCents)}</span>
+            <div className={ROW_GRID}>
+              <span className="block truncate text-[13px] font-medium text-ink">{r.name}</span>
+              <div className="hidden sm:block">
+                <BudgetBar spent={r.spentCents} target={r.targetCents} over={over} />
               </div>
-              <span className={`figures block pl-[22px] text-[13px] font-medium sm:pl-0 sm:text-right ${over ? "text-bad-text" : "text-good-text"}`}>
-                {statusText}
-              </span>
+              <div className={MOBILE_FIGS}>
+                <span className="figures text-ink sm:text-right">{dollars(r.spentCents)}</span>
+                <span className="figures text-mute sm:text-right">
+                  <span className="sm:hidden">of </span>
+                  {dollars(r.targetCents)}
+                </span>
+                <span className={`figures ml-auto sm:ml-0 sm:text-right ${over ? "text-bad-text" : r.leftCents < 0 ? "text-mute" : "text-good-text"}`}>{statusText}</span>
+              </div>
             </div>
-            <BudgetBar spent={r.spentCents} target={r.targetCents} over={over} />
           </summary>
-          <div className="bg-fill/30 px-5 pb-3 pl-11 text-[12px]">
+          <div className="bg-fill/30 px-5 pb-3 text-[12px]">
             <p className="py-2 text-mute">
               Budget:{" "}
               <PlannedAmount
@@ -440,6 +417,63 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       </li>
     );
   };
+
+  const noBudgetRowItem = (a: { accountId: string; name: string; cents: number }) => (
+    <li key={a.accountId} className={rowLi}>
+      <details className={rowShell}>
+        <summary className={summaryShell}>
+          <div className={ROW_GRID}>
+            <span className="block truncate text-[13px] font-medium text-ink">{a.name}</span>
+            <span className="hidden sm:block" />
+            <div className={MOBILE_FIGS}>
+              <span className="figures text-ink sm:text-right">{dollars(a.cents)}</span>
+              <span className="text-mute sm:text-right">None</span>
+              <span className="ml-auto text-[13px] sm:ml-0 sm:text-right">
+                {canEdit ? (
+                  <PlannedAmount
+                    associationId={association.id}
+                    fiscalYearId={fiscalYear.id}
+                    fundId={operatingFund.id}
+                    accountId={a.accountId}
+                    annualCents={null}
+                    suggestedAnnualCents={suggestAnnualFromSpend(a.cents, p.elapsedShare)}
+                    canEdit={canEdit}
+                    openLabel="Add budget"
+                  />
+                ) : (
+                  <span className="text-mute">No budget</span>
+                )}
+              </span>
+            </div>
+          </div>
+        </summary>
+        <div className="bg-fill/30 px-5 pb-3 text-[12px]">
+          <p className="py-2 text-mute">No budget set, so all of it counts toward over budget.</p>
+          {recentList(a.accountId)}
+        </div>
+      </details>
+    </li>
+  );
+
+  // Over: more than 5% past the budget, biggest dollars over first (planRows is already in that order).
+  const overRows = planRows.filter((r) => isOver(r.spentCents, r.targetCents));
+  // On budget: everything else, most spent first, with categories that have no budget at the end.
+  const onRows = planRows.filter((r) => !isOver(r.spentCents, r.targetCents)).sort((a, b) => b.spentCents - a.spentCents || a.name.localeCompare(b.name));
+  const onCount = onRows.length + unbudgetedSpend.length;
+  const overAll = isOver(totalSpent, totalTarget);
+  const diffText = overAll
+    ? `${dollars(totalSpent - totalTarget)} over`
+    : totalSpent > totalTarget
+      ? "On budget"
+      : `${dollars(totalTarget - totalSpent)} under`;
+  const paceText =
+    period !== "year"
+      ? ""
+      : forecast
+        ? Math.abs(forecast.overUnderCents) < 10000
+          ? " · on pace to finish right on budget"
+          : ` · on pace for ${dollars(Math.abs(forecast.overUnderCents))} ${forecast.overUnderCents > 0 ? "over" : "under"} by ${shortDate(fiscalYear.ends_on, todayIso)}`
+        : ` · forecast appears after ${MIN_FORECAST_MONTHS} full months`;
 
   return (
     <div className="space-y-6">
@@ -460,11 +494,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
             </Link>
           ))}
         </nav>
-        {canEdit && hasBudget ? (
-          <a href={editHref} className={btnSecondary}>
-            Edit budget
-          </a>
-        ) : null}
+        {canEdit && hasBudget ? <EditBudgetButton /> : null}
       </div>
 
       {!hasBudget ? (
@@ -478,98 +508,58 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         </Card>
       ) : (
         <>
-          <Card navy title="Budget vs. Spent" hint={p.budgetCaption}>
-            <div className="pb-4">
-              <p className={`text-[20px] font-semibold leading-tight ${isOver(totalSpent, totalTarget) ? "text-bad-text" : "text-good-text"}`}>
-                {isOver(totalSpent, totalTarget)
-                  ? `Over so far: ${dollars(totalSpent - totalTarget)}`
-                  : totalSpent > totalTarget
-                    ? "On budget so far"
-                    : `Under so far: ${dollars(totalTarget - totalSpent)}`}
-              </p>
-              {period === "year" ? (
-                <p className="mt-1.5 text-[13px] text-ink">
-                  {forecast
-                    ? Math.abs(forecast.overUnderCents) < 10000
-                      ? "On pace for the year: right on budget"
-                      : `On pace for the year: ${dollars(Math.abs(forecast.overUnderCents))} ${forecast.overUnderCents > 0 ? "over" : "under"}`
-                    : `On pace for the year: forecast appears after ${MIN_FORECAST_MONTHS} full months`}
-                </p>
-              ) : null}
-              {biggestOverage ? (
-                <p className="mt-0.5 text-[13px] text-mute">
-                  Biggest overage: {biggestOverage.name} ({dollars(-biggestOverage.leftCents)})
-                </p>
-              ) : null}
+          <Card
+            navy
+            title="Budget vs. Spent"
+            hint={`${shortDate(p.startDate, todayIso)} to ${shortDate(todayIso, todayIso)}, against ${period === "year" ? "each full-year budget" : "its share of each full-year budget"}. Click a row for what\u2019s in it.`}
+          >
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pb-4">
+              <span className={`figures text-[22px] font-semibold leading-tight ${overAll ? "text-bad-text" : totalSpent > totalTarget ? "text-ink" : "text-good-text"}`}>{diffText}</span>
+              <span className="text-[13px] text-mute">so far{paceText}</span>
             </div>
 
             {/* Rows sit directly in the card, edge to edge (the card's own padding is cancelled). */}
-            <details open className="group/cat -mx-5 -mb-4 border-t border-line">
-              <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 px-5 py-2.5 text-[12px] font-medium text-mute hover:text-ink sm:min-h-0 [&::-webkit-details-marker]:hidden">
-                <span className="group-open/cat:hidden">Show categories</span>
-                <span className="hidden group-open/cat:inline">Hide categories</span>
-                <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" className="shrink-0 transition-transform group-open/cat:rotate-90" />
-              </summary>
-              <ul className="border-t border-line">
-                {planRows.map(planRowItem)}
-
-                {unbudgetedSpend.map((a) => (
-                  <li key={a.accountId} className={rowLi}>
-                    <details className={rowShell}>
-                      <summary className={summaryShell}>
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" className="shrink-0 text-mute-soft transition-transform group-open:rotate-90" />
-                            <span className="truncate text-[13px] font-medium text-ink">{a.name}</span>
-                          </span>
-                          <span className="flex flex-wrap items-baseline gap-x-2 pl-[22px] text-[13px] sm:pl-0">
-                            <span className="figures font-medium text-ink">{dollars(a.cents)}</span>
-                            <span className="text-mute-soft">·</span>
-                            <span className="text-mute">No budget set</span>
-                            {canEdit ? (
-                              <>
-                                <span className="text-mute-soft">·</span>
-                                <PlannedAmount
-                                  associationId={association.id}
-                                  fiscalYearId={fiscalYear.id}
-                                  fundId={operatingFund.id}
-                                  accountId={a.accountId}
-                                  annualCents={null}
-                                  suggestedAnnualCents={suggestAnnualFromSpend(a.cents, p.elapsedShare)}
-                                  canEdit={canEdit}
-                                  openLabel="Add budget"
-                                />
-                              </>
-                            ) : null}
-                          </span>
-                        </div>
-                      </summary>
-                      <div className="bg-fill/30 px-5 pb-3 pl-11 text-[12px]">{recentList(a.accountId)}</div>
-                    </details>
-                  </li>
-                ))}
-              </ul>
+            <div className="-mx-5 -mb-4 border-t border-line">
+              <div className={`hidden py-2 pl-5 pr-5 text-[11px] font-medium uppercase tracking-wide text-mute sm:grid sm:grid-cols-[minmax(0,1fr)_110px_5.5rem_5.5rem_6.5rem] sm:gap-x-4`}>
+                <span>Category</span>
+                <span />
+                <span className="text-right">Spent</span>
+                <span className="text-right">Budget</span>
+                <span className="text-right">Status</span>
+              </div>
+              {overRows.length > 0 ? (
+                <>
+                  <p className={`${groupLabel} text-bad-text`}>Over budget · {overRows.length}</p>
+                  <ul>{overRows.map(planRowItem)}</ul>
+                </>
+              ) : null}
+              {onCount > 0 ? (
+                <>
+                  <p className={`${groupLabel} text-good-text`}>On budget · {onCount}</p>
+                  <ul>
+                    {onRows.map(planRowItem)}
+                    {unbudgetedSpend.map(noBudgetRowItem)}
+                  </ul>
+                </>
+              ) : null}
 
               {reserveFund && reserveCashAccount ? (
-                <div className="border-t border-line">
-                  <p className="px-5 pt-3 text-[11px] font-medium uppercase tracking-wide text-mute">Savings</p>
+                <div className="mt-2 border-t border-line-strong">
                   <details className={rowShell}>
                     <summary className={summaryShell}>
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" className="shrink-0 text-mute-soft transition-transform group-open:rotate-90" />
-                          <span className="truncate text-[13px] font-medium text-ink">Set aside for the reserve</span>
+                      <div className={ROW_GRID}>
+                        <span className="block truncate text-[13px] font-medium text-ink">
+                          Set aside for the reserve<span className="font-normal text-mute"> · savings</span>
                         </span>
-                        <span className="pl-[22px] text-[13px] sm:pl-0">
-                          <span className="figures font-medium text-ink">{dollars(savedCents)}</span>
-                          <span className="text-mute"> set aside</span>
-                          {reservePlanCents !== null ? <span className="figures text-mute"> of {dollars(reservePlanCents)}</span> : null}
-                        </span>
+                        <span className="hidden sm:block" />
+                        <div className={MOBILE_FIGS}>
+                          <span className="figures text-ink sm:text-right">{dollars(savedCents)}</span>
+                          <span className="figures text-mute sm:text-right">{reservePlanCents !== null ? dollars(reservePlanCents) : ""}</span>
+                          <span className="ml-auto text-mute sm:ml-0 sm:text-right">Not spending</span>
+                        </div>
                       </div>
-                      {reservePlanCents !== null ? <BudgetBar spent={savedCents} target={reservePlanCents} fill="bg-ink" /> : null}
-                      <p className="mt-1.5 text-[12px] text-mute">Savings, not spending. Never counted as over budget.</p>
                     </summary>
-                    <div className="bg-fill/30 px-5 pb-3 pl-11 text-[12px]">
+                    <div className="bg-fill/30 px-5 pb-3 text-[12px]">
                       <p className="py-2 text-mute">
                         Budget to set aside:{" "}
                         <PlannedAmount
@@ -588,19 +578,15 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
                   </details>
                 </div>
               ) : null}
-
-              <p className="border-t border-line px-5 py-3 text-[12px] text-mute">
-                Green: under budget or within 5%. Red: more than 5% over. Click a row for what&rsquo;s in it.
-              </p>
-            </details>
+            </div>
           </Card>
 
           {/* Always here at the bottom; the header expands it. "Edit budget" opens it. */}
           <details id="edit-budget" open={editOpen} className="group rounded-xl border border-line bg-paper">
-            <summary className="band flex cursor-pointer list-none items-center justify-between gap-3 rounded-[7px] bg-ink px-5 py-3 group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
+            <summary style={{ outline: "none" }} className="band flex cursor-pointer list-none items-center justify-between gap-3 rounded-[7px] bg-ink px-5 py-3 group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
               <span className="min-w-0">
                 <span className="eyebrow block text-paper">{canEdit ? "Edit the full budget" : "The full budget"}</span>
-                <span className="mt-1 block text-[13px] text-ondark-mute">Every category, one number for the year.</span>
+                <span className="mt-1 block text-[13px] text-ondark-mute">One number per category for the year. Changes save as you type.</span>
               </span>
               <ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" className="shrink-0 text-ondark-mute transition-transform group-open:rotate-90" />
             </summary>

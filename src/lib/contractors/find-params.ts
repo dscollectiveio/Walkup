@@ -64,7 +64,7 @@ export const NO_WANTS = "none";
 
 export const WANT_LABEL: Record<JobWant, string> = {
   emergency: "Emergency or after hours",
-  condo_work: "Works on condo or multi-unit buildings",
+  condo_work: "Works on condo buildings",
   small_jobs: "Small jobs welcome",
   free_estimates: "Gives free estimates",
 };
