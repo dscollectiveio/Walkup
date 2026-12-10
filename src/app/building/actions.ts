@@ -11,7 +11,7 @@ import { saveContactDetails } from "@/lib/people/contact-details";
 import { parseUnitType } from "@/lib/building/unit-types";
 import { saveBuildingFacts } from "@/app/insurance/facts-actions";
 import { freshSignInError } from "@/lib/security/fresh-signin";
-import { APP_ROLES, TIMED_ACCESS_DAYS, TIMED_ROLES, isTimedRole } from "@/lib/access/outside-roles";
+import { APP_ROLES, TIMED_ACCESS_DAYS, TIMED_ROLES, isGrantableRole, isTimedRole } from "@/lib/access/outside-roles";
 import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 // Every role a person can be given here: the four original ones and the three outside roles (0077, 0080).
@@ -525,7 +525,7 @@ export async function addPerson(_prev: unknown, formData: FormData) {
   if (!fields.full_name) return { error: "Give this person a name." };
 
   const roles = formData.getAll("roles").map(String);
-  for (const r of roles) if (!ROLES.includes(r as (typeof ROLES)[number])) return { error: "Unrecognized role." };
+  for (const r of roles) if (!isGrantableRole(r)) return { error: "Unrecognized role." };
   const rolesSubmitted = formData.get("roles_submitted") === "1";
   const unitId = String(formData.get("unit_id") ?? "").trim();
   const since = String(formData.get("effective_from") ?? "").trim() || buildingTodayIso();
@@ -659,6 +659,11 @@ async function syncPersonRoles(
 
   const selected = new Set(selectedRoles);
   const currentRoles = new Set((currentGrants ?? []).map((g) => g.role));
+
+  // Retired roles (board member, property manager, attorney, observer) can be kept or removed, never given (DECISIONS #59).
+  for (const r of selected) {
+    if (!currentRoles.has(r) && !isGrantableRole(r)) return "That role is no longer given. Choose Admin, Accountant or Owner.";
+  }
 
   // Only an actual change needs a recent two-step code; saving a form with the
   // roles untouched does not.
@@ -926,7 +931,7 @@ export async function createInvite(_prev: unknown, formData: FormData) {
   const personRaw = String(formData.get("person_id") ?? "").trim();
   const personId = role === "owner" && personRaw !== "" ? personRaw : null;
 
-  if (!ROLES.includes(role as (typeof ROLES)[number])) return { error: "Choose a role." };
+  if (!isGrantableRole(role)) return { error: "Choose Admin, Accountant or Owner." };
   // Any link for a role other than owner only works for the email it was made for (0075).
   if (role !== "owner" && (!email || !/^[^@\s]+@[^@\s]+$/.test(email))) {
     return { error: "Enter the email address this person will sign in with. The link only works for that email." };

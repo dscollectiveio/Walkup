@@ -2,12 +2,12 @@
 // come from navFor(role), so a nav change shows here without an edit; these notes are what the tabs
 // do not say. Kept in step with docs/specs/access-audit-2026-10-20.md.
 
-export const PREVIEW_ROLES = ["board_admin", "board_member", "accountant", "property_manager", "attorney", "observer", "owner"] as const;
+export const PREVIEW_ROLES = ["board_admin", "accountant", "owner"] as const;
 
 export const PREVIEW_LABEL: Record<string, string> = {
-  board_admin: "Board admin",
-  board_member: "Board member",
-  accountant: "Accountant",
+  board_admin: "Admin",
+  board_member: "Board member (retired)",
+  accountant: "Admin (read-only, expires)",
   owner: "Owner",
   property_manager: "Property manager",
   attorney: "Attorney",
@@ -16,8 +16,8 @@ export const PREVIEW_LABEL: Record<string, string> = {
 
 export const PREVIEW_NOTES: Record<string, string[]> = {
   board_admin: [
-    "Everything a board member can do, plus roles and invites, connecting the bank, billing, email approval and deleting records.",
-    "Has every position's duties (Treasurer and Secretary).",
+    "Everything the board can do: roles and invites, connecting the bank, billing, email approval, posting and deleting records.",
+    "Every Admin has every position's duties (Treasurer and Secretary).",
   ],
   board_member: [
     "Reads everything the board reads and works on repairs, dues, documents, taxes and announcements.",

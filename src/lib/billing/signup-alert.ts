@@ -22,12 +22,12 @@ export interface SignupAlertInput {
 }
 
 const ROLE_LABEL: Record<string, string> = {
-  board_admin: "Board admin",
-  board_member: "Board member",
-  accountant: "Accountant",
-  property_manager: "Property manager",
-  attorney: "Attorney",
-  observer: "Observer",
+  board_admin: "Admin",
+  board_member: "Board member (retired)",
+  accountant: "Admin (read-only, expires)",
+  property_manager: "Property manager (retired)",
+  attorney: "Attorney (retired)",
+  observer: "Observer (retired)",
 };
 
 export function renderSignupAlert(input: SignupAlertInput): { subject: string; text: string; html: string } {
