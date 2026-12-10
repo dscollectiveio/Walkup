@@ -4,6 +4,7 @@ import { todayIso } from "@/lib/dates";
 import { parseMoneyLoose } from "@/lib/insurance/declarations";
 import { friendlyDbError } from "@/lib/insurance/errors";
 import { actionContext, cleanText, isIsoDate, isUuid, revalidateInsurance } from "./action-helpers";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Claims against a policy (insurance-spec §8.7), linked to the repair that
@@ -43,6 +44,8 @@ function money(raw: string | null, key: string, label: string, errors: Record<st
 }
 
 export async function saveClaim(input: ClaimInput): Promise<{ ok: true; claimId: string } | { error: string; fieldErrors?: Record<string, string> }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   const { supabase, association } = ctx;
@@ -125,6 +128,8 @@ export async function saveClaim(input: ClaimInput): Promise<{ ok: true; claimId:
 }
 
 export async function deleteClaim(claimId: string): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(false);
   if ("error" in ctx) return ctx;
   if (!isUuid(claimId)) return { error: "That claim was not found." };

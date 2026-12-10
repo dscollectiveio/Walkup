@@ -18,6 +18,7 @@ import {
 import { premiumSchedule } from "@/lib/insurance/premium";
 import { writePolicySummary } from "@/lib/insurance/summary";
 import { actionContext, isIsoDate, isUuid, revalidateInsurance } from "./action-helpers";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Policies (insurance-spec §8.2, §8.2a). Every save goes through
@@ -74,6 +75,8 @@ function scheduleSummary(policyId: string) {
 }
 
 export async function savePolicy(input: SavePolicyInput): Promise<SavePolicyResult> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   const { supabase, association } = ctx;
@@ -182,6 +185,8 @@ export async function savePolicy(input: SavePolicyInput): Promise<SavePolicyResu
 }
 
 export async function archivePolicy(policyId: string, archived: boolean): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(false);
   if ("error" in ctx) return ctx;
   if (!isUuid(policyId)) return { error: "That policy was not found." };
@@ -192,6 +197,8 @@ export async function archivePolicy(policyId: string, archived: boolean): Promis
 }
 
 export async function deletePolicy(policyId: string): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(false);
   if ("error" in ctx) return ctx;
   if (!isUuid(policyId)) return { error: "That policy was not found." };
@@ -202,6 +209,8 @@ export async function deletePolicy(policyId: string): Promise<{ ok: true } | { e
 }
 
 export async function writeSummaryNow(policyId: string): Promise<{ ok: true; summary: string } | { error: string; configured?: boolean; quota?: boolean }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext("Only a board member can write the summary.");
   if ("error" in ctx) return ctx;
   if (!isUuid(policyId)) return { error: "That policy was not found." };
@@ -212,6 +221,8 @@ export async function writeSummaryNow(policyId: string): Promise<{ ok: true; sum
 }
 
 export async function saveSummaryText(policyId: string, text: string): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext("Only a board member can change the summary.");
   if ("error" in ctx) return ctx;
   if (!isUuid(policyId)) return { error: "That policy was not found." };
@@ -235,6 +246,8 @@ export async function saveSummaryText(policyId: string, text: string): Promise<{
 }
 
 export async function trackPremium(policyId: string, accountId: string): Promise<{ ok: true; billId: string } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext("Only a board member can track a premium.");
   if ("error" in ctx) return ctx;
   if (!isUuid(policyId)) return { error: "That policy was not found." };
@@ -269,6 +282,8 @@ export async function recordAgentAnswer(input: {
   attachmentDocumentId: string | null;
   expectedUpdatedAt: string;
 }): Promise<{ ok: true } | { error: string; fieldErrors?: Record<string, string> }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext("Only a board member can record the agent's answer.");
   if ("error" in ctx) return ctx;
   const { supabase, association } = ctx;

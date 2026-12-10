@@ -2,6 +2,7 @@
 
 import { friendlyDbError } from "@/lib/insurance/errors";
 import { actionContext, cleanText, isUuid, revalidateInsurance } from "./action-helpers";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Owners asking the board for proof of the building's insurance
@@ -11,6 +12,8 @@ import { actionContext, cleanText, isUuid, revalidateInsurance } from "./action-
  */
 
 export async function requestInsuranceProof(input: { kind: "certificate" | "question"; note: string | null }): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(false);
   if ("error" in ctx) return ctx;
   const kind = input.kind === "question" ? "question" : "certificate";
@@ -27,6 +30,8 @@ export async function requestInsuranceProof(input: { kind: "certificate" | "ques
 }
 
 export async function closeOwnerRequest(requestId: string, status: "done" | "dismissed"): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext("Only a board member can handle these requests.");
   if ("error" in ctx) return ctx;
   if (!isUuid(requestId)) return { error: "That request was not found." };

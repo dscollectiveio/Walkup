@@ -1,13 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, Building2, Lock, Sparkles, Download, FileCheck, FileText, HandCoins, HardHat, Eye, KeyRound, Landmark, ListChecks, MailCheck, ShieldCheck, Wrench } from "lucide-react";
+import { ArrowDown, Building2, Lock, Download, FileCheck, FileText, HandCoins, HardHat, Eye, KeyRound, Landmark, ListChecks, MailCheck, ShieldCheck, Wrench } from "lucide-react";
 import { Lockup, WalkupMark } from "@/components/mark";
 import {
   ANNUAL_NOTE,
   CONTACT_EMAIL,
   DUES_PAYMENTS_ENABLED,
   FAQ,
-  FOUNDING,
   PLANS,
   SITE_DESCRIPTION,
   SITE_URL,
@@ -235,7 +234,6 @@ export function Landing({ nonce }: { nonce?: string }) {
               {[
                 [Lock, "Read-only bank access"],
                 [MailCheck, "Board approves every message"],
-                [Sparkles, `First ${FOUNDING.associations} boards are free for life`],
                 [Download, "Export anytime"],
                 [Building2, "Built by a Chicago condo board president"],
               ].map(([Icon, label]) => {
@@ -526,14 +524,7 @@ export function Landing({ nonce }: { nonce?: string }) {
             intro={words.pricingIntro}
           />
 
-          <div className="mt-8 flex items-center gap-2 rounded-xl border border-brass bg-brass/15 px-5 py-4 text-[15px] text-ink">
-            <Sparkles aria-hidden="true" size={18} strokeWidth={1.7} className="shrink-0" />
-            <span>
-              <strong>Founding offer:</strong> the first {FOUNDING.associations} boards are free for life.
-            </span>
-          </div>
-
-          <div className="mt-4 rounded-xl border border-brass/50 bg-brass/10 px-5 py-4 text-[14px] text-ink">
+          <div className="mt-8 rounded-xl border border-brass/50 bg-brass/10 px-5 py-4 text-[14px] text-ink">
             <strong>{words.calloutLead}</strong> {words.calloutRest}
           </div>
 
@@ -570,12 +561,8 @@ export function Landing({ nonce }: { nonce?: string }) {
             ))}
           </div>
 
-          <div className="mt-6 grid gap-4 text-[14px] md:grid-cols-2">
+          <div className="mt-6 grid gap-4 text-[14px]">
             {[
-              [
-                "Founding offer",
-                `Free for life, for the first ${FOUNDING.associations} associations`,
-              ],
               ["Free setup with a real person", "One 15-minute call and your board is live: owners, bank link and dues."],
             ].map(([t, b]) => (
               <div key={t} className="rounded-xl bg-bone p-5">
@@ -653,7 +640,7 @@ export function Landing({ nonce }: { nonce?: string }) {
           <div className="max-w-xl">
             <h2 className="text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">Give your board its evenings back.</h2>
             <p className="mt-2 text-[15px] text-mute">
-              {words.finalLine}. The first {FOUNDING.associations} associations are free for life.
+              {words.finalLine}.
             </p>
             <p className="mt-3 text-[13px] text-mute">No card. Read-only bank access. Your records stay yours.</p>
           </div>

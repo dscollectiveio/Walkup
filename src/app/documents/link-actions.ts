@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidateLinked } from "./upload/link-revalidate";
 import { documentError } from "@/lib/documents/errors";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Remove the link, not the document. The file might justify something else
@@ -14,6 +15,8 @@ export async function unlinkDocument(
   targetTable: string,
   targetId: string,
 ): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("document_links")

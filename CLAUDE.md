@@ -18,17 +18,25 @@ handoff to the next board.
 2. `HOA_Manager_Spec.md` — full parameters, preserved as originally written.
 3. `AGENTS.md` — this is Next 16; its APIs differ from model training data.
    Read `node_modules/next/dist/docs/` before writing app code.
+4. `docs/WALKUP-STRUCTURE-AND-OPERATION.md` — what is built today and how it
+   works.
 
 Raise objections to settled decisions; do not silently deviate.
 
-## Current slice
+## Current status
 
-**Slice 1: ledger + 1120-H output.** Nothing else is in scope.
+**Slice 1 (ledger + 1120-H output) is built and tested.** Much of the later work
+is also built: document intake and vault, owner portal, accountant access,
+compliance deadlines, repairs and upkeep, insurance, Walkup's own billing, and
+online dues payments through Stripe Connect (built, not launched). The current
+map is `docs/WALKUP-STRUCTURE-AND-OPERATION.md`.
 
-Later slices exist in the spec so the data model doesn't need rewriting, not for
-implementation now:
+Later slices, as originally planned:
 2. AI document intake + vault → 3. Owner portal + accountant access →
 4. Compliance calendar + state rules → 5. Operations layer
+
+Do not add features beyond what `docs/DECISIONS.md` records without a plan the
+owner has confirmed.
 
 ## Stack
 

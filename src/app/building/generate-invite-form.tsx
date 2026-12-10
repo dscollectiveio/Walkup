@@ -5,16 +5,12 @@ import { createInvite } from "./actions";
 import { btnPrimary } from "@/components/repairs/styles";
 
 const ROLES = [
-  { value: "board_admin", label: "Board admin: full read/write" },
-  { value: "board_member", label: "Board member: full read, most write" },
-  { value: "accountant", label: "Accountant: financials and tax, read-only, ends after 90 days" },
-  { value: "property_manager", label: "Property manager: runs repairs, sees units and owners, read-only elsewhere, ends after 90 days" },
-  { value: "attorney", label: "Attorney: only the legal documents you share with them, read-only, ends after 90 days" },
-  { value: "observer", label: "Observer: sees what an owner sees plus the finances summary, read-only, ends after 90 days" },
+  { value: "board_admin", label: "Admin: everything the board can do" },
+  { value: "accountant", label: "Admin (read-only, expires): financials and tax, ends after 90 days" },
   { value: "owner", label: "Owner: read-only, own unit" },
 ];
 
-/** A board admin can invite any role; any other board member can invite owners only (0060). Every role but owner needs the invitee's email, and its link lasts 3 days (0075). */
+/** An Admin can invite an Admin, an accountant or an owner; anyone else can invite owners only (0060). Every role but owner needs the invitee's email, and its link lasts 3 days (0075). */
 export function GenerateInviteForm({
   people = [],
   canGiveAnyRole = false,

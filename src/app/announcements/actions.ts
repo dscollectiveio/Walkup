@@ -6,6 +6,7 @@ import { getViewer } from "@/lib/owner/viewer";
 import { canShareWithOwners } from "@/lib/owner/shareable-documents";
 import { announcementInput, mapSaveError, type AnnouncementInput } from "@/lib/owner/announcements";
 import { isUuid } from "@/lib/repairs/server";
+import { guardWrite } from "@/lib/billing/entitlement";
 
 type Fail = { error: string };
 type FieldErrors = Partial<Record<keyof AnnouncementInput, string>>;
@@ -23,6 +24,8 @@ export async function saveAnnouncement(
   const viewer = await getViewer();
   if (!viewer) return { error: "Please sign in again." };
   if (!viewer.isBoard) return { error: "Only the board can post announcements." };
+  const ro = await guardWrite(viewer.associationId);
+  if (ro) return ro;
 
   const parsed = announcementInput.safeParse(input);
   if (!parsed.success) {
@@ -63,6 +66,8 @@ async function boardRpc(
 ): Promise<{ ok: true } | Fail> {
   const viewer = await getViewer();
   if (!viewer) return { error: "Please sign in again." };
+  const ro = await guardWrite(viewer.associationId);
+  if (ro) return ro;
   if (!isUuid(id)) return { error: fallback };
   const supabase = await createClient();
   const { error } = await supabase.rpc(fn, args);
@@ -110,6 +115,8 @@ export async function shareDocumentWithOwners(documentId: string): Promise<{ ok:
   const viewer = await getViewer();
   if (!viewer) return { error: "Please sign in again." };
   if (!viewer.isBoard || !isUuid(documentId)) return { error: "You can't change that file." };
+  const ro = await guardWrite(viewer.associationId);
+  if (ro) return ro;
 
   const supabase = await createClient();
   const { data: doc } = await supabase

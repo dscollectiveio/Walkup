@@ -12,6 +12,7 @@ import { forgetBalance } from "@/lib/plaid/balance-cache";
 import { matchRule, type CategorizationRule } from "@/lib/plaid/dedupe";
 import { isMatchableDescription, normalizeDescription } from "@/lib/plaid/similar";
 import { CountryCode, Products } from "plaid";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 async function currentClientUserId(): Promise<string | null> {
   const supabase = await createClient();
@@ -55,6 +56,8 @@ async function isBoardAdmin(associationId: string): Promise<boolean> {
 export async function createLinkToken(
   booksStart?: string,
 ): Promise<{ linkToken?: string; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const associationId = await currentAssociationId();
   if (!associationId) return { error: "No association is visible to you." };
   if (!(await isBoardAdmin(associationId))) return { error: BOARD_ADMIN_ONLY };
@@ -101,6 +104,8 @@ export async function createLinkToken(
 export async function createUpdateLinkToken(
   connectionId: string,
 ): Promise<{ linkToken?: string; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const associationId = await currentAssociationId();
   if (!associationId) return { error: "No association is visible to you." };
   const clientUserId = await currentClientUserId();
@@ -140,6 +145,8 @@ export async function setBankAccountFund(
   plaidAccountId: string,
   fundId: string,
 ): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data: conn } = await supabase.from("bank_connections").select("association_id").eq("id", connectionId).limit(1);
   const associationId = conn?.[0]?.association_id as string | undefined;
@@ -174,6 +181,8 @@ export async function setBankAccountNickname(
   plaidAccountId: string,
   nickname: string,
 ): Promise<{ ok?: true; nickname?: string | null; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const name = nickname.replace(/\s+/g, " ").trim();
   if (name.length > 40) return { error: "Keep it to 40 characters or fewer." };
   const supabase = await createClient();
@@ -205,6 +214,8 @@ export async function setBankAccountNickname(
  * tokens. No-ops when PLAID_WEBHOOK_URL is unset.
  */
 export async function registerBankWebhook(connectionId: string): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const webhook = process.env.PLAID_WEBHOOK_URL;
   if (!webhook) return { error: "PLAID_WEBHOOK_URL is not set." };
   const supabase = await createClient();
@@ -227,6 +238,8 @@ export async function registerBankWebhook(connectionId: string): Promise<{ ok?: 
 export async function reconnectBank(
   connectionId: string,
 ): Promise<{ ok?: true; count?: number; posted?: number; warning?: string; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("bank_connections")
@@ -249,6 +262,8 @@ export async function connectBank(
   publicToken: string,
   institutionName: string,
 ): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const associationId = await currentAssociationId();
   if (!associationId) return { error: "No association is visible to you." };
   // Before anything is exchanged: an exchanged Item for a caller who cannot
@@ -338,6 +353,8 @@ export async function connectBank(
 export async function disconnectBank(
   connectionId: string,
 ): Promise<{ ok?: true; warning?: string; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
 
   const { token: accessToken, error: tokenError } = await readBankToken(supabase, connectionId);
@@ -459,6 +476,8 @@ export async function syncBankTransactions(
   /** The bank wants a fresh sign-in; the fix is the Reconnect button, not a retry. */
   needsReconnect?: boolean;
 }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
 
   const { data: connectionRows, error: connectionError } = await supabase
@@ -604,6 +623,8 @@ export async function saveCategorizationRule(input: {
   unitId: string | null;
   vendorId: string | null;
 }): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const pattern = rulePatternFor(input.pattern);
   if (!pattern) return { error: "The description is too short to make a rule from." };
   const invalid = invalidChoice(input);
@@ -649,6 +670,8 @@ export async function categorizeBankTransaction(input: {
   ruleSuggestion?: { pattern: string };
   error?: string;
 }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const invalid = invalidChoice(input);
   if (invalid) return { error: invalid };
 
@@ -699,6 +722,8 @@ export async function categorizeBankTransactionsBulk(input: {
   vendorId: string | null;
   postNow: boolean;
 }): Promise<{ ok?: true; applied?: string[]; posted?: number; errors?: string[]; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (input.transactionIds.length === 0) return { error: "Nothing selected." };
   const invalid = invalidChoice(input);
   if (invalid) return { error: invalid };
@@ -747,6 +772,8 @@ export async function applyCategorizations(input: {
   items: CategorizationItem[];
   postNow: boolean;
 }): Promise<{ ok?: true; applied?: string[]; posted?: number; errors?: string[]; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (input.items.length === 0) return { error: "Nothing to apply." };
   const supabase = await createClient();
 
@@ -817,6 +844,8 @@ export interface PriorState {
 export async function revertCategorizations(
   prior: PriorState[],
 ): Promise<{ ok?: true; reverted?: number; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (prior.length === 0) return { error: "Nothing to undo." };
   const supabase = await createClient();
 
@@ -866,6 +895,8 @@ export async function revertCategorizations(
 export async function postBankTransaction(
   transactionId: string,
 ): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { error } = await supabase.rpc("post_bank_transaction", { p_transaction_id: transactionId });
   if (error) return { error: error.message };
@@ -876,6 +907,8 @@ export async function postBankTransaction(
 export async function unpostBankTransaction(
   transactionId: string,
 ): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { error } = await supabase.rpc("unpost_bank_transaction", { p_transaction_id: transactionId });
   if (error) return { error: error.message };
@@ -892,6 +925,8 @@ export async function recategorizePostedTransaction(input: {
   transactionId: string;
   accountId: string;
 }): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!input.accountId) return { error: "Choose a category." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("recategorize_bank_transaction", {
@@ -914,6 +949,8 @@ export async function postAllReady(): Promise<{
   errors?: string[];
   error?: string;
 }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data: ready, error } = await supabase
     .from("bank_transactions")
@@ -936,6 +973,8 @@ export async function setConnectionLedgerAccount(
   connectionId: string,
   cashAccountId: string,
 ): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
 
   const { data: account } = await supabase
@@ -965,6 +1004,8 @@ export async function setConnectionLedgerAccount(
 export async function createCashAccount(
   name: string,
 ): Promise<{ ok?: true; accountId?: string; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const trimmed = name.trim();
   if (!trimmed) return { error: "Give the account a name." };
 
@@ -985,6 +1026,8 @@ export async function createCashAccount(
 export async function deleteCategorizationRule(
   ruleId: string,
 ): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("bank_categorization_rules")

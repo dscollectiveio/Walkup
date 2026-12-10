@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PolicyList, PolicyPage, PolicySection } from "@/components/policy-page";
-import { CONTACT_EMAIL, DUES_PAYMENTS_ENABLED, FOUNDING, PLANS, SALES_EMAIL, SUPPORT_EMAIL, operatorName } from "@/lib/site-config";
+import { CONTACT_EMAIL, DUES_PAYMENTS_ENABLED, PLANS, SALES_EMAIL, SUPPORT_EMAIL, operatorName } from "@/lib/site-config";
 import { GRACE_DAYS, MAX_SELF_SERVE_UNITS, TRIAL_DAYS } from "@/lib/billing/config";
 
 export const metadata = { title: "Terms of Service | Walkup" };
@@ -236,8 +236,6 @@ export default function TermsPage() {
             "Taxes. Prices do not include taxes. Where the law requires us to collect a tax, we will add it to the charge.",
             // DECISIONS #44: at least 90 days' notice before early-access free use ends.
             "Complimentary access. Associations that joined during early access use Walkup free, with every feature, until we tell them otherwise. We will give at least 90 days' notice by email to the board administrators before that changes, and you won't be charged unless a board administrator chooses a plan. We may also give other associations complimentary access, for a set time or until we give notice.",
-            // DECISIONS #44: the founding offer is the first 12 months free, for the first 25 associations including early-access ones.
-            `Founding offer. The first ${FOUNDING.associations} associations to join, counting those already in early access, use Walkup free for their first ${FOUNDING.months} months. After that the plan for their size applies, and we will email the board administrators at least 30 days before the first charge.`,
             `Questions about a charge: email ${SUPPORT_EMAIL}.`,
           ]}
         />

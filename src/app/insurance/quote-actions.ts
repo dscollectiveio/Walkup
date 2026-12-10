@@ -7,6 +7,7 @@ import type { Endorsement, Exclusion, PremiumLine } from "@/lib/insurance/fields
 import { upsertAgentContact } from "@/lib/insurance/contacts";
 import { parseLists, prepareFieldValues, type FieldMeta } from "@/lib/insurance/save-input";
 import { actionContext, cleanText, isIsoDate, isUuid, revalidateInsurance } from "./action-helpers";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Quotes (insurance-spec §8.3). Saved through save_insurance_quote, which
@@ -38,6 +39,8 @@ export interface SaveQuoteInput {
 export async function saveQuote(
   input: SaveQuoteInput,
 ): Promise<{ ok: true; quoteId: string } | { error: string; fieldErrors?: Record<string, string>; alreadySavedId?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   const { supabase, association } = ctx;
@@ -100,6 +103,8 @@ export async function saveQuote(
 }
 
 export async function declineQuote(quoteId: string, reason: string | null): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext("Only a board member can decline a quote.");
   if ("error" in ctx) return ctx;
   if (!isUuid(quoteId)) return { error: "That quote was not found." };
@@ -115,6 +120,8 @@ export async function declineQuote(quoteId: string, reason: string | null): Prom
 }
 
 export async function undeclineQuote(quoteId: string): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext("Only a board member can change a quote.");
   if ("error" in ctx) return ctx;
   if (!isUuid(quoteId)) return { error: "That quote was not found." };
@@ -130,6 +137,8 @@ export async function undeclineQuote(quoteId: string): Promise<{ ok: true } | { 
 }
 
 export async function deleteQuote(quoteId: string): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(false);
   if ("error" in ctx) return ctx;
   if (!isUuid(quoteId)) return { error: "That quote was not found." };

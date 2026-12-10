@@ -11,7 +11,8 @@ import { saveContactDetails } from "@/lib/people/contact-details";
 import { parseUnitType } from "@/lib/building/unit-types";
 import { saveBuildingFacts } from "@/app/insurance/facts-actions";
 import { freshSignInError } from "@/lib/security/fresh-signin";
-import { APP_ROLES, TIMED_ACCESS_DAYS, TIMED_ROLES, isTimedRole } from "@/lib/access/outside-roles";
+import { APP_ROLES, TIMED_ACCESS_DAYS, TIMED_ROLES, isGrantableRole, isTimedRole } from "@/lib/access/outside-roles";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 // Every role a person can be given here: the four original ones and the three outside roles (0077, 0080).
 const ROLES = APP_ROLES;
@@ -69,6 +70,8 @@ function revalidateBuilding() {
 // ============================================================================
 
 export async function updateAssociationProfile(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const legalName = String(formData.get("legal_name") ?? "").trim();
   const displayName = String(formData.get("display_name") ?? "").trim();
   const stateCode = String(formData.get("state_code") ?? "").trim().toUpperCase();
@@ -203,6 +206,8 @@ export async function saveAssociationSummary(
   _prev: unknown,
   formData: FormData,
 ): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (formData.get("_profile") === "1") {
     const profile = await updateAssociationProfile(null, formData);
     if ("error" in profile && profile.error) return { error: profile.error };
@@ -249,6 +254,8 @@ function unitFields(formData: FormData) {
 }
 
 export async function addUnit(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const fields = unitFields(formData);
   if (!fields.label) return { error: "Give the unit a label, like “Unit 4”." };
 
@@ -345,6 +352,8 @@ async function addPeopleToUnit(
  * the unit shows up in the list either way.
  */
 export async function addUnitWithPerson(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const fields = unitFields(formData);
   if (!fields.label) return { error: "Give the unit a label, like “Unit 4”." };
 
@@ -379,6 +388,8 @@ export async function addUnitWithPerson(_prev: unknown, formData: FormData) {
  * ones stay saved and the message says which.
  */
 export async function saveUnitAndPeople(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const unitId = String(formData.get("unit_id") ?? "");
   const fields = unitFields(formData);
   if (!unitId) return { error: "Missing unit." };
@@ -447,6 +458,8 @@ export async function saveUnitAndPeople(_prev: unknown, formData: FormData) {
 }
 
 export async function updateUnit(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const unitId = String(formData.get("unit_id") ?? "");
   const fields = unitFields(formData);
   if (!unitId) return { error: "Missing unit." };
@@ -470,6 +483,8 @@ export async function updateUnit(_prev: unknown, formData: FormData) {
 }
 
 export async function deleteUnit(unitId: string): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data, error } = await supabase.from("units").delete().eq("id", unitId).select("id");
 
@@ -504,11 +519,13 @@ function personFields(formData: FormData) {
 }
 
 export async function addPerson(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const fields = personFields(formData);
   if (!fields.full_name) return { error: "Give this person a name." };
 
   const roles = formData.getAll("roles").map(String);
-  for (const r of roles) if (!ROLES.includes(r as (typeof ROLES)[number])) return { error: "Unrecognized role." };
+  for (const r of roles) if (!isGrantableRole(r)) return { error: "Unrecognized role." };
   const rolesSubmitted = formData.get("roles_submitted") === "1";
   const unitId = String(formData.get("unit_id") ?? "").trim();
   const since = String(formData.get("effective_from") ?? "").trim() || buildingTodayIso();
@@ -557,6 +574,8 @@ export async function addPerson(_prev: unknown, formData: FormData) {
 }
 
 export async function updatePerson(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const personId = String(formData.get("person_id") ?? "");
   const fields = personFields(formData);
   if (!personId) return { error: "Missing person." };
@@ -641,6 +660,11 @@ async function syncPersonRoles(
   const selected = new Set(selectedRoles);
   const currentRoles = new Set((currentGrants ?? []).map((g) => g.role));
 
+  // Retired roles (board member, property manager, attorney, observer) can be kept or removed, never given (DECISIONS #59).
+  for (const r of selected) {
+    if (!currentRoles.has(r) && !isGrantableRole(r)) return "That role is no longer given. Choose Admin, Accountant or Owner.";
+  }
+
   // Only an actual change needs a recent two-step code; saving a form with the
   // roles untouched does not.
   const changes =
@@ -700,6 +724,8 @@ async function syncPersonRoles(
  * of a unit they still own).
  */
 export async function changeUnitOwner(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const unitId = String(formData.get("unit_id") ?? "");
   const personId = String(formData.get("person_id") ?? "");
   const effectiveFrom = String(formData.get("effective_from") ?? "");
@@ -748,6 +774,8 @@ export async function changeUnitOwner(_prev: unknown, formData: FormData) {
 
 /** A unit becomes vacant — closes the current owner's row with no replacement. */
 export async function endUnitOwnership(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const rowId = String(formData.get("row_id") ?? "");
   const unitId = String(formData.get("unit_id") ?? "");
   const effectiveTo = String(formData.get("effective_to") ?? "");
@@ -779,6 +807,8 @@ export async function endUnitOwnership(_prev: unknown, formData: FormData) {
  * (0030), one step stricter than endUnitOwnership/changeUnitOwner's is_board.
  */
 export async function deleteUnitOwner(rowId: string, unitId: string) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("unit_owners")
@@ -803,6 +833,8 @@ export async function deleteUnitOwner(rowId: string, unitId: string) {
  * Board admin only; the database says why when it can't.
  */
 export async function deleteFormerMember(personId: string): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(personId)) return { error: "Choose someone to delete." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("delete_former_member", { p_person_id: personId });
@@ -823,6 +855,8 @@ export async function deleteFormerMember(personId: string): Promise<{ ok: true }
  * log keeps a record that it was deleted.
  */
 export async function deleteOwnershipAmendment(id: string): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return { error: "Choose a change to delete." };
   const supabase = await createClient();
   const { data, error } = await supabase.from("ownership_amendments").delete().eq("id", id).select("id");
@@ -843,6 +877,8 @@ export async function deleteOwnershipAmendment(id: string): Promise<{ ok: true }
  * generated from the unit list without knowing field names in advance.
  */
 export async function recordOwnershipAmendment(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const effectiveFrom = String(formData.get("effective_from") ?? "");
   const reason = String(formData.get("reason") ?? "").trim() || null;
   const recordedDocumentRef =
@@ -887,13 +923,15 @@ export async function recordOwnershipAmendment(_prev: unknown, formData: FormDat
 // ============================================================================
 
 export async function createInvite(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const role = String(formData.get("role") ?? "");
   const email = String(formData.get("email") ?? "").trim() || null;
   // An owner invite may point at someone already in the list (claim your record, 0054).
   const personRaw = String(formData.get("person_id") ?? "").trim();
   const personId = role === "owner" && personRaw !== "" ? personRaw : null;
 
-  if (!ROLES.includes(role as (typeof ROLES)[number])) return { error: "Choose a role." };
+  if (!isGrantableRole(role)) return { error: "Choose Admin, Accountant or Owner." };
   // Any link for a role other than owner only works for the email it was made for (0075).
   if (role !== "owner" && (!email || !/^[^@\s]+@[^@\s]+$/.test(email))) {
     return { error: "Enter the email address this person will sign in with. The link only works for that email." };
@@ -931,6 +969,8 @@ export async function createInvite(_prev: unknown, formData: FormData) {
  * (role_grants RLS). The name is kept from when the accountant was the only role that ends.
  */
 export async function extendAccountantAccess(personId: string): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(personId)) return { error: "Missing person." };
   const supabase = await createClient();
   const stale = await freshSignInError(supabase);
@@ -950,6 +990,8 @@ export async function extendAccountantAccess(personId: string): Promise<{ ok?: t
 }
 
 export async function deleteInvite(inviteId: string): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data, error } = await supabase.from("invites").delete().eq("id", inviteId).select("id");
 
@@ -967,6 +1009,8 @@ export async function deleteInvite(inviteId: string): Promise<{ ok?: true; error
 // ============================================================================
 
 export async function recordAccessReview(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const notes = String(formData.get("notes") ?? "").trim() || null;
 
   const supabase = await createClient();
@@ -985,6 +1029,8 @@ export async function recordAccessReview(_prev: unknown, formData: FormData) {
 }
 
 export async function redactPerson(personId: string): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { error } = await supabase.rpc("redact_person", { p_person_id: personId });
   if (error) return { error: error.message };

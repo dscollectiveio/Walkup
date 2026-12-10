@@ -29,6 +29,7 @@ import { revalidateLinked } from "./link-revalidate";
 import { createUnitDocumentTarget, registerUnitDocument } from "./unit-document";
 import { registerAccountantDocument } from "./accountant-document";
 import { ACCOUNTANT_UPLOAD_COPY, isAccountantUploadCategory } from "@/lib/documents/accountant-uploads";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Direct uploads (foundation-spec 6.3). Files go browser -> Storage with a
@@ -86,6 +87,8 @@ export async function createUploadTarget(input: {
   /** document only: the category being filed under. Required for the accountant, who may use five. */
   categorySlug?: string;
 }): Promise<{ ok: true; path: string; token: string } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const { filename, size, purpose, ticketId, unitId, categorySlug } = input ?? ({} as typeof input);
   const mime = mimeEssence(input?.mime);
 
@@ -194,6 +197,8 @@ export async function registerUpload(input: {
     }
   | { error: string }
 > {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const { path, filename, categorySlug, purpose, ticketId, unitId, unitKind, title, link, read } =
     input ?? ({} as typeof input);
   if (!validFilename(filename) || typeof path !== "string") return { error: UPLOAD_COPY.pathMismatch };
@@ -523,6 +528,8 @@ export async function removeTicketPhoto(input: {
   ticketId: string;
   documentId: string;
 }): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const { ticketId, documentId } = input ?? ({} as typeof input);
   if (typeof ticketId !== "string" || !isUuid(ticketId) || typeof documentId !== "string" || !isUuid(documentId)) {
     return { error: UPLOAD_COPY.removeRefused };

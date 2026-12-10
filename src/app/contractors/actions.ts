@@ -21,6 +21,7 @@ import {
 import { whereLabel } from "@/lib/repairs/format";
 import { revalidateRepairs } from "@/lib/repairs/revalidate";
 import { dbError, isUuid, textOrNull, type Err, type Ok } from "@/lib/repairs/server";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Emails to contractors (repairs-spec §10.7).
@@ -44,6 +45,8 @@ export type { DraftKind };
 export async function createDraft(input: {
   vendorId: string; ticketId?: string | null; kind: DraftKind; about?: string | null;
 }): Promise<Ok<{ messageId: string; to: string[]; subject: string; body: string; existing: boolean }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(input.vendorId)) return { error: "Pick a contractor." };
   if (!KINDS.includes(input.kind)) return { error: "Choose what the email is about." };
   const ticketId = input.ticketId ? input.ticketId : null;
@@ -159,6 +162,8 @@ function oneLine(subject: string): string {
 }
 
 export async function updateDraft(messageId: string, input: { subject: string; body: string; to: string[] }): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(messageId)) return { error: "That email isn't visible to you." };
   const problem = checkText(input.subject, input.body);
   if (problem) return { error: problem };
@@ -177,6 +182,8 @@ export async function updateDraft(messageId: string, input: { subject: string; b
 }
 
 export async function discardDraft(messageId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(messageId)) return { error: "That email isn't visible to you." };
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -201,6 +208,8 @@ export async function markMessageSent(
   messageId: string,
   final?: { to: string[]; subject: string; body: string },
 ): Promise<Ok<{ sentAt: string }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(messageId)) return { error: "That email isn't visible to you." };
   if (final) {
     const problem = checkText(final.subject, final.body);
@@ -234,6 +243,8 @@ export async function markMessagesSent(
   messageIds: string[],
   final: { subject: string; body: string },
 ): Promise<Ok<{ count: number }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ids = [...new Set((messageIds ?? []).filter(isUuid))];
   if (ids.length === 0) return { error: "Pick the emails you sent." };
   if (ids.length > 10) return { error: "That's more emails than one send can cover." };

@@ -9,12 +9,15 @@ Not property management software. Not a general accounting package.
 ## Status
 
 Well past scaffold: ledger, 1120-H, document hub, tax center, bank feed (Plaid,
-read-only), and MFA are built and tested. See `docs/DECISIONS.md` for what
-shipped and why.
+read-only), MFA, owner portal, dues (including online ACH payments through
+Stripe Connect, built but not launched), insurance, repairs and upkeep, and
+Walkup's own billing are built and tested. See `docs/DECISIONS.md` for what
+shipped and why, and `docs/WALKUP-STRUCTURE-AND-OPERATION.md` for how it fits
+together.
 
 | | |
 |---|---|
-| Schema | `supabase/migrations/0001`–`0048`, tested (`tests/db/`); `0048` (Tax Center v2, `docs/DECISIONS.md` #33) is written but not yet applied anywhere |
+| Schema | `supabase/migrations/0001`–`0098`, tested (`tests/db/`). Production is at `0098`. The dev project also holds migrations after `0098` that are not in this repo; see `docs/WALKUP-STRUCTURE-AND-OPERATION.md` section 10 |
 | Supabase project (dev/staging) | created — see `.env.local` |
 | Supabase project (production) | see `docs/DECISIONS.md` #27 for the split rationale |
 | GitHub remote | `dscollectiveio/Walkup` |
@@ -23,8 +26,9 @@ shipped and why.
 Every migration after `0001` is paired with the test that proves its
 enforcement — the balance trigger, posting and period immutability, the audit
 trigger, every RLS policy, and (since `0025`) mandatory MFA on every
-role-scoped query. Nothing bypasses RLS: there is no service-role client
-anywhere in this codebase, deliberately (`docs/DECISIONS.md` #18).
+role-scoped query. Nothing a signed-in user can reach bypasses RLS. The
+service-role key is used only by a few documented unattended paths, not by
+user-facing code (`docs/DECISIONS.md` #18, #28, #36, #37, #41).
 
 ## Documents
 
@@ -33,6 +37,7 @@ anywhere in this codebase, deliberately (`docs/DECISIONS.md` #18).
 | `CLAUDE.md` | Standing context. Invariants. Read first. |
 | `docs/DECISIONS.md` | Settled decisions with reasoning. **Wins over the spec.** |
 | `HOA_Manager_Spec.md` | Original full specification, preserved unedited |
+| `docs/WALKUP-STRUCTURE-AND-OPERATION.md` | What is built today and how it works |
 | `docs/reference/` | Original schema draft, setup checklist, opening prompt |
 
 ## Getting started
@@ -53,12 +58,12 @@ The Supabase CLI is a dev dependency — use `npx supabase`, no global install.
 
 ```
 supabase/migrations/   versioned schema; never edit the database by hand
-src/lib/supabase/      typed clients (browser, server) — no service-role client
+src/lib/supabase/      typed clients (browser, server); service role only in the documented unattended paths
 src/lib/tax/           1120-H computation, form determination, due dates, autofill, email drafts, suggested field maps
 src/lib/documents/     document hub: extraction, classification, redaction
 tests/db/              Vitest against PGlite — schema, RLS, RPCs, run the real migrations
 tests/unit/            Vitest — pure functions (tax math, redaction)
-tests/e2e/             Playwright — currently empty
+tests/e2e/             Playwright browser tests
 ```
 
 `src/lib/tax` is pure and heavily tested; it does not touch the database.
