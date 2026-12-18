@@ -21,7 +21,7 @@ export function WaitlistForm() {
 
   return (
     <form action={action} className="space-y-2">
-      <p className="text-[14px] text-mute">Outside Illinois? Leave your email and we&rsquo;ll tell you when Walkup reaches your state.</p>
+      <p className="text-[14px] text-mute">Outside Illinois? Get notified when Walkup reaches your state.</p>
       <div className="flex flex-wrap gap-2">
         <label htmlFor="waitlist-email" className="sr-only">Email</label>
         <input id="waitlist-email" name="email" type="email" required autoComplete="email" placeholder="you@example.com" className={`${field} min-w-0 flex-[2_1_12rem]`} />

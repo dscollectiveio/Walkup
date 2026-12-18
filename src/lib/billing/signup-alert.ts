@@ -35,7 +35,7 @@ export function renderSignupAlert(input: SignupAlertInput): { subject: string; t
   const when = new Date(input.createdAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Chicago" });
   const subject = `New Walkup signup: ${input.displayName}`;
   const lines = input.people.map((p) => `${p.name}${p.email ? ` <${p.email}>` : ""}, ${p.roles.map((r) => ROLE_LABEL[r] ?? r).join(", ")}`);
-  const link = `${SITE_URL}/admin/buildings`;
+  const link = `${SITE_URL}/admin`;
   const body = [
     `A new building signed up: ${input.displayName}${where ? ` (${where})` : ""}.`,
     `Created ${when} Central time.`,

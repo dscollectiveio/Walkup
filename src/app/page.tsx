@@ -2,7 +2,7 @@ import { createClient, getUser } from "@/lib/supabase/server";
 import { Empty, money, moneyRounded } from "@/components/ui";
 import { btnSecondary } from "@/components/repairs/styles";
 import { toCents } from "@/lib/tax/form1120h";
-import { assembleReminders, homeTaxDeadlines, nextOccurrence } from "@/lib/home/reminders";
+import { assembleReminders, daysUntil, formatDueDate, homeTaxDeadlines, nextOccurrence } from "@/lib/home/reminders";
 import { urgentItems } from "@/lib/home/urgent-items";
 import {
   applySetupOverrides,
@@ -17,14 +17,13 @@ import { SetupGuidePanel } from "@/components/home/setup-guide-panel";
 import { cashByMonth } from "@/lib/money/cash";
 import { buildingTodayIso, todayIso as localIso } from "@/lib/dates";
 import { defaultContractorYear, parametersAsOf } from "@/app/tax/data";
-import { buildSnapshot } from "@/lib/home/snapshot";
+import { needsYou, needsYouSubline } from "@/lib/home/needs-you";
 import { spendByAccount } from "@/lib/money/spending";
 import { addMonths, monthKey, monthKeyOf, monthsBetween } from "@/lib/money/months";
 import { bankMonths, loadBankCash } from "@/lib/bank/position";
-import { getConnectionBalance } from "@/app/bank-feed/balances";
 import { buildPlanRows, overBudgetAlerts } from "@/lib/money/plan";
 import { dateOfKey, monthLongLabel, monthShortLabel } from "@/lib/money/months";
-import { TodoCard } from "@/components/home/todo-card";
+import { StartHere } from "@/components/home/start-here";
 import { AnnouncementsCard } from "@/components/home/announcements-card";
 import { AnnouncementsStrip } from "@/components/home/announcements-strip";
 import { BillingNotice } from "@/components/home/billing-notice";
@@ -219,7 +218,7 @@ export default async function HomePage() {
     supabase.from("persons").select("id, full_name, auth_user_id"),
     supabase
       .from("board_tasks")
-      .select("id, title, completed_at, owner_person_id")
+      .select("id, title, completed_at, owner_person_id, due_on")
       .order("created_at"),
     supabase
       .from("monthly_cash_activity")
@@ -580,13 +579,10 @@ export default async function HomePage() {
   const booksTotalCents = visibleFunds.reduce((s, f) => s + looseCents(f.cash_balance), 0);
 
   // Cash is the bank's figure (lib/bank/position), the same one the Bank Feed
-  // shows. A board admin's visit refreshes the stored balances from Plaid
-  // (remembered for minutes), so the two pages agree to the cent. The books
-  // fill in only when no bank is connected.
+  // shows. Both read the stored balances, which are refreshed every six
+  // hours and by the board admin's "Refresh balances" button, so the two pages agree to the cent.
+  // The books fill in only when no bank is connected.
   const activeConnections = (bankConnections ?? []).filter((c) => c.status !== "disconnected");
-  if (isAdmin === true && activeConnections.length > 0) {
-    await Promise.all(activeConnections.map((c) => getConnectionBalance(supabase, c.id).catch(() => null)));
-  }
   const bankCash = activeConnections.length > 0 ? await loadBankCash(supabase) : null;
   const operatingCents = bankCash ? bankCash.operatingCents : booksOperatingCents;
   const reserveCents = bankCash ? bankCash.reserveCents : booksReserveCents;
@@ -654,6 +650,7 @@ export default async function HomePage() {
     id: task.id,
     title: task.title,
     completedAt: task.completed_at,
+    dueOn: task.due_on ?? null,
     ownerName: task.owner_person_id ? (personName.get(task.owner_person_id) ?? null) : null,
     isYou: task.owner_person_id === me?.id,
   }));
@@ -787,31 +784,6 @@ export default async function HomePage() {
     return step ? (step.autoDone ?? step.done) : false;
   };
 
-  const snapshotTiles = buildSnapshot({
-    today,
-    bankConnections: (bankConnections ?? [])
-      .filter((c) => c.status !== "disconnected")
-      .map((c) => ({
-        status: c.status,
-        institutionName: c.institution_name,
-        lastSyncedAt: c.last_synced_at,
-      })),
-    uncategorizedCount: uncategorizedCount ?? 0,
-    insuranceInfo: {
-      policyRecorded: stepAuto("insurance"),
-      ownerSummaryPublished: stepAuto("insurance_owner_summary"),
-    },
-    taxInfo: { einOnFile: stepAuto("ein"), reviewed: stepAuto("tax") },
-    contractors: contractorRows.map((c) => ({
-      w9OnFile: c.v.w9_on_file === true,
-      is1099Exempt: c.v.is_1099_exempt === true,
-      insuredUntil: (c.v.insured_until as string | null) ?? null,
-      licenseExpiresOn: (c.v.license_expires_on as string | null) ?? null,
-      archived: Boolean(c.v.archived_at),
-      inUse: c.inUse,
-    })),
-  });
-
   const buildingUnits: BuildingUnit[] = (units ?? []).map((u) => {
     const name = ownerName.get(u.unit_id) ?? null;
     const owed = overdueByLabel.get(u.label as string) ?? 0;
@@ -847,6 +819,29 @@ export default async function HomePage() {
       ? `Dues run ${money(toCents(latestDues.charged) / 100)} a month · ${currentCount} of ${buildingUnits.length} units current.`
       : null;
 
+  // The first job and the queue behind it (lib/home/needs-you). Board members only: these are the board's jobs.
+  const lastBankSyncAt =
+    activeConnections
+      .map((c) => c.last_synced_at as string | null)
+      .filter((d): d is string => Boolean(d))
+      .sort()
+      .at(-1) ?? null;
+  const needs = isBoard
+    ? needsYou({
+        uncategorized: uncategorizedCount ?? 0,
+        gapCents: booksGap ? booksGap.cents : null,
+        unitsOverdue,
+        overdueCents,
+        w9Missing: taxHome.contractorsMissingW9,
+        upkeepOverdue: overdueUpkeep.length,
+        datesHref: reminders.length > 0 ? "#coming-up" : "/repairs?view=upkeep&show=overdue",
+        insuranceSummaryUnpublished: stepAuto("insurance") && !stepAuto("insurance_owner_summary"),
+      })
+    : [];
+  const subline = isBoard ? needsYouSubline(needs.length) : statusLine;
+  // Setup stays reachable from "Continue setup" until it is finished, even if the card was once hidden.
+  const showSetupFooter = isBoard && !isSetupComplete(setupSections);
+
   // --------------------------------------------------------------------------
   return (
     <div className="space-y-6">
@@ -855,13 +850,39 @@ export default async function HomePage() {
         <AnnouncementsStrip rows={notices?.rows ?? []} alerts={urgent} unread={notices?.unread ?? new Set()} todayIso={buildingToday} canPost={isBoard} />
       ) : null}
 
-      <Greeting
-        firstName={firstName}
-        statusLine={statusLine}
-        hour={hour}
-        books={booksVisible ? { visible: true, balanced: booksBalanced } : null}
-      />
+      <Greeting firstName={firstName} subline={subline} hour={hour} />
 
+      {isBoard ? (
+        <StartHere
+          items={needs}
+          lastSyncedAt={lastBankSyncAt}
+          bankConnected={activeConnections.length > 0}
+          syncIds={isAdmin === true ? activeConnections.filter((c) => c.status === "active").map((c) => c.id as string) : []}
+          nextDeadline={
+            reminders[0]
+              ? reminders[0].overdue
+                ? `Past due: ${reminders[0].name}, was due ${formatDueDate(reminders[0].due, today)}.`
+                : `Next up: ${reminders[0].name}, ${
+                    daysUntil(reminders[0].due, today) === 0
+                      ? "today"
+                      : `in ${daysUntil(reminders[0].due, today)} ${daysUntil(reminders[0].due, today) === 1 ? "day" : "days"}`
+                  }.`
+              : null
+          }
+          setup={showSetupFooter ? { done: setupCounts.done, total: setupCounts.total } : null}
+          setupGuide={
+            showSetupFooter ? (
+              <SetupGuidePanel
+                sections={setupSections}
+                activeStepKey={nextStep(setupSections)?.key ?? null}
+                done={setupCounts.done}
+                total={setupCounts.total}
+                readOnly={!canSetTarget}
+              />
+            ) : null
+          }
+        />
+      ) : null}
 
       {billing ? <BillingNotices notices={activeNotices(billing.notices, billing.entitlement.computed)} /> : null}
       {billingCopyForHome ? <BillingNotice copy={billingCopyForHome} canPay={isAdmin === true} /> : null}
@@ -872,45 +893,26 @@ export default async function HomePage() {
         </p>
       ) : null}
 
-      {/* Where the association stands (60%) beside the setup guide (40%). What needs the board rides in the banner above. */}
-      <div className="grid items-stretch gap-4 lg:grid-cols-[3fr_2fr]">
+      {/* Where the association stands, beside the board's own list once setup is done or hidden. */}
+      <div className={`grid items-start gap-4 ${showSetupGuide ? "" : "lg:grid-cols-[3fr_2fr]"}`}>
         <Standing
           totalCents={totalCents}
           operatingCents={operatingCents}
           reserveCents={reserveCents}
           reserveTarget={reserveTarget}
           canSetTarget={canSetTarget}
-          tiles={snapshotTiles}
           source={bankCash ? "bank" : "books"}
-          booksGap={booksGap}
         />
-        <div className="flex min-h-0 min-w-0 flex-col gap-4 lg:h-0 lg:min-h-full">
-          <TodoCard
-            canRestoreSetup={canSetTarget && !isSetupComplete(setupSections) && association.setup_dismissed_at !== null}
-            setup={
-              showSetupGuide
-                ? () => (
-                    <SetupGuidePanel
-                      sections={setupSections}
-                      activeStepKey={nextStep(setupSections)?.key ?? null}
-                      done={setupCounts.done}
-                      total={setupCounts.total}
-                      readOnly={!canSetTarget}
-                    />
-                  )
-                : null
-            }
+        {showSetupGuide ? null : (
+          <YourList
+            derived={derived}
+            derivedDoneCount={setupCounts.done}
+            manual={manual}
+            persons={(persons ?? []).map((p) => ({ id: p.id, full_name: p.full_name }))}
+            canAdd={isBoard}
+            todayIso={buildingToday}
           />
-          {showSetupGuide ? null : (
-            <YourList
-              derived={derived}
-              derivedDoneCount={setupCounts.done}
-              manual={manual}
-              persons={(persons ?? []).map((p) => ({ id: p.id, full_name: p.full_name }))}
-              canAdd={isBoard}
-            />
-          )}
-        </div>
+        )}
       </div>
 
       {ownerInsurance ? (
@@ -927,19 +929,18 @@ export default async function HomePage() {
         </Card>
       ) : null}
 
-      <div className="grid items-stretch gap-4 lg:grid-cols-[3fr_2fr]">
+      <div className={`grid items-stretch gap-4 ${reminders.length > 0 ? "lg:grid-cols-[3fr_2fr]" : ""}`}>
         {reminders.length > 0 ? (
           <div className="flex min-w-0 flex-col gap-4 lg:h-0 lg:min-h-full">
             <ComingUp reminders={reminders} today={today} />
-            <AnnouncementsCard rows={notices?.rows ?? []} unread={notices?.unread ?? new Set()} canPost={isBoard} />
           </div>
-        ) : (
-          <AnnouncementsCard rows={notices?.rows ?? []} unread={notices?.unread ?? new Set()} canPost={isBoard} />
-        )}
+        ) : null}
         <Building units={buildingUnits} duesLine={duesLine} />
       </div>
 
       <ShowcaseCards cash={cash} inOut={inOut} spending={spending} />
+
+      <AnnouncementsCard rows={notices?.rows ?? []} unread={notices?.unread ?? new Set()} canPost={isBoard} />
     </div>
   );
 }

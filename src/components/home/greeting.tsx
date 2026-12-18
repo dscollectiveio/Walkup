@@ -5,42 +5,23 @@
  * hydration mismatch. A visitor in another timezone sees the building's
  * morning, which for a board member of that building is the right morning.
  */
-import { TopBarSlot } from "@/components/sidebar/top-bar-slot";
-
 export function Greeting({
   firstName,
-  statusLine,
+  subline,
   hour,
-  books,
 }: {
   firstName: string;
-  statusLine: string;
+  subline: string;
   hour: number;
-  books: { visible: boolean; balanced: boolean } | null;
 }) {
   const timeOfDay = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
 
   return (
-    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-      <div>
-        <h1 className="text-[20px] font-bold tracking-tight text-ink">
-          Good {timeOfDay}, {firstName}.
-        </h1>
-        <p className="mt-1 text-[13px] text-mute">{statusLine}</p>
-      </div>
-      {books?.visible ? (
-        <TopBarSlot>
-        <span
-          className={`shrink-0 rounded-full border px-3 py-1 text-[12px] font-medium ${
-            books.balanced
-              ? "border-good-line bg-good-tint text-good-text"
-              : "border-bad-line bg-bad-tint text-bad-text"
-          }`}
-        >
-          {books.balanced ? "Books balance · checked just now" : "Books don't match. Check the ledger"}
-        </span>
-        </TopBarSlot>
-      ) : null}
+    <div>
+      <h1 className="text-[20px] font-bold tracking-tight text-ink">
+        Good {timeOfDay}, {firstName}.
+      </h1>
+      <p className="mt-1 text-[13px] text-mute">{subline}</p>
     </div>
   );
 }

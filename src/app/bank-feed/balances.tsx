@@ -1,22 +1,13 @@
-import { readBankToken } from "@/lib/plaid/token";
 import { createClient } from "@/lib/supabase/server";
 import { money } from "@/components/ui";
 import { syncedAgo } from "@/lib/dates";
-import {
-  plaidClient,
-  plaidErrorLog,
-  describePlaidError,
-  isLoginRequired,
-  isProductNotEnabled,
-} from "@/lib/plaid";
-import { rememberBalance } from "@/lib/plaid/balance-cache";
 import { institutionLogo } from "@/lib/plaid/institution-logo";
 import { BankLogo } from "./bank-logo";
 import { ConnectionStatus, type ConnectionHealth } from "./connection-status";
-import { storeBankBalances } from "@/lib/bank/balances-store";
 import { ConnectBankButton } from "./connect-bank-button";
 import { ReconnectButton } from "./reconnect-button";
 import { SyncButton } from "./sync-button";
+import { RefreshBalancesButton } from "./refresh-balances-button";
 import { BankCardActions, ManageLink } from "./bank-card-actions";
 import { DisconnectButton } from "./disconnect-button";
 import { BankAlertsButton } from "./bank-alerts-button";
@@ -49,8 +40,10 @@ export interface ConnectionBalance {
     currentCents: number | null;
     /** Plaid's account type: depository (checking/savings/CD/money market), credit, loan, investment. */
     type: string;
-    /** Plaid's subtype ("checking", "savings", "cd"…). Only known on a live answer from the bank. */
+    /** Plaid's subtype ("checking", "savings", "cd"…), kept from the last check that knew it. */
     subtype?: string | null;
+    /** What the bank says can be spent; null when it does not say. */
+    availableCents?: number | null;
   }[];
   error?: string;
   /** The bank wants the person to sign in again — show Reconnect, not an error. */
@@ -63,149 +56,41 @@ export interface ConnectionBalance {
   source?: "live" | "last_sync" | "stored";
   /** When a stored balance was true. */
   asOf?: string;
+  /** True when the bank itself was asked (a live check), not just the last sync's update. */
+  checked?: boolean;
 }
 
 /**
- * Balances straight from Plaid — not derived from bank_transactions and
- * never written anywhere. Purely a display fetch.
- *
- * Real-time Balance is its own Plaid product and production access is
- * granted per account. When Plaid says this client isn't approved for it,
- * fall back to accountsGet, which needs only the Transactions access we
- * already have and returns the balance as of the bank's last update.
+ * The balances Walkup last heard from the bank (0063, 0109), the same figure every page shows. A page view never asks
+ * the bank: that is a billed call. The bank is asked every six hours by a scheduled run and when a board admin presses
+ * "Refresh balances" (src/lib/plaid/refresh-balances.ts).
  */
 export async function getConnectionBalance(
   supabase: Awaited<ReturnType<typeof createClient>>,
   connectionId: string,
 ): Promise<ConnectionBalance> {
-  const { token: accessToken, error: tokenError } = await readBankToken(
-    supabase,
+  const { data: stored, error } = await supabase
+    .from("bank_account_balances")
+    .select("plaid_account_id, name, mask, account_type, account_subtype, current_balance, available_balance, as_of, source")
+    .eq("bank_connection_id", connectionId);
+  if (error) return { connectionId, accounts: [], error: "Couldn\u2019t load the saved balances. Reload to try again." };
+  if (!stored || stored.length === 0) return { connectionId, accounts: [] };
+  const toCents = (v: unknown) => (v === null || v === undefined ? null : Math.round(Number(v) * 100));
+  return {
     connectionId,
-  );
-  if (tokenError || !accessToken) {
-    // Only a board admin can ask the bank directly. Everyone else who can read
-    // the books sees the last balance Walkup heard, the same one Home shows.
-    const { data: stored } = await supabase
-      .from("bank_account_balances")
-      .select(
-        "plaid_account_id, name, mask, account_type, current_balance, as_of",
-      )
-      .eq("bank_connection_id", connectionId);
-    if (stored && stored.length > 0) {
-      return {
-        connectionId,
-        source: "stored",
-        asOf: stored.map((r) => r.as_of as string).sort()[0],
-        accounts: stored.map((r) => ({
-          accountId: r.plaid_account_id as string,
-          name: r.name as string,
-          mask: (r.mask as string | null) ?? null,
-          type: r.account_type as string,
-          currentCents:
-            r.current_balance === null
-              ? null
-              : Math.round(Number(r.current_balance) * 100),
-        })),
-      };
-    }
-    return {
-      connectionId,
-      accounts: [],
-      error: tokenError?.message ?? "No access token on file.",
-    };
-  }
-
-  const toAccounts = (
-    accounts: {
-      account_id: string;
-      name: string;
-      mask?: string | null;
-      type: unknown;
-      subtype?: unknown;
-      balances: { current?: number | null };
-    }[],
-  ) =>
-    accounts.map((a) => ({
-      accountId: a.account_id,
-      name: a.name,
-      mask: a.mask ?? null,
-      type: String(a.type),
-      subtype: a.subtype ? String(a.subtype) : null,
-      currentCents:
-        a.balances.current !== null && a.balances.current !== undefined
-          ? Math.round(a.balances.current * 100)
-          : null,
-    }));
-
-  // The Plaid half is remembered for a few minutes per connection: this page
-  // re-renders on every click, and the balance does not change between them.
-  // A fresh answer is also stored (0063) so Home, the statements and every
-  // reader of the books show the very same figure.
-  const result = await rememberBalance<ConnectionBalance>(
-    connectionId,
-    async () => {
-      try {
-        const response = await plaidClient().accountsBalanceGet({
-          access_token: accessToken,
-        });
-        return {
-          connectionId,
-          accounts: toAccounts(response.data.accounts),
-          source: "live",
-        };
-      } catch (cause) {
-        if (isLoginRequired(cause))
-          return { connectionId, accounts: [], needsReconnect: true };
-        if (!isProductNotEnabled(cause)) {
-          console.error(
-            "Plaid accountsBalanceGet failed",
-            plaidErrorLog(cause),
-          );
-          return {
-            connectionId,
-            accounts: [],
-            error: describePlaidError(cause),
-          };
-        }
-        console.warn(
-          "Plaid Balance isn't enabled for this client; using cached balances from accountsGet.",
-        );
-        try {
-          const response = await plaidClient().accountsGet({
-            access_token: accessToken,
-          });
-          return {
-            connectionId,
-            accounts: toAccounts(response.data.accounts),
-            source: "last_sync",
-          };
-        } catch (fallback) {
-          if (isLoginRequired(fallback))
-            return { connectionId, accounts: [], needsReconnect: true };
-          console.error("Plaid accountsGet failed", plaidErrorLog(fallback));
-          return {
-            connectionId,
-            accounts: [],
-            error: describePlaidError(fallback),
-          };
-        }
-      }
-    },
-  );
-  if (
-    !result.error &&
-    !result.needsReconnect &&
-    result.accounts.length > 0 &&
-    result.source !== "stored"
-  ) {
-    await storeBankBalances(
-      supabase,
-      connectionId,
-      result.accounts,
-      result.source ?? "live",
-    );
-  }
-  return result;
+    source: "stored",
+    asOf: stored.map((r) => r.as_of as string).sort()[0],
+    checked: stored.some((r) => r.source === "live"),
+    accounts: stored.map((r) => ({
+      accountId: r.plaid_account_id as string,
+      name: r.name as string,
+      mask: (r.mask as string | null) ?? null,
+      type: r.account_type as string,
+      subtype: (r.account_subtype as string | null) ?? null,
+      currentCents: toCents(r.current_balance),
+      availableCents: toCents(r.available_balance),
+    })),
+  };
 }
 
 interface ActiveConnection {
@@ -338,11 +223,9 @@ export async function BankAccountsSection({
   const hasCash = balances.some((b) =>
     b.accounts.some((a) => a.type === "depository"),
   );
-  const anyCached = balances.some(
-    (b) => b.source === "last_sync" || b.source === "stored",
-  );
+  const anyCached = balances.some((b) => b.accounts.length > 0 && !b.checked);
   return (
-    <section className="divide-y divide-line rounded-xl border border-line bg-paper">
+    <section id="bank-balance" className="scroll-mt-20 divide-y divide-line rounded-xl border border-line bg-paper">
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-t-[7px] band bg-ink px-5 py-3">
         <div>
           <h2 className="eyebrow text-paper">Total bank balance</h2>
@@ -389,15 +272,12 @@ export async function BankAccountsSection({
         const accountsPanel =
           accts.length > 0 ? (
             <div>
-              {balance?.source === "last_sync" ? (
+              {balance?.asOf ? (
                 <p className="mb-2 text-[12px] text-mute-soft">
-                  Balances are as of the bank&rsquo;s last update, not
-                  real-time.
-                </p>
-              ) : balance?.source === "stored" && balance.asOf ? (
-                <p className="mb-2 text-[12px] text-mute-soft">
-                  Balances from the last time Walkup checked with the bank (
-                  {syncedAgo(balance.asOf)}).
+                  {balance.checked
+                    ? "Checked with the bank "
+                    : "As of the bank\u2019s last update, "}
+                  {syncedAgo(balance.asOf).replace(/^synced /, "")}.
                 </p>
               ) : null}
               <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
@@ -496,7 +376,10 @@ export async function BankAccountsSection({
               <ConnectionStatus
                 actions={
                   isAdmin && !needsReconnect(c, balance) ? (
-                    <SyncButton connectionId={c.id} />
+                    <>
+                      <SyncButton connectionId={c.id} />
+                      <RefreshBalancesButton connectionId={c.id} />
+                    </>
                   ) : null
                 }
                 health={health}

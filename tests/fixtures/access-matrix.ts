@@ -101,7 +101,9 @@ export const ACCESS_MATRIX: Record<string, Access> = {
   "/test-space": "admin",
   "/upkeep-schedule": "admin",
   // Walkup's platform admin
+  "/admin": "platform",
   "/admin/billing": "platform",
+  "/admin/buildings/[id]": "platform",
   "/admin/buildings": "platform",
   "/admin/partners": "platform",
   "/admin/tax-templates": "platform",

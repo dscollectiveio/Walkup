@@ -23,6 +23,9 @@ const SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   // Don't advertise the framework.
   poweredByHeader: false,
+  // unzipper (inside exceljs) has an optional Amazon S3 reader that needs a package we do not install. Keep it
+  // out of the bundle so the build does not look for that package; the app never uses the S3 reader.
+  serverExternalPackages: ["unzipper"],
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { WalkupMark } from "@/components/mark";
 import { ThemeToggle } from "./theme-toggle";
-import { isNavItemActive, MY_UNIT_NAV, navFor, withOwnerFinances, type NavItemConfig, type NavRole } from "./config";
+import { isNavItemActive, navFor, withMyUnit, withOwnerFinances, type NavItemConfig, type NavRole } from "./config";
 import { primeServerMode, setDrawerOpen, setSidebarMode, useSidebarState, type SidebarMode } from "./sidebar-state";
 
 /** Badge colour by what it counts: rust for bank work waiting, gold for repairs to look at. */
@@ -122,7 +122,7 @@ export function Sidebar({
   repairsCount?: number;
   /** Announcements the viewer has not opened (owner-portal-spec 7.2); 0 for anyone with nothing new. */
   announcementsCount?: number;
-  /** A board member or accountant who also owns a unit gets a "My unit" item. */
+  /** A board member or accountant who also owns a unit gets a "My unit" item, first in the Building section. */
   ownsUnit?: boolean;
   /** An owner sees "Finances" only while a board admin has switched the page on (0079). */
   ownerFinances?: boolean;
@@ -202,9 +202,9 @@ export function Sidebar({
 
   const badges = { uncategorized: uncategorizedCount, repairs: repairsCount, announcements: announcementsCount };
   const base = navFor(role);
-  // A board member or accountant who also owns a unit gets "My unit" after the Dashboard and Announcements.
+  // A board member or accountant who also owns a unit gets "My unit" at the top of the Building section.
   // (An observer's navigation starts with Home, which is the same page, so it gets no second item.)
-  const staffNav = ownsUnit && role !== "owner" && role !== "observer" ? { ...base, ungrouped: [...base.ungrouped, ...MY_UNIT_NAV] } : base;
+  const staffNav = ownsUnit && role !== "owner" && role !== "observer" ? withMyUnit(base) : base;
   const fullNav = role === "owner" && ownerFinances ? withOwnerFinances(staffNav) : staffNav;
   const nav = accessEnded ? { ungrouped: [], groups: [], trailing: [] } : fullNav;
   const navGroups = nav.groups;
@@ -293,20 +293,20 @@ export function Sidebar({
           ) : null}
         </div>
 
-        <div className={`flex items-center border-t border-nav-rule ${expanded ? "gap-1.5 px-3 py-2" : "flex-col gap-1 py-2"} pb-[max(0.5rem,env(safe-area-inset-bottom))]`}>
+        <div className={`band flex items-center bg-ink text-paper ${expanded ? "gap-1.5 px-3 py-2" : "flex-col gap-1 py-2"} pb-[max(0.5rem,env(safe-area-inset-bottom))]`}>
           <Link
             href="/account"
             title="Your account"
-            className={`flex min-w-0 items-center gap-2 rounded-md hover:text-nav-text ${expanded ? "-mx-1 min-h-[36px] flex-1 px-1 py-0.5 hover:bg-nav-hover" : ""}`}
+            className={`flex min-w-0 items-center gap-2 rounded-md text-paper ${expanded ? "-mx-1 min-h-[36px] flex-1 px-1 py-0.5 hover:bg-ink-mid" : ""}`}
           >
             <span
               aria-hidden="true"
-              className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-slate text-[10px] font-medium text-paper"
+              className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-ink-mid text-[10px] font-medium text-paper"
             >
               {initials}
             </span>
             {expanded ? (
-              <span className="min-w-0 flex-1 truncate text-[12px] text-nav-muted">{userEmail}</span>
+              <span className="min-w-0 flex-1 truncate text-[12px] text-paper">{userEmail}</span>
             ) : (
               <span className="sr-only">Your account</span>
             )}
@@ -318,7 +318,7 @@ export function Sidebar({
               aria-label={pinned ? "Collapse navigation" : "Expand navigation"}
               aria-expanded={pinned}
               title={pinned ? "Collapse navigation  ( [ )" : "Keep navigation open  ( ] )"}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-nav-muted transition-colors duration-300 md:h-7 md:w-7 hover:bg-nav-hover hover:text-nav-text"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-paper transition-colors duration-300 md:h-7 md:w-7 hover:bg-ink-mid"
             >
               {pinned ? (
                 <PanelLeftClose size={16} strokeWidth={1.6} aria-hidden="true" />
@@ -327,7 +327,7 @@ export function Sidebar({
               )}
             </button>
           ) : null}
-          <ThemeToggle showLabel={false} />
+          <ThemeToggle showLabel={false} onDark />
         </div>
         </div>
       </nav>

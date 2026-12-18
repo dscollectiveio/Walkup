@@ -75,7 +75,7 @@ export function Building({
     <section className="rounded-xl border border-line bg-paper">
       <header className="flex min-h-[4rem] flex-col justify-center rounded-t-[7px] band bg-ink px-5 py-3">
         <h2 className="eyebrow text-paper">The building</h2>
-        <p className="mt-0.5 text-[12px] text-ondark-mute">Click a floor to open that unit in Building & Owners.</p>
+        <p className="mt-0.5 text-[12px] text-ondark-mute">Tap a floor to see that unit.</p>
       </header>
 
       <div className="space-y-4 px-5 py-4">

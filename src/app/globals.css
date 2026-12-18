@@ -575,3 +575,13 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Landing hero: faint brand shapes floating behind the content. Each one sets its own --r0 (tilt), --dx/--dy (reach),
+   --dr (sway), duration and a negative delay, so they never move in step. Decorative, still for reduced motion. */
+@keyframes hero-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(var(--r0, 0deg)) scale(1); }
+  30% { transform: translate3d(var(--dx, 20px), var(--dy, -26px), 0) rotate(calc(var(--r0, 0deg) + var(--dr, 6deg))) scale(1.04); }
+  65% { transform: translate3d(calc(var(--dx, 20px) * -0.7), calc(var(--dy, -26px) * 0.6), 0) rotate(calc(var(--r0, 0deg) - var(--dr, 6deg) * 0.6)) scale(0.97); }
+}
+.hero-float { animation: hero-float var(--dur, 22s) ease-in-out var(--delay, 0s) infinite; transform: rotate(var(--r0, 0deg)); will-change: transform; }
+@media (prefers-reduced-motion: reduce) { .hero-float { animation: none; } }

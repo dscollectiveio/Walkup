@@ -80,12 +80,13 @@ export default async function RootLayout({
   let stateCode: string | null = null;
   let tourRole: TourRole | null = null;
   let accessEnded = false;
+  let platformAdmin = false;
 
   if (showChrome && user) {
     // Lightweight queries the sidebar needs on every page: the association
     // name for the lockup, and how many bank transactions still need a
     // category (RLS hides these from owners, so their count is simply 0).
-    const [{ data: associations }, { count: needsCount }, { data: me }, { data: myGrants }] = await Promise.all([
+    const [{ data: associations }, { count: needsCount }, { data: me }, { data: myGrants }, { data: isPlatformAdmin }] = await Promise.all([
       supabase.from("associations").select("id, display_name, state_code").limit(1),
       supabase
         .from("bank_transactions")
@@ -103,7 +104,10 @@ export default async function RootLayout({
         .select("role, expires_on, persons!inner(auth_user_id)")
         .eq("persons.auth_user_id", user.id)
         .is("revoked_at", null),
+      // Only the company owner gets the Platform admin link (also needs two-step sign-in; the pages check again).
+      supabase.rpc("is_platform_admin"),
     ]);
+    platformAdmin = isPlatformAdmin === true;
     associationName = associations?.[0]?.display_name ?? null;
     stateCode = (associations?.[0]?.state_code as string | undefined) ?? null;
     userName = me?.[0]?.full_name ?? null;
@@ -168,6 +172,7 @@ export default async function RootLayout({
               userEmail={user.email ?? ""}
               signOutAction={signOut}
               role={tourRole}
+              platformAdmin={platformAdmin}
             />
             ) : null
           }

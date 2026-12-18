@@ -96,8 +96,8 @@ export default async function AdminBillingPage() {
         <p className="mt-1 text-mute">
           Every building&rsquo;s Walkup plan. Billing is {enabled ? "on" : "off"} (BILLING_ENABLED) and read-only mode is{" "}
           {enforced ? "enforced" : "not enforced"} (BILLING_ENFORCE). The status below is the honest one, whatever the switches say.{" "}
-          <Link href="/admin/buildings" className="text-ink underline underline-offset-2">
-            Buildings and who is involved
+          <Link href="/admin" className="text-ink underline underline-offset-2">
+            All buildings
           </Link>
           .
         </p>

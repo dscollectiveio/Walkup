@@ -17,6 +17,8 @@ import {
 } from "@/lib/site-config";
 import { WaitlistForm } from "./waitlist-form";
 import { HeroSlideshow } from "./hero-slideshow";
+import { MobileMenu } from "./mobile-menu";
+import { HeroBackdrop } from "./hero-backdrop";
 import { ProblemSection } from "./problem-section";
 import { Reveal } from "./reveal";
 import { HowItWorksTimeline } from "./how-it-works-timeline";
@@ -40,14 +42,14 @@ import { pricingWords } from "@/lib/billing/launch";
  * until there are real ones. No em dashes in anything a visitor reads. The navy bands use the fixed brand navy (not the `ink` token,
  * which flips in dark mode) so the hero reads the same in both themes.
  *
- * Every "Try Walkup Free" button (the last one reads "Set Up Your Building in Minutes") goes to /signup and carries a
+ * Every "Try Walkup Free" button goes to /signup and carries a
  * data-cta naming its section, to see which one converts.
  */
 
 const NAVY = "bg-[#1B2A41]";
 const CTA = "Try Walkup Free";
-const CTA_HERO = "Try Walkup free";
-const CTA_FINAL = "Set Up Your Building in Minutes";
+const CTA_HERO = "Try Walkup Free";
+const CTA_FINAL = CTA;
 
 const primaryBtn =
   "inline-flex min-h-[48px] items-center justify-center rounded-md bg-brass px-6 text-[15px] font-bold text-on-brass transition-colors hover:bg-[#E4B75B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
@@ -189,11 +191,12 @@ export function Landing({ nonce }: { nonce?: string }) {
             <a href="#features" className="hidden rounded-md px-3 py-2 text-white/80 hover:text-white sm:inline-block">Features</a>
             <a href="#pricing" className="hidden rounded-md px-3 py-2 text-white/80 hover:text-white sm:inline-block">Pricing</a>
             <a href="#faq" className="hidden rounded-md px-3 py-2 text-white/80 hover:text-white md:inline-block">FAQ</a>
-            <Link href="/login" className="inline-flex min-h-[44px] items-center rounded-md px-3 font-medium text-white hover:bg-white/10">Sign in</Link>
+            <Link href="/login" className="inline-flex min-h-[44px] items-center rounded-md px-3 font-medium text-white hover:bg-white/10">Sign In</Link>
             <Link href="/signup" data-cta="header" className="ml-1 inline-flex min-h-[40px] items-center rounded-md bg-brass px-3 py-2 font-bold text-on-brass hover:bg-[#E4B75B] sm:inline-block sm:min-h-0 sm:px-3.5">
-              <span className="sm:hidden">Sign up</span>
+              <span className="sm:hidden">Sign Up</span>
               <span className="hidden sm:inline">{CTA_HERO}</span>
             </Link>
+            <MobileMenu />
           </nav>
         </div>
       </header>
@@ -208,18 +211,18 @@ export function Landing({ nonce }: { nonce?: string }) {
           title=""
           className="pointer-events-none absolute -right-20 -top-16 hidden opacity-[0.1] lg:block"
         />
+        <HeroBackdrop />
         <div className="relative mx-auto grid w-full max-w-[1280px] items-start gap-8 px-4 pb-12 pt-8 sm:px-5 grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.1fr_1fr] lg:gap-10 lg:pb-16 lg:pt-12">
           <div className="lg:self-center">
             <p className="inline-flex rounded-full bg-[#1B2A41] px-3.5 py-1.5 text-[12px] font-medium text-white">
-              Built for self-managed Illinois condo associations
+              By a Chicago board president, for Illinois condos
             </p>
             <h1 className="mt-5 text-[34px] font-bold leading-[1.08] tracking-tight sm:text-[42px] xl:text-[46px]">
               Run your condo HOA in{" "}
               <span className="underline decoration-brass decoration-[5px] underline-offset-[7px]">15 minutes</span> a month.
-              <span className="mt-2 block text-[0.62em] font-medium leading-snug tracking-normal text-mute">Without missing a deadline.</span>
             </h1>
             <p className="mt-5 max-w-xl text-[18px] leading-relaxed text-ink">
-              Manage dues, bills, budgets, taxes, and records in one place your whole board can see.
+              Dues, bills, taxes, and more in one place your whole board can see, so no deadline slips by.
             </p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Link href="/signup" data-cta="hero" className={`${primaryBtn} w-full sm:w-auto`}>
@@ -227,9 +230,16 @@ export function Landing({ nonce }: { nonce?: string }) {
               </Link>
               <a href="#how-it-works" className={`${ghostBtn} w-full gap-2 sm:w-auto`}>
                 See how it works
-                <ArrowDown size={16} strokeWidth={2.2} aria-hidden="true" className="animate-bounce motion-reduce:animate-none" />
+                <ArrowDown size={16} strokeWidth={2.2} aria-hidden="true" />
               </a>
             </div>
+            <p className="mt-4 text-[14px] font-medium text-ink">About an afternoon to set up, then around 15 minutes a month.</p>
+            <p className="mt-2 text-[13px] text-mute">
+              Built by Doug Smart, a Chicago condo board president.{" "}
+              <a href="#why-walkup" className="text-mute underline decoration-line-strong underline-offset-4 hover:text-ink">
+                Read why I built it
+              </a>
+            </p>
             <ul aria-label="What to know before you start" className="mt-5 grid max-w-xl gap-x-6 gap-y-2 text-[14px] text-mute sm:grid-cols-2">
               {[
                 [Lock, "Read-only bank access"],
@@ -355,7 +365,7 @@ export function Landing({ nonce }: { nonce?: string }) {
         <p className="mt-6 text-[15px] text-mute">
           Want a hand? A Walkup team member will set up your board with you on one 15-minute call, free.
         </p>
-        <div className="mt-6">
+        <div className="mt-6 flex justify-end">
           <Link href="/signup" data-cta="how-it-works" className={navyBtn}>
             {CTA}
           </Link>
@@ -364,7 +374,7 @@ export function Landing({ nonce }: { nonce?: string }) {
       </Reveal>
 
       {/* ---------------------------------------------------------------- founder */}
-      <Reveal tone="blue">
+      <Reveal id="why-walkup" tone="blue">
         <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-5">
           <div className="grid items-center gap-10 md:grid-cols-[1fr_260px] md:gap-12 lg:grid-cols-[1fr_290px]">
           <div className="max-w-2xl">
@@ -485,6 +495,7 @@ export function Landing({ nonce }: { nonce?: string }) {
                 "Run by volunteer owners, not a management company",
                 "The treasurer, or the person who got stuck with the books",
                 "Ready to retire the spreadsheet before the next handoff",
+                "Want one place the whole board can see",
               ].map((x) => (
                 <li key={x} className="flex gap-2">
                   <Check />
@@ -555,7 +566,7 @@ export function Landing({ nonce }: { nonce?: string }) {
                   data-cta={`pricing-${p.name.toLowerCase()}`}
                   className={`mt-5 w-full ${p.featured ? primaryBtn : navyBtn}`}
                 >
-                  {CTA}
+                  {words.planCta}
                 </Link>
               </div>
             ))}

@@ -41,6 +41,7 @@ import { claimAutoSync, releaseAutoSync } from "@/lib/plaid/auto-sync-claim";
 import { syncOneConnection } from "@/lib/plaid/sync";
 import { plaidErrorLog } from "@/lib/plaid";
 import { StripePayoutsCard } from "./stripe-payouts-card";
+import { SORT_BACKLOG_STEPS } from "@/lib/home/sort-howto";
 import { loadStripePayouts } from "@/lib/payments/payouts-load";
 
 export const dynamic = "force-dynamic";
@@ -823,6 +824,16 @@ export default async function BankFeedPage({
                 : "Categorize, then post. Posted rows are in the books."
             }
           >
+            {canEdit && counts.sort > 0 ? (
+              <details className="mb-4 rounded-lg border border-line bg-fill px-4 py-2.5 text-[13px]">
+                <summary className="min-h-[44px] cursor-pointer py-2 font-medium text-ink sm:min-h-0 sm:py-0">How to sort these in three steps</summary>
+                <ol className="mt-2 list-decimal space-y-1 pl-5 leading-relaxed text-ink">
+                  {SORT_BACKLOG_STEPS.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ol>
+              </details>
+            ) : null}
             {caughtUp ? (
               <div className="mb-4 rounded-lg border border-good-line bg-good-tint px-4 py-3">
                 <p className="text-[13px] font-medium text-good-text">

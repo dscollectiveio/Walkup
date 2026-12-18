@@ -31,6 +31,7 @@ const EXEMPT_FILES: Record<string, string> = {
   "src/app/owner/profile/email-preferences-actions.ts": "owner portal",
   "src/app/owner/unit-document-actions.ts": "owner portal",
   "src/app/admin/billing/actions.ts": "platform admin (Doug)",
+  "src/app/admin/buildings/[id]/actions.ts": "platform admin (Doug)",
   "src/app/admin/partners/actions.ts": "platform admin (Doug)",
   "src/app/admin/tax-templates/actions.ts": "platform admin (Doug)",
 };

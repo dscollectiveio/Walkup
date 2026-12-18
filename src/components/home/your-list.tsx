@@ -10,8 +10,24 @@ export interface ManualTask {
   id: string;
   title: string;
   completedAt: string | null;
+  /** The day it should be done by (YYYY-MM-DD), or null when the task has no date. */
+  dueOn: string | null;
   ownerName: string | null;
   isYou: boolean;
+}
+
+/** "Dec 20" from a plain YYYY-MM-DD day; read as a calendar day so no time zone can shift it. */
+function formatDay(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/** Open dated tasks first (soonest on top), then open undated ones, then finished ones; otherwise creation order. */
+function byUrgency(a: ManualTask, b: ManualTask): number {
+  const rank = (t: ManualTask) => (t.completedAt ? 2 : t.dueOn ? 0 : 1);
+  if (rank(a) !== rank(b)) return rank(a) - rank(b);
+  if (a.dueOn && b.dueOn && a.dueOn !== b.dueOn) return a.dueOn < b.dueOn ? -1 : 1;
+  return 0;
 }
 
 function formatDone(iso: string): string {
@@ -33,6 +49,7 @@ export function YourList({
   manual,
   persons,
   canAdd = true,
+  todayIso,
 }: {
   derived: SetupStep[];
   derivedDoneCount: number;
@@ -40,6 +57,8 @@ export function YourList({
   persons: { id: string; full_name: string }[];
   /** Only the board adds to the list; the accountant reads it. */
   canAdd?: boolean;
+  /** The building's calendar day, to tell what is overdue. */
+  todayIso: string;
 }) {
   const [, startTransition] = useTransition();
   const [toggleError, setToggleError] = useState<string | null>(null);
@@ -57,6 +76,7 @@ export function YourList({
 
   if (addState?.ok && adding) setAdding(false);
 
+  const sortedManual = [...optimisticManual].sort(byUrgency);
   const done = derivedDoneCount + optimisticManual.filter((t) => t.completedAt).length;
   const total = derivedDoneCount + derived.length + optimisticManual.length;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
@@ -118,7 +138,7 @@ export function YourList({
           </li>
         ))}
 
-        {optimisticManual.map((task) => (
+        {sortedManual.map((task) => (
           <li key={task.id} className="flex items-center gap-3 py-3">
             <button
               type="button"
@@ -142,6 +162,12 @@ export function YourList({
               >
                 {task.title}
               </span>
+              {task.dueOn && !task.completedAt ? (
+                <span className={`mt-0.5 block text-[11px] ${task.dueOn < todayIso ? "font-medium text-bad-text" : "text-mute"}`}>
+                  {task.dueOn < todayIso ? "Was due" : task.dueOn === todayIso ? "Due today" : "Due"}
+                  {task.dueOn === todayIso ? "" : ` ${formatDay(task.dueOn)}`}
+                </span>
+              ) : null}
             </span>
             {task.ownerName ? (
               <span className="shrink-0 rounded-full border border-line bg-fill px-2 py-0.5 text-[11px] text-mute">
@@ -182,6 +208,15 @@ export function YourList({
                 </option>
               ))}
             </select>
+            <label htmlFor="task_due" className="sr-only">
+              Due date, optional
+            </label>
+            <input
+              id="task_due"
+              name="due_on"
+              type="date"
+              className="rounded-lg border border-line-strong bg-paper px-2 py-1.5 text-[16px] text-ink max-sm:min-h-[44px] sm:text-[12px]"
+            />
             <button
               type="submit"
               disabled={addPending}

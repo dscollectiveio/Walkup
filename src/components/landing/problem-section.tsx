@@ -26,19 +26,18 @@ const CARDS: {
     fix: "Walkup shows every unit's status at a glance and drafts reminders for the board to approve.",
   },
   {
+    label: "Taxes",
+    Icon: FileText,
+    title: "Tax season turns into a scramble.",
+    body: "Does the association qualify for Form 1120-H? Which contractors need a 1099? Most volunteer treasurers find out in April, the hard way.",
+    fix: "Walkup prepares Form 1120-H from your books and keeps every deadline on the calendar.",
+  },
+  {
     label: "Maintenance",
     Icon: Wrench,
     title: "Repairs live in text threads.",
     body: "A leak gets reported in a group chat, the quote sits in someone's email, and the gutter cleaning only happens if somebody remembers.",
     fix: "Walkup keeps one maintenance log, with recurring tasks and contractor records.",
-  },
-  {
-    label: "Records",
-    Icon: FileCheck,
-    title: "An owner asks for the records. Now there's a deadline.",
-    // TODO: confirm owner records request response deadline under the Illinois Condominium Property Act (765 ILCS 605/19) before adding a specific number to this copy.
-    body: "The declaration, minutes, budgets, and policies are spread across five inboxes, and Illinois law gives owners the right to see them.",
-    fix: "Walkup keeps every association document in one place, ready to share.",
   },
   {
     label: "Insurance",
@@ -48,11 +47,12 @@ const CARDS: {
     fix: "Walkup tracks your policies, renewal dates, and coverage notes in one place.",
   },
   {
-    label: "Taxes",
-    Icon: FileText,
-    title: "Tax season turns into a scramble.",
-    body: "Does the association qualify for Form 1120-H? Which contractors need a 1099? Most volunteer treasurers find out in April, the hard way.",
-    fix: "Walkup prepares Form 1120-H from your books and keeps every deadline on the calendar.",
+    label: "Records",
+    Icon: FileCheck,
+    title: "An owner asks for the records. Now there's a deadline.",
+    // TODO: confirm owner records request response deadline under the Illinois Condominium Property Act (765 ILCS 605/19) before adding a specific number to this copy.
+    body: "The declaration, minutes, budgets, and policies are spread across five inboxes, and Illinois law gives owners the right to see them.",
+    fix: "Walkup keeps every association document in one place, ready to share.",
   },
   {
     label: "Handoff",

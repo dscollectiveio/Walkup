@@ -131,6 +131,9 @@ export async function addBoardTask(_prev: unknown, formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
   const ownerPersonId = String(formData.get("owner_person_id") ?? "").trim() || null;
   if (!title) return { error: "Give the task a name." };
+  const dueRaw = String(formData.get("due_on") ?? "").trim();
+  if (dueRaw && !/^\d{4}-\d{2}-\d{2}$/.test(dueRaw)) return { error: "That date doesn't look right." };
+  const dueOn = dueRaw || null;
 
   const supabase = await createClient();
   const { data: associations } = await supabase.from("associations").select("id").limit(1);
@@ -141,6 +144,7 @@ export async function addBoardTask(_prev: unknown, formData: FormData) {
     association_id: associationId,
     title,
     owner_person_id: ownerPersonId,
+    due_on: dueOn,
   });
   if (error) return { error: error.message };
 
