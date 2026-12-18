@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Pin } from "lucide-react";
-import { Card } from "@/components/ui";
+import { Card, HEADER_BUTTON } from "@/components/ui";
 import { announcementPreview, sortAnnouncements, type AnnouncementRow } from "@/lib/owner/announcements";
 
 /** How many announcements the Dashboard card lists before "View all". */
@@ -22,10 +22,11 @@ export function AnnouncementsCard({
 
   return (
     <Card
+      navy
       title="Announcements"
       action={
         canPost ? (
-          <Link href="/announcements/new" className="text-[13px] font-medium text-ink underline-offset-2 hover:underline">
+          <Link href="/announcements/new" className={HEADER_BUTTON}>
             Post one
           </Link>
         ) : null

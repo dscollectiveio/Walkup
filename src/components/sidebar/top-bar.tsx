@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CircleHelp, LogOut, Menu, X } from "lucide-react";
+import { CircleHelp, LogOut, Menu, ShieldCheck, X } from "lucide-react";
 import { pageTitleFor, type NavRole } from "./config";
 import { setDrawerOpen, useSidebarState } from "./sidebar-state";
 import { START_TOUR_EVENT } from "@/components/tour/app-tour";
@@ -42,6 +42,7 @@ export function TopBar({
   userEmail,
   signOutAction,
   role = null,
+  platformAdmin = false,
 }: {
   associationName: string | null;
   userName: string | null;
@@ -49,6 +50,8 @@ export function TopBar({
   signOutAction: () => Promise<void>;
   /** The viewer's highest role, so the page name matches the sidebar's label. */
   role?: NavRole | null;
+  /** The company owner only: a link to the platform admin pages. */
+  platformAdmin?: boolean;
 }) {
   const pathname = usePathname();
   const { phone } = useSidebarState();
@@ -92,6 +95,17 @@ export function TopBar({
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+        {platformAdmin ? (
+          <Link
+            href="/admin"
+            aria-current={pathname === "/admin" || pathname.startsWith("/admin/") ? "page" : undefined}
+            className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 px-2 sm:h-9 sm:min-w-0 sm:justify-start text-[13px] font-medium text-paper underline decoration-paper/50 underline-offset-4 transition-colors duration-300 hover:decoration-paper"
+          >
+            <ShieldCheck size={15} strokeWidth={1.6} aria-hidden="true" />
+            <span className="hidden sm:inline">Platform admin</span>
+            <span className="sr-only sm:hidden">Platform admin</span>
+          </Link>
+        ) : null}
         <button
           type="button"
           onClick={() => helpRef.current?.showModal()}

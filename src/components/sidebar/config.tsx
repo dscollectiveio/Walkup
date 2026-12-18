@@ -131,6 +131,16 @@ export const BILLING_NAV: NavItemConfig = { href: "/billing", label: "Billing", 
 /** Staff who also own a unit get this one extra item, after the Dashboard and Announcements. */
 export const MY_UNIT_NAV: NavItemConfig[] = [toNavItem(STAFF_MY_UNIT)];
 
+/**
+ * Puts "My unit" first in the Building section. A navigation with no Building section gets one of its own,
+ * after the other groups.
+ */
+export function withMyUnit<T extends { groups: NavGroupConfig[] }>(nav: T): T {
+  const at = nav.groups.findIndex((g) => g.label === "Building");
+  if (at < 0) return { ...nav, groups: [...nav.groups, { label: "Building", items: MY_UNIT_NAV }] };
+  return { ...nav, groups: nav.groups.map((g, i) => (i === at ? { ...g, items: [...MY_UNIT_NAV, ...g.items] } : g)) };
+}
+
 /** What an owner-only person sees (owner-portal-spec 7.1), built from src/lib/owner/nav.ts. */
 const OWNER_SECTIONS = OWNER_NAV.map((g) => ({ label: g.label, items: g.items.map(toNavItem) }));
 export const OWNER_UNGROUPED_NAV: NavItemConfig[] = OWNER_SECTIONS[0].items;

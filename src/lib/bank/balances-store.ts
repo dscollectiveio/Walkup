@@ -6,6 +6,10 @@ export interface StoredAccountInput {
   mask: string | null;
   type: string;
   currentCents: number | null;
+  /** What the bank says can be spent now. Null when the bank does not say. */
+  availableCents?: number | null;
+  subtype?: string | null;
+  currency?: string | null;
 }
 
 /**
@@ -27,6 +31,9 @@ export async function storeBankBalances(
       mask: a.mask,
       type: a.type,
       current: a.currentCents === null ? null : a.currentCents / 100,
+      available: a.availableCents === null || a.availableCents === undefined ? null : a.availableCents / 100,
+      subtype: a.subtype ?? null,
+      currency: a.currency ?? null,
     })),
   });
   if (error) console.error("[bank] record_bank_balances failed", error.code ?? "-");

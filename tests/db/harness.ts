@@ -53,6 +53,12 @@ export async function freshDb(opts: { before?: string } = {}): Promise<PGlite> {
       language sql stable
     as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
 
+    -- Supabase's auth.role(): the role claim of the request JWT. Functions that
+    -- let the service role through (record_bank_balances, 0063) read it.
+    create or replace function auth.role() returns text
+      language sql stable
+    as $$ select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role')) $$;
+
     -- Roles PostgREST connects as. Policies reference them by name.
     do $$ begin
       if not exists (select 1 from pg_roles where rolname = 'anon') then

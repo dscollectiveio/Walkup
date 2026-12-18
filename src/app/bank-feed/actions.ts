@@ -8,7 +8,7 @@ import { plaidClient, plaidErrorLog, describePlaidError } from "@/lib/plaid";
 import { syncOneConnection } from "@/lib/plaid/sync";
 import { daysSince } from "@/lib/plaid/books-start";
 import { plaidClientUserId } from "@/lib/plaid/client-user-id";
-import { forgetBalance } from "@/lib/plaid/balance-cache";
+import { refreshConnectionBalances } from "@/lib/plaid/refresh-balances";
 import { matchRule, type CategorizationRule } from "@/lib/plaid/dedupe";
 import { isMatchableDescription, normalizeDescription } from "@/lib/plaid/similar";
 import { CountryCode, Products } from "plaid";
@@ -236,9 +236,11 @@ export async function reconnectBank(
     .select("id");
   if (error) return { error: error.message };
   if (!data || data.length === 0) return { error: "Only a board admin can reconnect a bank." };
-  forgetBalance(connectionId);
   return syncBankTransactions(connectionId);
 }
+
+/** Minimum gap between two paid live balance checks of one bank, whoever asks (database-side, so it holds across servers). */
+const BALANCE_REFRESH_GAP_SECONDS = 300;
 
 /**
  * Exchanges Link's public token for a real access token and stores it via
@@ -311,6 +313,18 @@ export async function connectBank(
       .from("bank_connections")
       .update({ cash_account_id: cashAccounts[0].id, fund_id: funds[0].id })
       .eq("id", connectionId);
+  }
+
+  // The bank balance has one connection to Plaid (refresh-balances.ts), so a new bank gets its first balance here
+  // rather than waiting for the next scheduled run. Best effort: a failure only means it appears on the next run.
+  try {
+    const { data: claimed } = await supabase.rpc("bank_balance_refresh_claim", {
+      p_connection_id: connectionId,
+      p_min_seconds: BALANCE_REFRESH_GAP_SECONDS,
+    });
+    if (claimed === true) await refreshConnectionBalances(supabase, connectionId as string, accessToken);
+  } catch (cause) {
+    console.error("First balance check failed", plaidErrorLog(cause));
   }
 
   revalidatePath("/bank-feed");
@@ -475,8 +489,6 @@ export async function syncBankTransactions(
   if (tokenError || !accessToken) return { error: tokenError?.message ?? "No access token on file." };
 
   const result = await syncOneConnection(supabase, connection, accessToken, { autoPost: true });
-  // The person asked for fresh numbers, so the bank card re-asks Plaid too.
-  forgetBalance(connectionId);
   if ("error" in result) {
     if (result.needsReconnect || result.deadConnection) revalidatePath("/bank-feed");
     return { error: result.error, needsReconnect: result.needsReconnect };
@@ -493,6 +505,28 @@ export async function syncBankTransactions(
         ...(result.more ? ["Imported part of the history. Sync again to continue."] : []),
       ].join(" · ") || undefined,
   };
+}
+
+/** A board admin asks the bank for today's balances. Billed per call, so it is limited to one every five minutes per bank. */
+export async function refreshBankBalances(
+  connectionId: string,
+): Promise<{ ok?: true; cached?: boolean; error?: string; needsReconnect?: boolean }> {
+  const supabase = await createClient();
+  const { data: claimed, error: claimError } = await supabase.rpc("bank_balance_refresh_claim", {
+    p_connection_id: connectionId,
+    p_min_seconds: BALANCE_REFRESH_GAP_SECONDS,
+  });
+  if (claimError) return { error: "Only a board admin can refresh balances for an active bank." };
+  if (claimed !== true) return { error: "Balances were just refreshed. Try again in a few minutes." };
+
+  const { token: accessToken, error: tokenError } = await readBankToken(supabase, connectionId);
+  if (tokenError || !accessToken) return { error: tokenError?.message ?? "No access token on file." };
+
+  const result = await refreshConnectionBalances(supabase, connectionId, accessToken);
+  revalidatePath("/bank-feed");
+  revalidatePath("/");
+  if (!result.ok) return { error: result.error, needsReconnect: result.needsReconnect };
+  return { ok: true, cached: result.source === "last_sync" };
 }
 
 export type PostingKind = "expense" | "income" | "dues" | "transfer" | "excluded";

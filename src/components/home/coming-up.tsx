@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { daysUntil, formatDueDate, railFor, type Reminder } from "@/lib/home/reminders";
@@ -25,19 +28,8 @@ function daysLate(due: Date, today: Date): number {
  * the days since instead of reading as "0 days".
  */
 export function ComingUp({ reminders, today }: { reminders: Reminder[]; today: Date }) {
-  return (
-    <section className="flex max-h-[30rem] min-h-0 flex-1 flex-col lg:min-h-[18rem] rounded-xl border border-line bg-paper lg:max-h-none">
-      <header className="flex min-h-[4rem] flex-col justify-center rounded-t-[7px] band bg-ink px-5 py-3">
-        <h2 className="eyebrow text-paper">Coming up</h2>
-        <p className="mt-0.5 text-[12px] text-ondark-mute">
-          Deadlines from your own records, plus the filings every association has.
-        </p>
-      </header>
-      {/* On desktop the list is absolutely positioned so it never sets the row's height: the row is as tall
-          as the building card beside it, and this scrolls when there are more rows than fit. */}
-      <div className="relative min-h-0 flex-1 overflow-y-auto lg:overflow-visible">
-      <ul className="divide-y divide-line px-5 lg:absolute lg:inset-0 lg:overflow-y-auto">
-        {reminders.slice(0, 6).map((r, i) => {
+  const [showAll, setShowAll] = useState(false);
+  const renderRow = (r: Reminder, i: number) => {
           const days = daysUntil(r.due, today);
           const late = r.overdue ? daysLate(r.due, today) : 0;
           return (
@@ -71,7 +63,33 @@ export function ComingUp({ reminders, today }: { reminders: Reminder[]; today: D
               {r.href ? <ChevronRight size={15} strokeWidth={1.8} aria-hidden="true" className="shrink-0 text-mute-soft" /> : null}
             </li>
           );
-        })}
+  };
+
+  return (
+    <section id="coming-up" className="scroll-mt-20 flex max-h-[30rem] min-h-0 flex-1 flex-col lg:min-h-[18rem] rounded-xl border border-line bg-paper lg:max-h-none">
+      <header className="flex min-h-[4rem] items-center justify-between gap-3 rounded-t-[7px] band bg-ink px-5 py-3">
+        <div className="min-w-0">
+          <h2 className="eyebrow text-paper">Coming up</h2>
+          <p className="mt-0.5 text-[12px] text-ondark-mute">
+            Deadlines from your own records, plus the filings every association has.
+          </p>
+        </div>
+        {reminders.length > 6 ? (
+          <button
+            type="button"
+            onClick={() => setShowAll((v) => !v)}
+            aria-expanded={showAll}
+            className="inline-flex min-h-[44px] shrink-0 items-center text-[13px] font-bold text-paper underline underline-offset-2 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
+          >
+            {showAll ? "Show fewer" : `See all ${reminders.length}`}
+          </button>
+        ) : null}
+      </header>
+      {/* On desktop the list is absolutely positioned so it never sets the row's height: the row is as tall
+          as the building card beside it, and this scrolls when there are more rows than fit. */}
+      <div className="relative min-h-0 flex-1 overflow-y-auto lg:overflow-visible">
+      <ul className="divide-y divide-line px-5 lg:absolute lg:inset-0 lg:overflow-y-auto">
+        {(showAll ? reminders : reminders.slice(0, 6)).map(renderRow)}
       </ul>
       </div>
     </section>

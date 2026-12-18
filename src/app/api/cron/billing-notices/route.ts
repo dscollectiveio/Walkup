@@ -12,6 +12,7 @@ import { sendConfig } from "@/lib/email-outbox/config";
 import { sendViaResend } from "@/lib/email-outbox/resend";
 import { renderSignupAlert, type SignupPerson } from "@/lib/billing/signup-alert";
 import { SUPPORT_EMAIL } from "@/lib/site-config";
+import { buildDigest, renderDigest } from "@/lib/admin/digest";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -214,5 +215,40 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ notices: { comp: comp.data ?? 0, readOnly: readOnlyOpened, tier: tierNotices }, tierMoved, sent, failed, signupsAnnounced });
+  // One "needs attention" note a day to the platform admins; nothing on a quiet day.
+  let digestSent = 0;
+  const [candidates, health, admins] = await Promise.all([
+    billingServiceRpc<Record<string, unknown>[]>("billing_notice_candidates", {}),
+    billingServiceRpc<Record<string, unknown>[]>("platform_health_core", {}),
+    billingServiceRpc<string[]>("platform_admin_emails", {}),
+  ]);
+  if (candidates.error || health.error || admins.error) {
+    console.error("[walkup-billing] digest_failed", candidates.error?.code ?? health.error?.code ?? admins.error?.code ?? "-");
+  } else {
+    const items = buildDigest(candidates.data ?? [], health.data ?? [], now, billingEnabled());
+    if (items.length > 0) {
+      const mail = renderDigest(items);
+      const day = buildingTodayIso();
+      for (const to of admins.data ?? []) {
+        const r = await sendViaResend(config.apiKey, {
+          from: `"Walkup" <${config.from}>`,
+          to,
+          replyTo: SUPPORT_EMAIL,
+          subject: mail.subject,
+          text: mail.text,
+          html: mail.html,
+          headers: {},
+          tags: [
+            { name: "kind", value: "platform_digest" },
+            { name: "association", value: "platform" },
+          ],
+          idempotencyKey: `wk-attn-${day}-${to}`,
+        });
+        if (r.ok) digestSent += 1;
+        else console.error("[walkup-billing] digest_send_failed", r.status);
+      }
+    }
+  }
+
+  return NextResponse.json({ notices: { comp: comp.data ?? 0, readOnly: readOnlyOpened, tier: tierNotices }, tierMoved, sent, failed, signupsAnnounced, digestSent });
 }

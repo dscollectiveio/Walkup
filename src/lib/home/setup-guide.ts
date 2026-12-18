@@ -6,6 +6,8 @@
 // data is fixed later. Order matters: Building & Owners first, because units,
 // people and the EIN feed everything after it.
 
+import { SORT_BACKLOG_STEPS } from "./sort-howto";
+
 export type SetupSectionKey = "building" | "money" | "taxes_insurance" | "upkeep";
 
 export interface SetupStep {
@@ -348,11 +350,7 @@ export function buildSetupGuide(input: SetupInputs): SetupSection[] {
           done: backlogDone,
           doneOn: null,
           noManualDone: !backlogDone,
-          instructions: [
-            "Click a recommended category to post that row; “Post all N recommended” does every one your own history backs.",
-            "Deposits from owners are Dues. Pick the unit. Transfers between your own accounts are Transfers.",
-            "Anything you save “for later” shows under Ready to post; “Post N saved” finishes it.",
-          ],
+          instructions: SORT_BACKLOG_STEPS,
         },
         {
           key: "import_history",
