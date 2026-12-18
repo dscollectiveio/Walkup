@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/billing/entitlement", () => ({ guardWriteCurrent: async () => null, guardWrite: async () => null })); // read-only guard has its own tests (billing-guard-write)
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
 

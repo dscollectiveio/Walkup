@@ -18,6 +18,7 @@ import { buildStagedRows, normalizeEdit } from "@/lib/import/stage";
 import { equalShares } from "@/lib/import/split";
 import type { ImportSummary } from "@/lib/import/types";
 import type { DateHint } from "@/lib/import/normalize";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * The import wizard's server actions (import-spec 11.3). Every one starts by
@@ -86,6 +87,8 @@ export async function startImport(
   | { ok: true; batchId: string; notes: string[] }
   | { error: string; alreadyImported?: { batchId: string; on: string | null } }
 > {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const parsedInput = startSchema.safeParse(input);
   if (!parsedInput.success) return { error: "Something about that request was not right. Start the import again." };
   const { kind, documentId, mapping, dateHint, keepCopy } = parsedInput.data;
@@ -201,6 +204,8 @@ export async function saveImportOptions(
   batchId: string,
   patch: Record<string, unknown>,
 ): Promise<{ ok: true; summary: ImportSummary } | Fail> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!z.guid().safeParse(batchId).success) return { error: GENERIC_IMPORT_ERROR };
   const ctx = await boardAdminContext();
   if (!ctx.ok) return { error: ctx.error };
@@ -218,6 +223,8 @@ export async function saveImportOptions(
 }
 
 export async function revalidateImport(batchId: string): Promise<{ ok: true; summary: ImportSummary } | Fail> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!z.guid().safeParse(batchId).success) return { error: GENERIC_IMPORT_ERROR };
   const ctx = await boardAdminContext();
   if (!ctx.ok) return { error: ctx.error };
@@ -233,6 +240,8 @@ export async function fixImportRow(
   rowId: string,
   values: Record<string, string>,
 ): Promise<{ ok: true; summary: ImportSummary } | Fail> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!z.guid().safeParse(rowId).success) return { error: GENERIC_IMPORT_ERROR };
   const parsed = fixSchema.safeParse(values);
   if (!parsed.success) return { error: "One of those values was not valid." };
@@ -268,6 +277,8 @@ export async function setRowDecision(
   rowId: string,
   decision: "import" | "skip",
 ): Promise<{ ok: true; summary: ImportSummary } | Fail> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!z.guid().safeParse(rowId).success || (decision !== "import" && decision !== "skip")) return { error: GENERIC_IMPORT_ERROR };
   const ctx = await boardAdminContext();
   if (!ctx.ok) return { error: ctx.error };
@@ -283,6 +294,8 @@ export async function setRowDecision(
 }
 
 export async function skipProblemRows(batchId: string): Promise<{ ok: true; skipped: number; summary: ImportSummary } | Fail> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!z.guid().safeParse(batchId).success) return { error: GENERIC_IMPORT_ERROR };
   const ctx = await boardAdminContext();
   if (!ctx.ok) return { error: ctx.error };
@@ -296,6 +309,8 @@ export async function skipProblemRows(batchId: string): Promise<{ ok: true; skip
 
 /** "Split equally": each unit in the file gets its share on its first row. */
 export async function splitSharesEqually(batchId: string): Promise<{ ok: true; summary: ImportSummary } | Fail> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!z.guid().safeParse(batchId).success) return { error: GENERIC_IMPORT_ERROR };
   const ctx = await boardAdminContext();
   if (!ctx.ok) return { error: ctx.error };
@@ -354,6 +369,8 @@ export async function createImportCategory(input: {
   type: "expense" | "income";
   isExempt: boolean | null;
 }): Promise<{ ok: true; accountId: string } | Fail> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   // Checked before anything else, and before any call: the tax answer has no default.
   if (input?.isExempt === null || input?.isExempt === undefined) {
     return { error: "Say whether this counts toward your tax-exempt activity." };
@@ -377,6 +394,8 @@ export async function createImportCategory(input: {
 }
 
 export async function ensureFiscalYear(year: number): Promise<{ ok: true } | Fail> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!Number.isInteger(year)) return { error: "That year is out of range." };
   const ctx = await boardAdminContext();
   if (!ctx.ok) return { error: ctx.error };
@@ -394,6 +413,8 @@ export async function commitImport(
   batchId: string,
   digest: string,
 ): Promise<{ ok: true; summary: ImportSummary } | { error: string; hint?: "preview_stale" | "already_imported"; alreadyImported?: { batchId: string; on: string | null } }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!z.guid().safeParse(batchId).success || typeof digest !== "string" || !/^[0-9a-f]{64}$/.test(digest)) {
     return { error: GENERIC_IMPORT_ERROR };
   }
@@ -431,6 +452,8 @@ export async function commitImport(
 }
 
 export async function undoImport(batchId: string): Promise<{ ok: true } | Fail> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!z.guid().safeParse(batchId).success) return { error: GENERIC_IMPORT_ERROR };
   const ctx = await boardAdminContext();
   if (!ctx.ok) return { error: ctx.error };
@@ -444,6 +467,8 @@ export async function undoImport(batchId: string): Promise<{ ok: true } | Fail> 
 }
 
 export async function cancelImport(batchId: string): Promise<{ ok: true } | Fail> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!z.guid().safeParse(batchId).success) return { error: GENERIC_IMPORT_ERROR };
   const ctx = await boardAdminContext();
   if (!ctx.ok) return { error: ctx.error };
@@ -465,6 +490,8 @@ export async function cancelImport(batchId: string): Promise<{ ok: true } | Fail
  * and is never removed by the wizard.
  */
 export async function markImportUpload(documentId: string): Promise<{ ok: true; marked: boolean } | Fail> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!z.guid().safeParse(documentId).success) return { error: GENERIC_IMPORT_ERROR };
   const ctx = await boardAdminContext();
   if (!ctx.ok) return { error: ctx.error };
@@ -492,6 +519,8 @@ export async function markImportUpload(documentId: string): Promise<{ ok: true; 
 }
 
 export async function removeUnfinishedUpload(documentId: string): Promise<{ ok: true } | Fail> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!z.guid().safeParse(documentId).success) return { error: GENERIC_IMPORT_ERROR };
   const ctx = await boardAdminContext();
   if (!ctx.ok) return { error: ctx.error };
@@ -510,6 +539,8 @@ export type SuggestResult =
   | { ok: false; error: string; code: string; reason: string; configured: boolean; quota?: boolean; counted: boolean };
 
 export async function suggestColumnMapping(input: { kind: ImportKind; documentId: string }): Promise<SuggestResult> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const checked = z.object({ kind: kindSchema, documentId: z.guid() }).strict().safeParse(input);
   const fail = (error: string): SuggestResult => ({ ok: false, error, code: "bad_request", reason: error, configured: true, counted: false });
   if (!checked.success) return fail(GENERIC_IMPORT_ERROR);

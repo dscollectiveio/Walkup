@@ -14,6 +14,7 @@ import {
   type Ok,
 } from "@/lib/repairs/server";
 import { isoDate, moneyText } from "@/lib/repairs/validate";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Recurring bills (repairs-spec §13.1). Walkup reminds; it never pays. Mark
@@ -73,6 +74,8 @@ function parseBill(input: BillInput, allowNoDue = false) {
 }
 
 export async function addBill(input: BillInput): Promise<Ok<{ billId: string }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const parsed = parseBill(input);
   if ("error" in parsed) return { error: parsed.error as string };
   const supabase = await createClient();
@@ -104,6 +107,8 @@ export async function addBill(input: BillInput): Promise<Ok<{ billId: string }> 
 }
 
 export async function updateBill(billId: string, input: BillInput): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(billId)) return { error: NOT_VISIBLE };
   const supabase = await createClient();
   const { data: rows } = await supabase.from("recurring_bills").select("id, next_due_on").eq("id", billId).limit(1);
@@ -126,6 +131,8 @@ export async function updateBill(billId: string, input: BillInput): Promise<Ok |
 
 /** Paused bills stay listed but leave reminders (a seasonal contract, a disputed bill). */
 export async function setBillPaused(billId: string, paused: boolean, note?: string | null): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(billId)) return { error: NOT_VISIBLE };
   const text = String(note ?? "").trim() || null;
   if (text && text.length > 200) return { error: "Keep the note under 200 characters." };
@@ -145,6 +152,8 @@ export async function markBillPaid(
   billId: string,
   input: { due_on: string | null; paid_on: string; amount: string | null; note: string | null; expense_id: string },
 ): Promise<Ok<{ nextDueOn: string | null }> | (Err & { nextDueOn?: string | null })> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(billId)) return { error: NOT_VISIBLE };
   // A bill is only marked paid against a transaction in the books.
   if (!isUuid(input?.expense_id)) return { error: "Pick the transaction in the books that paid it." };
@@ -200,10 +209,14 @@ async function setActive(billId: string, active: boolean): Promise<Ok | Err> {
 }
 
 export async function archiveBill(billId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   return setActive(billId, false);
 }
 
 export async function restoreBill(billId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   return setActive(billId, true);
 }
 
@@ -253,6 +266,8 @@ export async function recentExpensesForBill(billId: string): Promise<
  * the board admin's; the policy on recurring_bills decides.
  */
 export async function deleteBill(billId: string): Promise<Ok<{ archivedInstead: boolean }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(billId)) return { error: NOT_VISIBLE };
   const supabase = await createClient();
   const [{ count }, { data: rows }] = await Promise.all([

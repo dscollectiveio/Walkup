@@ -7,6 +7,7 @@ import { todayIso } from "@/lib/dates";
 import { friendlyDbError } from "@/lib/insurance/errors";
 import { runInsuranceRead } from "@/lib/insurance/read";
 import { actionContext, isUuid, revalidateInsurance } from "./action-helpers";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Starting and retrying a read of an insurance document (insurance-spec
@@ -37,6 +38,8 @@ function scheduleRead(readId: string) {
 export async function startInsuranceRead(input: {
   documentId: string; mode: "policy" | "quote"; quoteRequestId?: string; replacesPolicyId?: string;
 }): Promise<{ ok: true; readId: string; reused: boolean } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   const { supabase, association } = ctx;
@@ -109,6 +112,8 @@ export async function startInsuranceRead(input: {
 }
 
 export async function retryInsuranceRead(readId: string): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   const { supabase } = ctx;
@@ -173,9 +178,13 @@ async function setSkipped(readId: string, index: number, skipped: boolean): Prom
 }
 
 export async function skipReadItem(readId: string, index: number): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   return setSkipped(readId, index, true);
 }
 
 export async function unskipReadItem(readId: string, index: number): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   return setSkipped(readId, index, false);
 }

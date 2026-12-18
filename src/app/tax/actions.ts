@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 async function currentAssociationId(supabase: Awaited<ReturnType<typeof createClient>>) {
   const { data: associations } = await supabase.from("associations").select("id").order("created_at").order("id").limit(1);
@@ -15,6 +16,8 @@ function revalidateTax() {
 
 /** Freezes this year's worksheet figures, with provenance, from the ledger. */
 export async function saveTaxFiling(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const fiscalYearId = String(formData.get("fiscal_year_id") ?? "");
   if (!fiscalYearId) return { error: "Missing which fiscal year to save." };
 
@@ -45,6 +48,8 @@ export async function saveTaxFiling(_prev: unknown, formData: FormData) {
  * on top, the way a document's tag can be corrected without editing the file.
  */
 export async function setLineClassification(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const journalLineId = String(formData.get("journal_line_id") ?? "");
   const isExempt = formData.get("is_exempt") === "true";
   const note = String(formData.get("note") ?? "").trim() || null;
@@ -82,6 +87,8 @@ export async function setLineClassification(_prev: unknown, formData: FormData) 
 
 /** Reverts a transaction to its account's default tax treatment. */
 export async function clearLineClassification(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const journalLineId = String(formData.get("journal_line_id") ?? "");
   if (!journalLineId) return { error: "Missing which transaction to revert." };
 

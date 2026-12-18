@@ -100,9 +100,9 @@ key is refused anywhere except `VERCEL_ENV=production`.
 - [ ] Before setting `BILLING_ENFORCE=1`, look at `/admin/billing` for buildings
       whose trial already ended while billing was off (anyone who signed up
       since 0062). Extend their trial or comp them first.
-- [ ] Wire `assertCanWrite()` (`src/lib/billing/entitlement.ts`) into the write
-      server actions, with the static test from plan 2.7. Not done yet on
-      purpose: it touches about 270 actions and should land with enforcement.
+- [x] `assertCanWrite()` is wired into the write server actions through
+      `guardWrite` / `guardWriteCurrent` (`src/lib/billing/entitlement.ts`), with the
+      static test from plan 2.7 (`tests/unit/read-only-guard.test.ts`). Done 2026-12-09.
 - [ ] Then set `BILLING_ENFORCE=1`. Turning either switch off again is an
       instant rollback.
 
@@ -116,7 +116,7 @@ key is refused anywhere except `VERCEL_ENV=production`.
 | 4 | Trial | 14 days, no card, starts when a building is created (`0064` trigger, `TRIAL_DAYS`). Choosing a plan during the trial keeps the free days: Stripe charges when the trial ends |
 | 5 | Early-access buildings | Comped "Early access" with no end date; you can set an end date per building |
 | 6 | Grace period | 14 days after the first failed payment or after a trial or plan ends (`GRACE_DAYS`) |
-| 7 | What read-only pauses | Nothing yet: enforcement is off and not wired into actions |
+| 7 | What read-only pauses | Every write action except billing, people and access, sign-in, MFA and profile, unsubscribe, the owner portal and platform admin. Off until `BILLING_ENFORCE` is set |
 | 8 | After cancelling | Data stays, view and download always available; no deletion built |
 | 9 | Payment methods | Whatever you enable in Stripe (card by default; ACH can be turned on there) |
 | 10 | Sales tax | Off; ask the CPA |

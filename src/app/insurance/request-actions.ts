@@ -12,6 +12,7 @@ import { parseQuoteRequestPayload } from "@/lib/insurance/request-payload";
 import { longDate } from "@/lib/insurance/format";
 import { loadCheckInput, unitCount } from "@/lib/insurance/queries";
 import { actionContext, cleanText, isIsoDate, isUuid, revalidateInsurance } from "./action-helpers";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Quote requests to any saved contact (insurance-spec §8.4). The emails are
@@ -62,6 +63,8 @@ export async function createQuoteRequests(input: {
   payload: QuoteRequestPayloadV2;
   consent: true;
 }): Promise<{ ok: true; requestIds: string[]; messageIds: string[]; draftedBy: "model" | "template"; notice?: string } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   const { supabase, association } = ctx;
@@ -171,6 +174,8 @@ export async function setQuoteRequestStatus(
   status: "sent" | "quote_received" | "declined" | "expired",
   extra?: { declinedReason?: string },
 ): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext("Only a board member can update a request.");
   if ("error" in ctx) return ctx;
   if (!isUuid(requestId)) return { error: "That request was not found." };
@@ -199,6 +204,8 @@ export async function setQuoteRequestStatus(
 }
 
 export async function setFollowUp(requestId: string, on: string | null): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext("Only a board member can update a request.");
   if ("error" in ctx) return ctx;
   if (!isUuid(requestId)) return { error: "That request was not found." };

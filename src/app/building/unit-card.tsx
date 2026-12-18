@@ -12,9 +12,9 @@ import { UnitDocumentsPanel } from "./unit-documents-panel";
 import { BOARD_UNIT_DOCUMENT_COPY } from "@/lib/owner/unit-documents";
 
 const ROLE_LABEL: Record<string, string> = {
-  board_admin: "Board admin",
-  board_member: "Board member",
-  accountant: "Accountant",
+  board_admin: "Admin",
+  board_member: "Board member (retired)",
+  accountant: "Admin (read-only, expires)",
   owner: "Owner",
 };
 

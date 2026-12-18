@@ -642,9 +642,9 @@ export const CATEGORIES: Category[] = [
         name: "Roles and invites",
         summary: "Bring in the right people with the right access.",
         details: [
-          "Invite by link as board admin, board member, accountant, property manager, attorney, observer or owner",
+          "Invite by link as an Admin, an accountant (read-only, expires) or an owner",
           "A link for anyone but an owner works only for the email it was made for, and ends in 3 days",
-          "Accountant and outside-helper access ends on its own after 90 days unless a board admin renews it",
+          "The accountant's access ends on its own after 90 days unless an Admin renews it",
           "Unlimited board seats on every plan",
         ],
         who: ["board"],
@@ -663,8 +663,8 @@ export const CATEGORIES: Category[] = [
       },
       {
         id: "outside-roles",
-        name: "Property managers, attorneys and observers",
-        summary: "Give an outside helper exactly the access their job needs.",
+        name: "Property managers, attorneys and observers (being retired)",
+        summary: "No longer given to anyone new. Existing access keeps working until the board moves it.",
         details: [
           "A property manager works the repairs and upkeep and reads units, people and maintenance documents",
           "An attorney reads only the legal documents, and the collections for the units, a board admin shares",

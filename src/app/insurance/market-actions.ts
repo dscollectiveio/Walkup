@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { finishMarketResearch, runMarketResearch } from "@/lib/insurance/market";
 import { revalidateInsurance } from "./action-helpers";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * "Search for agencies" / "Search for insurers" (insurance-spec §8.9). Claims
@@ -15,6 +16,8 @@ export async function startMarketSearch(
   kind: "agencies" | "insurers",
   force = false,
 ): Promise<{ ok: true; state: "cached" | "running" | "started"; notice?: string } | { error: string; configured?: boolean; quota?: boolean }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (kind !== "agencies" && kind !== "insurers") return { error: "Unknown search." };
   const supabase = await createClient();
   const r = await runMarketResearch(supabase, kind, { force: force === true });

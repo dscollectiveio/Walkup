@@ -6,7 +6,7 @@ import { PhoneInput } from "@/components/phone-input";
 import { InviteToSignIn } from "./invite-to-sign-in";
 import { AddressInput } from "@/components/address-input";
 import { longDate } from "@/lib/dates";
-import { APP_ROLES, ROLE_HINT, ROLE_LABEL as ROLE_NAMES } from "@/lib/access/outside-roles";
+import { ROLE_LABEL as ROLE_NAMES, ROLE_OPTIONS, roleOptionsFor } from "@/lib/access/outside-roles";
 
 export interface PersonRecord {
   id: string;
@@ -18,13 +18,7 @@ export interface PersonRecord {
 
 const ROLE_LABEL: Record<string, string> = ROLE_NAMES;
 
-// The four original roles and the three outside roles (property manager, attorney, observer), highest first.
-// The outside roles and the accountant end after 90 days unless a board admin renews them (0080).
-export const ROLE_OPTIONS: { value: string; label: string; hint: string }[] = APP_ROLES.map((value) => ({
-  value,
-  label: ROLE_NAMES[value],
-  hint: ROLE_HINT[value],
-}));
+export { ROLE_OPTIONS, roleOptionsFor };
 
 export function PersonRow({
   person,
@@ -128,7 +122,7 @@ export function PersonRow({
               <input type="hidden" name="roles_submitted" value="1" />
               <span className="block text-[12px] font-medium text-ink">Access</span>
               <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
-                {ROLE_OPTIONS.map((r) => (
+                {roleOptionsFor(roles).map((r) => (
                   <label key={r.value} className="flex items-center gap-1.5 text-[12px] text-ink max-sm:min-h-[44px]">
                     <input
                       type="checkbox"

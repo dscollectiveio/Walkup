@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { getViewer } from "@/lib/owner/viewer";
 import { billingEnabled, billingEnforced } from "./config";
 import { computeEntitlement, factsFromRow, type BillingFacts, type Entitlement } from "./entitlement-rules";
 import { noticeFromRow, readOnlyNoticeGiven, type BillingNotice } from "./notices";
@@ -61,12 +62,42 @@ export class BillingReadOnlyError extends Error {
 }
 
 /**
- * For write actions, once enforcement is wired in (Phase 3). A no-op unless
- * BILLING_ENFORCE is on. Never call it from an export or download route.
+ * For write actions (see guardWrite). A no-op unless BILLING_ENFORCE is on. Never call it from an export or download route.
  */
 export async function assertCanWrite(associationId: string): Promise<void> {
   if (!billingEnforced()) return;
   const view = await getBilling(associationId);
   // Non-board callers (owners) are never the customer and are never blocked.
   if (view?.entitlement.readOnly) throw new BillingReadOnlyError();
+}
+
+/**
+ * The form of assertCanWrite most actions use: returns the standard
+ * `{ error }` for a read-only building, or null when the write may go ahead.
+ * Usage: `const ro = await guardWrite(viewer.associationId); if (ro) return ro;`
+ */
+export async function guardWrite(associationId: string): Promise<{ error: string } | null> {
+  try {
+    await assertCanWrite(associationId);
+    return null;
+  } catch (e) {
+    if (e instanceof BillingReadOnlyError) return { error: READ_ONLY_MESSAGE };
+    throw e;
+  }
+}
+
+/**
+ * guardWrite for the signed-in person's own association. Server actions that do
+ * not already hold the association id use this as their first line:
+ * `const readOnly = await guardWriteCurrent(); if (readOnly) return readOnly as never;`
+ * The `as never` keeps each action's own return type unchanged: the value is
+ * `{ error }`, the shape nearly every action already returns on failure.
+ * Returns null for anyone who is not signed in or not a board member (owners
+ * are never the customer, so they are never blocked here); the action's own
+ * checks and the database still decide whether the write is allowed at all.
+ */
+export async function guardWriteCurrent(): Promise<{ error: string } | null> {
+  const viewer = await getViewer();
+  if (!viewer) return null;
+  return guardWrite(viewer.associationId);
 }

@@ -17,13 +17,13 @@ import { RolePreview } from "./role-preview";
 export const dynamic = "force-dynamic";
 
 const ROLE_LABEL: Record<string, string> = {
-  board_admin: "Board admin",
-  board_member: "Board member",
-  accountant: "Accountant",
+  board_admin: "Admin",
+  board_member: "Board member (retired)",
+  accountant: "Admin (read-only, expires)",
   owner: "Owner",
-  property_manager: "Property manager",
-  attorney: "Attorney",
-  observer: "Observer",
+  property_manager: "Property manager (retired)",
+  attorney: "Attorney (retired)",
+  observer: "Observer (retired)",
 };
 const OUTSIDE = new Set(["accountant", "property_manager", "attorney", "observer"]);
 

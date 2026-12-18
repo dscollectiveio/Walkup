@@ -3,6 +3,7 @@
 import { RULES } from "@/lib/insurance/coverage-check";
 import { friendlyDbError } from "@/lib/insurance/errors";
 import { actionContext, cleanText, isUuid, revalidateInsurance } from "./action-helpers";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * "Not relevant to us" on a coverage-check finding, with a reason
@@ -14,6 +15,8 @@ const BOARD_ONLY = "Only a board member can change the coverage check.";
 const RULE_IDS = new Set(RULES.map((r) => r.id));
 
 export async function dismissFinding(input: { ruleId: string; policyId: string | null; findingKey?: string; reason: string }): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   if (!RULE_IDS.has(input.ruleId)) return { error: "That finding no longer applies. Reload to see the current check." };
@@ -41,6 +44,8 @@ export async function dismissFinding(input: { ruleId: string; policyId: string |
 }
 
 export async function restoreFinding(dismissalId: string): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   if (!isUuid(dismissalId)) return { error: "That finding was not found." };

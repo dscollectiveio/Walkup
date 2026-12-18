@@ -475,6 +475,8 @@ A. DOES THE WRONG THING OR CONTRADICTS WHAT THE SCREEN SAYS
     promise read-only behavior. Turning BILLING_ENFORCE on today would change
     notices only. (src/lib/billing/entitlement.ts; checklist says about 270
     actions would need it.)
+    UPDATE 2026-12-09: fixed. Every write action now calls guardWrite or
+    guardWriteCurrent, and tests/unit/read-only-guard.test.ts enforces it.
  2. WRONG: Plan size does not change at renewal. The screens and Terms say a
     building moves to the plan for its unit count at renewal. The only
     subscription change in code is monthly to yearly. A building that signs up

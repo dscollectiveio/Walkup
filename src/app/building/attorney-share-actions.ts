@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { freshSignInError } from "@/lib/security/fresh-signin";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * What the board shares with an attorney (0080): one unit, or the whole building (documents that belong to
@@ -21,6 +22,8 @@ function revalidate() {
 }
 
 export async function shareWithAttorney(personId: string, unitId: string | null): Promise<Result> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!UUID.test(personId) || (unitId !== null && !UUID.test(unitId))) return { error: "Choose an attorney and what to share." };
   const supabase = await createClient();
   const stale = await freshSignInError(supabase);
@@ -44,6 +47,8 @@ export async function shareWithAttorney(personId: string, unitId: string | null)
 }
 
 export async function removeAttorneyShare(shareId: string): Promise<Result> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!UUID.test(shareId)) return { error: "Choose a share to remove." };
   const supabase = await createClient();
   const stale = await freshSignInError(supabase);

@@ -35,6 +35,7 @@ import {
   type StoredTriage,
   type TicketReportInput,
 } from "@/lib/repairs/validate";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Ticket actions (repairs-spec §5.1). The association is always the
@@ -90,6 +91,8 @@ const TICKETS_PER_PERSON_PER_DAY = 25;
 export async function createTicket(input: TicketReportInput): Promise<
   Ok<{ ticketId: string; reference: number; emergency: EmergencyKind | null; alreadyExisted: boolean }> | Err
 > {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const parsed = ticketReportSchema.safeParse(input);
   if (!parsed.success) return { error: firstIssue(parsed.error) };
   const v = parsed.data;
@@ -201,6 +204,8 @@ export async function createTicket(input: TicketReportInput): Promise<
 // ---------------------------------------------------------------------------
 
 export async function updateTicketDetails(ticketId: string, input: z.input<typeof ticketDetailsSchema>): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const parsed = ticketDetailsSchema.safeParse(input);
   if (!parsed.success) return { error: firstIssue(parsed.error) };
   const v = parsed.data;
@@ -262,6 +267,8 @@ export async function updateTicketDetails(ticketId: string, input: z.input<typeo
 }
 
 export async function setTicketPlan(ticketId: string, input: z.input<typeof ticketPlanSchema>): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const parsed = ticketPlanSchema.safeParse(input);
   if (!parsed.success) return { error: firstIssue(parsed.error) };
   const fields: Record<string, string | null> = {};
@@ -299,6 +306,8 @@ export async function setTicketPlan(ticketId: string, input: z.input<typeof tick
 
 /** Open, being worked on, waiting on the contractor. Done goes through closeOutTicket. */
 export async function setTicketStatus(ticketId: string, status: "open" | "in_progress" | "waiting_on_contractor"): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!(OPEN_STATUSES as readonly string[]).includes(status)) return { error: "Use Mark fixed to finish a problem." };
   if (!isUuid(ticketId)) return { error: NOT_VISIBLE };
   const supabase = await createClient();
@@ -313,6 +322,8 @@ export async function setTicketStatus(ticketId: string, status: "open" | "in_pro
 export async function closeOutTicket(ticketId: string, input: z.input<typeof closeOutSchema>): Promise<
   Ok<{ reviewPrompt: { vendorId: string; vendorName: string } | null; upkeepLogged: boolean; nextDueOn: string | null }> | Err
 > {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const parsed = closeOutSchema.safeParse(input);
   if (!parsed.success) return { error: firstIssue(parsed.error) };
   const v = parsed.data;
@@ -362,6 +373,8 @@ export async function closeOutTicket(ticketId: string, input: z.input<typeof clo
 
 /** Today's "Close all": fixed problems nobody reopened in 30 days. */
 export async function closeFixedTickets(ticketIds: string[]): Promise<Ok<{ closed: number }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ids = [...new Set((ticketIds ?? []).filter(isUuid))].slice(0, 50);
   if (ids.length === 0) return { ok: true, closed: 0 };
   const supabase = await createClient();
@@ -383,6 +396,8 @@ export async function closeFixedTickets(ticketIds: string[]): Promise<Ok<{ close
 }
 
 export async function markDuplicate(ticketId: string, originalReference: number): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(ticketId)) return { error: NOT_VISIBLE };
   const ref = Number(originalReference);
   if (!Number.isInteger(ref) || ref < 1) return { error: "Enter the number of the problem it duplicates, like 12." };
@@ -395,6 +410,8 @@ export async function markDuplicate(ticketId: string, originalReference: number)
 }
 
 export async function closeForOwner(ticketId: string, note: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(ticketId)) return { error: NOT_VISIBLE };
   const text = String(note ?? "").trim();
   if (!text) return { error: "Write a short note to the owner." };
@@ -408,6 +425,8 @@ export async function closeForOwner(ticketId: string, note: string): Promise<Ok 
 
 /** Board: mark (or clear) an emergency. Marking makes it urgent; clearing leaves the urgency alone. */
 export async function markEmergency(ticketId: string, kind: EmergencyKind | null): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(ticketId)) return { error: NOT_VISIBLE };
   if (kind !== null && !(EMERGENCY_KINDS as readonly string[]).includes(kind)) return { error: "Choose what kind of emergency it is." };
   const supabase = await createClient();
@@ -424,6 +443,8 @@ export async function markEmergency(ticketId: string, kind: EmergencyKind | null
 
 /** Board: the AI's "possible emergency" isn't one. A later suggestion shows again only if it is newer. */
 export async function dismissEmergencySuggestion(ticketId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const ticket = await loadTicket(supabase, ticketId);
   if (!ticket) return { error: NOT_VISIBLE };
@@ -450,6 +471,8 @@ function noteBody(body: string | null | undefined): string | { error: string } {
 }
 
 export async function addComment(ticketId: string, body: string, isInternal: boolean): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const text = noteBody(body);
   if (typeof text !== "string") return text;
   const supabase = await createClient();
@@ -472,6 +495,8 @@ export async function addComment(ticketId: string, body: string, isInternal: boo
 
 /** "I'm seeing this too" on a shared-area problem, once per person. */
 export async function addMeToo(ticketId: string, body: string | null): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const ticket = await loadTicket(supabase, ticketId);
   if (!ticket) return { error: NOT_VISIBLE };
@@ -496,6 +521,8 @@ export async function addMeToo(ticketId: string, body: string | null): Promise<O
 
 /** The reporter's "How did the visit go?" on a fixed or closed problem. */
 export async function addVisitFeedback(ticketId: string, body: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const text = noteBody(body);
   if (typeof text !== "string") return text;
   const supabase = await createClient();
@@ -516,6 +543,8 @@ export async function addVisitFeedback(ticketId: string, body: string): Promise<
 }
 
 export async function editComment(commentId: string, body: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(commentId)) return { error: "That note isn't visible to you." };
   const text = noteBody(body);
   if (typeof text !== "string") return text;
@@ -528,6 +557,8 @@ export async function editComment(commentId: string, body: string): Promise<Ok |
 }
 
 export async function deleteComment(commentId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(commentId)) return { error: "That note isn't visible to you." };
   const supabase = await createClient();
   const { data, error } = await supabase.from("ticket_comments").delete().eq("id", commentId).select("id, ticket_id");
@@ -542,6 +573,8 @@ export async function deleteComment(commentId: string): Promise<Ok | Err> {
 // ---------------------------------------------------------------------------
 
 export async function reopenTicket(ticketId: string, reason: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(ticketId)) return { error: NOT_VISIBLE };
   const text = String(reason ?? "").trim();
   if (!text) return { error: "Say what's still wrong." };
@@ -556,6 +589,8 @@ export async function reopenTicket(ticketId: string, reason: string): Promise<Ok
 }
 
 export async function confirmFixed(ticketId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(ticketId)) return { error: NOT_VISIBLE };
   const supabase = await createClient();
   const { error } = await supabase.rpc("confirm_ticket_fixed", { p_ticket_id: ticketId });
@@ -570,6 +605,8 @@ export async function confirmFixed(ticketId: string): Promise<Ok | Err> {
 
 /** Board: "Suggest again". The building-wide limit applies; the per-reporter cap doesn't. */
 export async function retriageTicket(ticketId: string): Promise<Ok<{ triage: StoredTriage }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const ticket = await loadTicket(supabase, ticketId);
   if (!ticket) return { error: NOT_VISIBLE };
@@ -592,6 +629,8 @@ export async function retriageTicket(ticketId: string): Promise<Ok<{ triage: Sto
 
 /** "Turn into a problem". Twice, or from two devices, gives the same open problem. */
 export async function createTicketFromUpkeep(taskId: string): Promise<Ok<{ ticketId: string }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(taskId)) return { error: "That upkeep job isn't visible to you." };
   const supabase = await createClient();
   const { data: tasks } = await supabase
@@ -745,6 +784,8 @@ export async function ownerNoticeRecipients(ticketId: string): Promise<
 
 /** After the notice is marked sent: a note the reporter and owners see. */
 export async function markOwnersTold(ticketId: string, visitDate: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const date = isoDate.safeParse(visitDate);
   if (!date.success) return { error: "Set the visit date first." };
   const supabase = await createClient();

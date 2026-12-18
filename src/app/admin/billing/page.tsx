@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Billing admin" };
 
 const KIND_LABELS: Record<string, string> = {
   early_access: "Early access",
-  founding: "Founding offer",
+  founding: "Founding (no longer offered)",
   friend: "Friend",
   pilot: "Pilot",
   nonprofit: "Nonprofit",

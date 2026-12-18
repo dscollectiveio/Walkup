@@ -73,24 +73,37 @@ export function daysUntil(end: string, today: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
+/**
+ * The roles that can be given to someone from now on (DECISIONS #59). The others still exist in the
+ * database and on existing grants, and keep working, but nobody can be given them. Phase 4 of
+ * docs/specs/two-role-plan.md moves the existing grants over; phase 5 removes the rest.
+ */
+export const GRANTABLE_ROLES = ["board_admin", "accountant", "owner"] as const satisfies readonly AppRole[];
+export type GrantableRole = (typeof GRANTABLE_ROLES)[number];
+
+export function isGrantableRole(value: unknown): value is GrantableRole {
+  return typeof value === "string" && (GRANTABLE_ROLES as readonly string[]).includes(value);
+}
+
+/** What a person sees. Board admin and board member are both just "Admin" to a board; the retired roles say so. */
 export const ROLE_LABEL: Record<AppRole, string> = {
-  board_admin: "Board admin",
-  board_member: "Board member",
-  accountant: "Accountant",
-  property_manager: "Property manager",
-  attorney: "Attorney",
-  observer: "Observer",
+  board_admin: "Admin",
+  board_member: "Board member (retired, same as Admin)",
+  accountant: "Admin (read-only, expires)",
+  property_manager: "Property manager (retired)",
+  attorney: "Attorney (retired)",
+  observer: "Observer (retired)",
   owner: "Owner",
 };
 
 /** One line for the role pickers: what the role is for and how long it lasts. */
 export const ROLE_HINT: Record<AppRole, string> = {
-  board_admin: "full read/write",
-  board_member: "full read, limited write",
-  accountant: "financials, expires after 90 days",
-  property_manager: "repairs, units and people, read-only elsewhere, expires after 90 days",
-  attorney: "only the legal documents you share, expires after 90 days",
-  observer: "what an owner sees plus the finances summary, expires after 90 days",
+  board_admin: "everything the board can do",
+  board_member: "no longer given; works as an Admin",
+  accountant: "reads the financials and taxes, expires after 90 days",
+  property_manager: "no longer given; expires after 90 days",
+  attorney: "no longer given; expires after 90 days",
+  observer: "no longer given; expires after 90 days",
   owner: "read-only, own unit",
 };
 
@@ -151,4 +164,20 @@ export function startLinksFor(role: AppRole | null): { href: string; label: stri
     default:
       return [];
   }
+}
+
+export interface RoleOption {
+  value: string;
+  label: string;
+  hint: string;
+}
+const optionFor = (value: AppRole): RoleOption => ({ value, label: ROLE_LABEL[value], hint: ROLE_HINT[value] });
+
+/** What the people pickers offer: Admin, the accountant's expiring read-only login, and Owner. */
+export const ROLE_OPTIONS: RoleOption[] = GRANTABLE_ROLES.map(optionFor);
+
+/** The options for one person: the grantable ones, plus any retired role they still hold, so it can be seen and removed. */
+export function roleOptionsFor(held: readonly string[]): RoleOption[] {
+  const keep = APP_ROLES.filter((r) => !isGrantableRole(r) && held.includes(r));
+  return [...ROLE_OPTIONS, ...keep.map(optionFor)];
 }

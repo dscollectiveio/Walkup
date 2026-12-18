@@ -4,6 +4,7 @@ import { friendlyDbError } from "@/lib/insurance/errors";
 import { ownerSummarySchema, ownerSummarySourceHash, type OwnerSummaryContent } from "@/lib/insurance/owner-summary";
 import { loadPolicy } from "@/lib/insurance/queries";
 import { actionContext, isUuid, revalidateInsurance } from "./action-helpers";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * "What the master policy means for you" (insurance-spec §8.10, decision 9).
@@ -16,6 +17,8 @@ const BOARD_ONLY = "Only a board member can change the owner summary.";
 const SHAPE = "The summary is not in the expected shape. Reload and try again.";
 
 export async function saveOwnerSummaryDraft(content: OwnerSummaryContent, sourcePolicyId: string | null): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   const parsed = ownerSummarySchema.safeParse(content);
@@ -50,6 +53,8 @@ export async function publishOwnerSummary(
   content: OwnerSummaryContent,
   sourcePolicyId: string | null,
 ): Promise<{ ok: true; publishedAt: string } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext("Only a board member can publish the summary.");
   if ("error" in ctx) return ctx;
   const parsed = ownerSummarySchema.safeParse(content);
@@ -77,6 +82,8 @@ export async function publishOwnerSummary(
 }
 
 export async function unpublishOwnerSummary(): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext("Only a board member can unpublish the summary.");
   if ("error" in ctx) return ctx;
   const { error } = await ctx.supabase

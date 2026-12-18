@@ -3,6 +3,7 @@
 import { CONSTRUCTION_TYPES, FACT_KEYS, isFactKey, parseFactsInput } from "@/lib/insurance/facts";
 import { friendlyDbError } from "@/lib/insurance/errors";
 import { actionContext, revalidateInsurance } from "./action-helpers";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Building facts for the coverage check (insurance-spec §8.8). The form
@@ -24,6 +25,8 @@ function postedKeys(formData: FormData): string[] {
 }
 
 export async function saveBuildingFacts(_prev: unknown, formData: FormData): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   const { supabase, association } = ctx;
@@ -64,6 +67,8 @@ function year(v: number | null, label: string): { ok: true; value: number | null
 export async function saveBuildingBasics(input: {
   yearBuilt: number | null; constructionType: string | null; stories: number | null; roofReplacedYear: number | null;
 }): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   const built = year(input.yearBuilt, "Year built");

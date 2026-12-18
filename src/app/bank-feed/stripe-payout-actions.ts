@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * "Confirm Stripe payout" (DECISIONS #57, plan Phase 5): the one click that
@@ -10,6 +11,8 @@ import { createClient } from "@/lib/supabase/server";
  * dues less Stripe's fees, then posts it all in one entry.
  */
 export async function confirmStripePayout(bankTransactionId: string, payoutId: string): Promise<{ ok?: true; error?: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { error } = await supabase.rpc("post_stripe_payout", {
     p_bank_transaction_id: bankTransactionId,

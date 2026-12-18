@@ -3,8 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { categorizeBankTransaction } from "@/app/bank-feed/actions";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 export async function saveBudgetLine(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const associationId = String(formData.get("association_id") ?? "");
   const fiscalYearId = String(formData.get("fiscal_year_id") ?? "");
   const accountId = String(formData.get("account_id") ?? "");
@@ -41,6 +44,8 @@ export async function applySuggestedBudget(input: {
   fundId: string;
   lines: { accountId: string; amount: number }[];
 }) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   for (const line of input.lines) {
     if (!Number.isFinite(line.amount) || line.amount < 0) continue;
@@ -64,6 +69,8 @@ export async function applySuggestedBudget(input: {
  * the same bank-feed path (and RLS) as categorizing on the bank feed itself.
  */
 export async function categorizeAsExpense(transactionId: string, accountId: string) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const result = await categorizeBankTransaction({
     transactionId,
     kind: "expense",
@@ -77,6 +84,8 @@ export async function categorizeAsExpense(transactionId: string, accountId: stri
 }
 
 export async function addExpenseCategory(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const associationId = String(formData.get("association_id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
 

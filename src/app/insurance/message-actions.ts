@@ -12,6 +12,7 @@ import { friendlyDbError } from "@/lib/insurance/errors";
 import { formatMoney, longDate } from "@/lib/insurance/format";
 import { loadCheckInput, loadPolicies, unitCount, type Supabase } from "@/lib/insurance/queries";
 import { actionContext, cleanText, isUuid, revalidateInsurance } from "./action-helpers";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Drafted emails to agents, brokers and insurers (insurance-spec §8.5). Each
@@ -77,6 +78,8 @@ export async function composeInsuranceEmail(input: {
   /** coverage_question with "My own question": template only, nothing goes to the model. */
   question?: string;
 }): Promise<{ ok: true; messageId: string; subject: string; body: string; draftedBy: "model" | "template"; notice?: string } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   const { supabase, association } = ctx;
@@ -289,6 +292,8 @@ export async function updateMessage(
   messageId: string,
   patch: { subject?: string; body?: string; toEmail?: string },
 ): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   if (!isUuid(messageId)) return { error: "That email was not found." };
@@ -314,6 +319,8 @@ export async function updateMessage(
 }
 
 export async function markMessageSent(messageId: string): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   if (!isUuid(messageId)) return { error: "That email was not found." };
@@ -324,6 +331,8 @@ export async function markMessageSent(messageId: string): Promise<{ ok: true } |
 }
 
 export async function cancelMessage(messageId: string): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ctx = await actionContext(BOARD_ONLY);
   if ("error" in ctx) return ctx;
   if (!isUuid(messageId)) return { error: "That email was not found." };

@@ -14,6 +14,7 @@ import {
   signConnectState,
 } from "@/lib/payments/connect";
 import { paymentsServiceRpc } from "@/lib/payments/service-rpc";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Board admin setup for online dues payments (DECISIONS #57, plan Phase 2).
@@ -51,6 +52,8 @@ async function boardAdmin() {
 }
 
 export async function startOnlinePaymentsSetup(): Promise<OnlinePaymentsState> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await boardAdmin();
   if ("error" in who) return { error: who.error };
   const problem = connectConfigProblem();
@@ -62,6 +65,8 @@ export async function startOnlinePaymentsSetup(): Promise<OnlinePaymentsState> {
 
 /** "Check again": reads the account from Stripe, for when the board admin just finished Stripe's questions. */
 export async function refreshOnlinePaymentsStatus(): Promise<OnlinePaymentsState> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await boardAdmin();
   if ("error" in who) return { error: who.error };
   const problem = connectConfigProblem();
@@ -95,6 +100,8 @@ export async function refreshOnlinePaymentsStatus(): Promise<OnlinePaymentsState
 
 /** Hides the Pay button and disconnects Walkup at Stripe. Payments already started still finish. */
 export async function turnOffOnlinePayments(): Promise<OnlinePaymentsState> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const who = await boardAdmin();
   if ("error" in who) return { error: who.error };
 

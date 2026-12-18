@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 import { notConfiguredCopy, sendConfig } from "@/lib/email-outbox/config";
 import { fromHeader, escapeHtml, cleanHeaderText } from "@/lib/email-outbox/sanitize";
 import { sendViaResend } from "@/lib/email-outbox/resend";
@@ -23,6 +24,8 @@ export async function sendFinancialReport(input: {
   subject: string;
   message: string;
 }): Promise<{ ok: true; sentTo: string[]; filename: string } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const config = sendConfig();
   if (!config.ok) return { error: notConfiguredCopy(config.reason) };
 

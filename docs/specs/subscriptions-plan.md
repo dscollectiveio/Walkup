@@ -43,8 +43,8 @@ from Part 2:
   `/account`), `/admin/billing` (platform admin), the sidebar link for board
   admins, and the account page's "Plan and billing" card reading the real
   status. CSP `form-action` allows Stripe's hosted pages.
-- **Not built yet**: `assertCanWrite` wired into server actions and its static
-  test, the banner in the layout, home urgent items, landing/Terms/Privacy copy,
+- **Built 2026-12-09**: `assertCanWrite` is wired into server actions (as `guardWrite` / `guardWriteCurrent`), with its static test `tests/unit/read-only-guard.test.ts`.
+- **Not built yet**: the banner in the layout, home urgent items, landing/Terms/Privacy copy,
   `scripts/stripe-check-prices.ts`, the DECISIONS entry.
 
 ---

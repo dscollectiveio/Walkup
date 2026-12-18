@@ -2,6 +2,7 @@ import { buildingTodayIso } from "@/lib/dates";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/billing/entitlement", () => ({ guardWriteCurrent: async () => null, guardWrite: async () => null })); // read-only guard has its own tests (billing-guard-write)
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/google/places", () => ({ geocode: vi.fn() }));
 vi.mock("@/lib/security/fresh-signin", () => ({ freshSignInError: async () => null }));

@@ -37,6 +37,7 @@ import {
 import { revalidateRepairs } from "@/lib/repairs/revalidate";
 import { currentAssociationId, isBoard, isUuid, type Supabase } from "@/lib/repairs/server";
 import { searchPhraseFor } from "@/lib/repairs/vocabulary";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Finding contractors for a job (repairs-spec §9). What leaves Walkup is
@@ -72,6 +73,8 @@ async function googleCallsToday(supabase: Supabase, associationId: string): Prom
  * (REVIEW-2 #27).
  */
 export async function searchPlaces(input: { trade: string; phrase: string; refresh?: boolean; cacheOnly?: boolean; miles?: number }): Promise<{ source: SourceState; candidates: FoundCandidate[] }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return { source: { state: "error", message: readOnly.error }, candidates: [] };
   if (!googleKey()) return { source: { state: "off" }, candidates: [] };
   const trade = isTradeSlug(String(input?.trade ?? "")) ? tradeBySlug(input.trade) : null;
   if (!trade || (!trade.googleQuery && trade.slug !== "other")) return { source: { state: "error", message: "Choose a kind of work to search for." }, candidates: [] };
@@ -184,6 +187,8 @@ export async function searchPlaces(input: { trade: string; phrase: string; refre
 export async function startWebSearch(input: { trade: string; phrase: string; wants: JobWant[]; refresh?: boolean }): Promise<
   { ok: true; rowId: string; state: "running" | "done" } | { error: string; quota?: true; off?: true }
 > {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!aiConfigured()) return { error: aiFailure("not_configured", "contractor_search").reason, off: true };
   const trade = isTradeSlug(String(input?.trade ?? "")) ? tradeBySlug(input.trade) : null;
   if (!trade) return { error: "Choose a kind of work to search for." };
@@ -455,6 +460,8 @@ async function saveOne(
 }
 
 export async function saveCandidate(candidateId: string, trade: string): Promise<SaveResult> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return { ok: false, reason: "error", message: readOnly.error };
   if (!isTradeSlug(String(trade ?? ""))) return { ok: false, reason: "error", message: "Choose a kind of work first." };
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
@@ -469,6 +476,8 @@ export async function saveCandidate(candidateId: string, trade: string): Promise
 export async function saveCandidates(candidateIds: string[], trade: string): Promise<
   { ok: true; vendorIds: string[]; skipped: { candidateId: string; name: string; reason: string }[] } | { error: string }
 > {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isTradeSlug(String(trade ?? ""))) return { error: "Choose a kind of work first." };
   const ids = [...new Set((candidateIds ?? []).map(String))].slice(0, 20);
   if (ids.length === 0) return { error: "Pick at least one contractor." };
@@ -492,6 +501,8 @@ export async function saveCandidates(candidateIds: string[], trade: string): Pro
 
 /** "Link to them": fill what the existing contractor doesn't have yet; never overwrite what the board typed. */
 export async function linkCandidate(candidateId: string, vendorId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return { ok: false, message: readOnly.error };
   if (!isUuid(vendorId)) return { ok: false, message: "That contractor isn't visible to you." };
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);

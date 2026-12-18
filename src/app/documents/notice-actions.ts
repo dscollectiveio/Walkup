@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { currentAssociationId } from "@/lib/documents/access";
 import { isUuid } from "@/lib/documents/upload-paths";
 import { NEW_FROM_OWNERS_COPY } from "@/lib/owner/unit-documents";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /** The board clears "New from owners": the ones listed, or all of them (0079). Board only, checked in the database. */
 export async function markOwnerDocumentsSeen(noticeIds?: string[]): Promise<{ ok: true } | { error: string }> {

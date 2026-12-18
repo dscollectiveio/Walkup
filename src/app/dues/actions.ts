@@ -8,6 +8,7 @@ import { saveContactDetails } from "@/lib/people/contact-details";
 import { currentPeriodStart, periodLabel, perUnitAmount, type DuesFrequency } from "@/lib/dues/period";
 import { PLAN_FREQUENCIES, perPeriodCents, periodStartFor, planStartsOn } from "@/lib/dues/plan";
 import { applyCategorizations } from "@/app/bank-feed/actions";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 import { dueOnFor, installmentsDueNow } from "@/lib/dues/installments";
 import { isMatchableDescription, normalizeDescription } from "@/lib/plaid/similar";
 
@@ -35,6 +36,8 @@ const ALLOCATIONS = ["fixed_per_unit", "equal"] as const;
  * through is its own piece of work.
  */
 export async function createDuesSchedule(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const name = String(formData.get("name") ?? "").trim() || "Regular assessments";
   const frequency = String(formData.get("frequency") ?? "") as DuesFrequency;
   const allocation = String(formData.get("allocation_method") ?? "");
@@ -86,6 +89,8 @@ export async function createDuesSchedule(_prev: unknown, formData: FormData) {
  * it twice is harmless.
  */
 export async function chargeDuesPeriod(scheduleId: string) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data: schedules } = await supabase
     .from("assessment_schedules")
@@ -174,6 +179,8 @@ async function currentAssociationId(supabase: Awaited<ReturnType<typeof createCl
 }
 
 export async function updateDuesPaymentInstructions(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const fields = {
     dues_payee_name: String(formData.get("dues_payee_name") ?? "").trim() || null,
     dues_bank_name: String(formData.get("dues_bank_name") ?? "").trim() || null,
@@ -230,6 +237,8 @@ export async function updateDuesPaymentInstructions(_prev: unknown, formData: Fo
 // ---------------------------------------------------------------------------
 
 export async function saveLateFeeRule(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const rawAmount = String(formData.get("amount") ?? "").trim();
   const rawGrace = String(formData.get("grace_days") ?? "").trim();
   const enabled = formData.get("enabled") === "on";
@@ -275,6 +284,8 @@ export async function addUnitCharge(input: {
   /** What the owner sees on their statement. */
   memo?: string;
 }) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!Number.isFinite(input.amount) || input.amount <= 0) return { error: "Enter an amount greater than zero." };
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
@@ -343,6 +354,8 @@ export async function addUnitCharge(input: {
 }
 
 export async function addOneOffCharge(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const unitId = String(formData.get("unit_id") ?? "");
   const amount = Number(String(formData.get("amount") ?? "").trim());
   const reason = String(formData.get("reason") ?? "").trim();
@@ -355,6 +368,8 @@ export async function addOneOffCharge(_prev: unknown, formData: FormData) {
 
 /** An owner (or a board member on their behalf) says a payment was made outside Walkup. */
 export async function reportOutsidePayment(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const unitId = String(formData.get("unit_id") ?? "");
   const amount = Number(String(formData.get("amount") ?? "").trim());
   const paidOn = String(formData.get("paid_on") ?? "");
@@ -409,6 +424,8 @@ export async function confirmDepositAsDues(input: {
   unitId: string;
   reportId?: string | null;
 }) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const {
     data: { user },
@@ -444,6 +461,8 @@ export async function confirmDepositAsDues(input: {
 
 /** "We never received this" — keeps the report, with the reason, for the owner to see. */
 export async function dismissPaymentReport(reportId: string, note: string) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const {
     data: { user },
@@ -472,6 +491,8 @@ export async function dismissPaymentReport(reportId: string, note: string) {
 // ---------------------------------------------------------------------------
 
 export async function saveUnitDues(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const unitId = String(formData.get("unit_id") ?? "");
   const annual = Number(String(formData.get("annual_amount") ?? "").replace(/[^0-9.]/g, ""));
   const frequency = String(formData.get("frequency") ?? "") as (typeof PLAN_FREQUENCIES)[number];
@@ -572,6 +593,8 @@ export async function saveDuesPlan(prev: unknown, formData: FormData): Promise<{
  * is skipped. One balanced entry per unit, memo "Dues · October 2026".
  */
 export async function chargeDueNow() {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
   if (!associationId) return { error: "No association is visible to you." };
@@ -778,6 +801,8 @@ async function setAgreedAmount(unitId: string, amount: number) {
  * the amount to the unit for this calendar year, due on the date given.
  */
 export async function saveAdditionalAssessment(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const unitId = String(formData.get("unit_id") ?? "");
   const amount = Number(String(formData.get("agreed_amount") ?? "").replace(/[^0-9.]/g, "") || "0");
   const mode = String(formData.get("mode") ?? "voluntary");
@@ -875,6 +900,8 @@ export async function saveAdditionalAssessment(_prev: unknown, formData: FormDat
  * applies to the charge.
  */
 export async function recordReserveContribution(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const unitId = String(formData.get("unit_id") ?? "");
   const amount = Number(String(formData.get("contribution_amount") ?? "").replace(/[^0-9.]/g, ""));
   const receivedOn = String(formData.get("received_on") ?? "") || buildingTodayIso();
@@ -942,6 +969,8 @@ const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** Adds or updates a unit's property manager. A board member's action. */
 export async function savePropertyManager(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const unitId = String(formData.get("unit_id") ?? "");
   const name = String(formData.get("manager_name") ?? "").trim();
   const email = String(formData.get("manager_email") ?? "").trim().toLowerCase();
@@ -1009,6 +1038,8 @@ export async function savePropertyManager(_prev: unknown, formData: FormData) {
 
 /** Chooses who Walkup's email goes to for this unit: the owner (the default) or the property manager. */
 export async function setMainContact(unitId: string, main: "owner" | "manager"): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!unitId || (main !== "owner" && main !== "manager")) return { error: "Choose the owner or the property manager." };
   const supabase = await createClient();
   const { data } = await supabase
@@ -1030,6 +1061,8 @@ export async function setMainContact(unitId: string, main: "owner" | "manager"):
 
 /** Removes the property manager from a unit. The person stays on the Building & Owners list. */
 export async function removePropertyManager(unitId: string): Promise<{ ok: true } | { error: string }> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!unitId) return { error: "Choose the unit." };
   const supabase = await createClient();
   const { data, error } = await supabase.from("unit_property_managers").delete().eq("unit_id", unitId).select("unit_id");
@@ -1045,6 +1078,8 @@ export async function removePropertyManager(unitId: string): Promise<{ ok: true 
  * there (interest, refunds). `always` also remembers the payer, so its next deposits never show up here.
  */
 export async function markDepositNotDues(input: { bankTransactionId: string; always: boolean }) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const {
     data: { user },
@@ -1076,6 +1111,8 @@ export async function markDepositNotDues(input: { bankTransactionId: string; alw
 
 /** The association's one due day: every installment, reminder and owner instruction reads it. Board admin only (RLS). */
 export async function saveDuesDueDay(_prev: unknown, formData: FormData) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const day = Number(String(formData.get("due_day") ?? "").trim());
   if (!Number.isInteger(day) || day < 1 || day > 28) return { error: "Choose a day from 1 to 28, so every month has it." };
   const supabase = await createClient();
@@ -1091,6 +1128,8 @@ export async function saveDuesDueDay(_prev: unknown, formData: FormData) {
 
 /** "Not dues" for deposits (one, or a whole payer group): they stop appearing in Needs you and stay on the bank feed. */
 export async function markDepositsNotDues(input: { ids: string[] }) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const ids = [...new Set(input.ids)].filter((x) => typeof x === "string" && x !== "");
   if (ids.length === 0 || ids.length > 500) return { error: "Choose at least one deposit." };
   const supabase = await createClient();
@@ -1113,6 +1152,8 @@ export async function markDepositsNotDues(input: { ids: string[] }) {
 
 /** Takes a payer off the "never dues" list so its deposits can appear in Needs you again. Board admin only (RLS). */
 export async function removeIgnoredPayer(id: string) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { data, error } = await supabase.from("dues_deposit_ignores").delete().eq("id", id).not("pattern", "is", null).select("id");
   if (error) return { error: friendly(error) };
@@ -1128,6 +1169,8 @@ export async function removeIgnoredPayer(id: string) {
 // ---------------------------------------------------------------------------
 
 export async function setAutoCharge(enabled: boolean) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
   if (!associationId) return { error: "No association is visible to you." };
@@ -1143,6 +1186,8 @@ export async function setAutoCharge(enabled: boolean) {
 }
 
 export async function setAutoMatch(enabled: boolean) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
   if (!associationId) return { error: "No association is visible to you." };
@@ -1158,6 +1203,8 @@ export async function setAutoMatch(enabled: boolean) {
 }
 
 export async function setAutoStatements(enabled: boolean) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
   if (!associationId) return { error: "No association is visible to you." };
@@ -1172,6 +1219,8 @@ export async function setAutoStatements(enabled: boolean) {
 }
 
 export async function undoAutoMatch(logId: string) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { error } = await supabase.rpc("dues_undo_auto_match", { p_log_id: logId });
   if (error) return { error: friendly(error) };
@@ -1183,6 +1232,8 @@ export async function undoAutoMatch(logId: string) {
 }
 
 export async function undoAutoCharge(logId: string) {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const supabase = await createClient();
   const { error } = await supabase.rpc("dues_undo_auto_charge", { p_log_id: logId, p_today: buildingTodayIso() });
   if (error) return { error: friendly(error) };

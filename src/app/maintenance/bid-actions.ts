@@ -30,6 +30,7 @@ import {
   type Ok,
 } from "@/lib/repairs/server";
 import { bidSchema, type BidInput } from "@/lib/repairs/validate";
+import { guardWriteCurrent } from "@/lib/billing/entitlement";
 
 /**
  * Quotes per problem (repairs-spec §8). Walkup records offers; it never
@@ -55,6 +56,8 @@ export async function requestQuotes(
     }>
   | Err
 > {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(ticketId)) return { error: NOT_VISIBLE };
   const seen = new Set<string>();
   const unique = (picks ?? []).filter((p) => isUuid(p?.vendorId) && !seen.has(p.vendorId) && seen.add(p.vendorId));
@@ -138,6 +141,8 @@ export async function requestQuotes(
 
 /** Record a quote, or edit one: a requested bid becomes "Quote in". */
 export async function recordBid(input: BidInput): Promise<Ok<{ bidId: string }> | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const parsed = bidSchema.safeParse(input);
   if (!parsed.success) return { error: firstIssue(parsed.error) };
   const v = parsed.data;
@@ -235,6 +240,8 @@ async function bidRow(bidId: string) {
 
 /** Chooses the contractor and sets the estimate. Walkup doesn't tell them; the go-ahead is the next step. */
 export async function acceptBid(bidId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const { supabase, bid } = await bidRow(bidId);
   if (!bid) return { error: "That quote isn't visible to you." };
   const { error } = await supabase.rpc("accept_ticket_bid", { p_bid_id: bidId });
@@ -245,6 +252,8 @@ export async function acceptBid(bidId: string): Promise<Ok | Err> {
 
 /** "Not chosen". A request that never got a figure becomes "No quote" (the table needs an amount to decline). */
 export async function declineBid(bidId: string, reason: string | null): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const why = reason?.trim() || null;
   if (why && why.length > 300) return { error: "Keep the reason under 300 characters." };
   const { supabase, bid } = await bidRow(bidId);
@@ -264,6 +273,8 @@ export async function declineBid(bidId: string, reason: string | null): Promise<
 
 /** "No quote from them": they didn't quote, or the board stopped waiting. */
 export async function markNoQuote(bidId: string): Promise<Ok | Err> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const { supabase, bid } = await bidRow(bidId);
   if (!bid) return { error: "That quote isn't visible to you." };
   const { data, error } = await supabase
@@ -282,6 +293,8 @@ export async function markNoQuote(bidId: string): Promise<Ok | Err> {
 export async function draftNotChosen(bidId: string): Promise<
   Ok<{ messageId: string; to: string[]; subject: string; body: string; existing: boolean }> | Err
 > {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const { supabase, bid } = await bidRow(bidId);
   if (!bid) return { error: "That quote isn't visible to you." };
   const [{ data: vendors }, { data: tickets }, basics] = await Promise.all([
@@ -331,6 +344,8 @@ async function readQuoteText(supabase: Awaited<ReturnType<typeof createClient>>,
 }
 
 export async function readBidDocument(documentId: string): Promise<ReadResult> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   if (!isUuid(documentId)) return { error: "That document isn't visible to you." };
   const supabase = await createClient();
   const { data: docs } = await supabase
@@ -356,6 +371,8 @@ export async function readBidDocument(documentId: string): Promise<ReadResult> {
 
 /** A quote that came by text message or in an email body. Tax IDs are redacted before the model sees it. */
 export async function readBidText(text: string): Promise<ReadResult> {
+  const readOnly = await guardWriteCurrent();
+  if (readOnly) return readOnly as never;
   const raw = String(text ?? "").trim();
   if (raw.length < BID_TEXT_MIN) return { error: "Paste at least a line of the quote." };
   if (raw.length > BID_TEXT_MAX) return { error: "That's longer than a quote. Paste just the quote." };
