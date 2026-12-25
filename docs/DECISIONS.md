@@ -2575,3 +2575,36 @@ Doug moved Bills from Repairs & Upkeep to Budget & Spending, showed it as "Comin
 - **Automatic work pauses too:** new bank transactions, deposit matching, automatic dues charges and scheduled reminders and statements, because the board can't switch them off meanwhile. Missed charges are added once a plan is chosen.
 - **The switch** is `BILLING_ENFORCE`, copied to the database by the daily billing run.
 - **Part B (more than one building) also approved:** built next, in its own order. In it, a person may be a board admin in one building and an owner in another.
+
+## 71. A record can only link to records in its own building (2026-12-25)
+
+From the security review of Part B. Migration 0121. It does not depend on Part B and can be released before it.
+
+- **The gap:** money functions checked that the caller was on the board, but not that the unit, charge, account or fund they were given was in the same building. Someone who knew another building's random ids could change what its owners owed.
+- **The rule:** one trigger, on every link between two building tables, refuses a row that points into another building. It stops everyone, including scheduled jobs and functions that skip table rules. A test fails if a new link has no such check.
+- **Logins:** nobody can attach a login to a person directly, not even a board admin. Accepting an invite and creating a building are the only ways.
+- **Checked first:** the live database had 174 kinds of links and none crossed buildings, so nothing was repaired. How balances are worked out did not change.
+
+## 72. The chosen building is enforced in the database (2026-12-25)
+
+Part B steps 1 to 3 of `docs/specs/multi-building-and-read-only.md`, migration 0122. Nothing looks different while everyone has one building.
+
+- **Where the choice lives:** on the server, one row per sign-in session (`session_buildings`). With no choice, the person's oldest building. Never from a web address or a form.
+- **One rule, not 88 edits.** The plan said to replace every "first building" lookup. Instead the database shows only the chosen building, on every building table and file, so "the first building" is the chosen one, and a page that forgets to filter still can't see another.
+- **Functions that skip table rules** go through `has_role_in`, `current_person_id` or `owned_unit_ids`, which are narrowed too. A test fails if a new table has no rule or a new function checks no role.
+- **A form opened for one building can't save to another.** Every save says which building its tab was opened for (`src/lib/tab-building.ts`). `current_building()` compares it and refuses the whole request if another is chosen now: "You switched buildings. Nothing was saved." It is only compared, never used to choose. A save that doesn't say is refused for someone with more than one building. This is one check in the database, not one in each of 74 action files. A bank connection remembers the building it began in the same way.
+- **Emails already being sent** can still be recorded as sent or failed after the sender switches. The rest wait until someone resumes them.
+- **Left alone on purpose:** someone with no live role anywhere still sees only their own unit records, in either building. `check_entry_balanced` stays callable: it shows amounts only for an unbalanced entry, which can't be saved, and revoking it once stopped every ledger write (0012).
+- **Steps 4 to 6** (joining a second building, the switcher, billing) are in #73.
+
+## 73. One login can have more than one building (2026-12-25)
+
+Part B steps 4 to 6, migration 0123, after a second security review found no way across buildings.
+
+- **Joining:** an invite adds the building to the login the person already has, and opens it. They must have finished two-step sign-in. Other devices stay where they were. Someone who lost access is told to ask a board admin.
+- **Setting up another:** "Set up another building" under Your account, or in the switcher. The name, address and starting accounts are saved in one step. Two presses make one building.
+- **Which opens first:** the last one chosen in that sign-in, otherwise the one joined first.
+- **Switching** loads the whole app again, so nothing from the last building stays on screen. The header name is the switcher, only for people with two or more, and money pages say where a save goes.
+- **There and back:** each tab also remembers which switch it was opened after, so switching away and back in another tab still blocks an old form (this replaces the plain building check in #72).
+- **Plans:** each building has its own. No second free trial for anyone who has set up a building before, including buildings from before trial emails were kept. Someone who only joined by invite still gets one for the first building they set up.
+- **Known and left:** if someone switches buildings while canceling an online payment at Stripe, that unit's next online payment can wait up to 40 minutes. No money goes astray.

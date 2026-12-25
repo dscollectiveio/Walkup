@@ -124,6 +124,23 @@ describe("email reminders and statements (0055)", () => {
     await db.close();
   });
 
+  it("records a claimed email after its sender switches to another building, and for nobody else (0122)", async () => {
+    await q(`insert into public.persons (id, association_id, full_name, auth_user_id) values ('eeee0000-0000-0000-0000-0000000000c2', '${f.hoyne}', 'Cy Ferreira', '${f.cyUser}')`);
+    await q(`insert into public.role_grants (association_id, person_id, role, granted_on) values ('${f.hoyne}', 'eeee0000-0000-0000-0000-0000000000c2', 'board_admin', current_date)`);
+    await q(`update public.associations set created_at = now() - interval '1 day' where id = '${f.damen}'`);
+    const b = await prepare("dues_reminder", [f.unit2]);
+    await approve(b);
+    const c = (await claim(b)).rows[0];
+    const mark = (user: string, token: string) =>
+      asUser(db, user, () => db.query(`select public.email_mark_sent($1::uuid, $2::uuid, 'prov-switch', 'Subject')`, [c.outbox_id, token]), { sessionId: "switched" });
+    await asUser(db, f.cyUser, () => db.query("select public.choose_building($1)", [f.hoyne]), { sessionId: "switched" });
+    expect((await fail(mark(f.cyUser, f.unit2))).code).toBe("42501");
+    expect((await fail(mark(MEL_USER, c.claim_token))).code).toBe("42501");
+    expect((await fail(mark(HOYNE_BOARD_USER, c.claim_token))).code).toBe("42501");
+    await mark(f.cyUser, c.claim_token);
+    expect((await outbox(b))[0].status).toBe("sent");
+  });
+
   // ------------------------------------------------------------------ settings and approval
 
   describe("settings and approval", () => {

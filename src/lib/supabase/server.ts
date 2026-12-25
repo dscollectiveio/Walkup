@@ -1,7 +1,8 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { READ_ONLY_COOKIE, isReadOnlyRefusal } from "@/lib/billing/read-only-paths";
+import { BUILDING_HEADER, SWITCHED_COOKIE, isSwitchedRefusal } from "@/lib/tab-building";
 
 /**
  * Supabase client for Server Components and Server Actions.
@@ -17,6 +18,8 @@ import { READ_ONLY_COOKIE, isReadOnlyRefusal } from "@/lib/billing/read-only-pat
  */
 export async function createClient() {
   const cookieStore = await cookies();
+  // Only on a save: the building the tab was opened for (src/proxy.ts). The database refuses it if another is chosen now.
+  const building = (await headers()).get(BUILDING_HEADER);
 
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -26,10 +29,14 @@ export async function createClient() {
         // When the database refuses a change because the building is read-only (0120), tell the banner, whatever words the
         // screen itself uses. A page that is only being read can't set a cookie, and doesn't need to.
         fetch: async (input, init) => {
-          const res = await fetch(input, init);
-          if (res.status >= 400 && isReadOnlyRefusal(await res.clone().text().catch(() => ""))) {
+          const sent = new Headers(init?.headers);
+          if (building) sent.set(BUILDING_HEADER, building);
+          const res = await fetch(input, building ? { ...init, headers: sent } : init);
+          if (res.status >= 400) {
+            const body = await res.clone().text().catch(() => "");
+            const cookie = isReadOnlyRefusal(body) ? READ_ONLY_COOKIE : isSwitchedRefusal(body) ? SWITCHED_COOKIE : null;
             try {
-              cookieStore.set(READ_ONLY_COOKIE, String(Date.now()), { maxAge: 1, httpOnly: true, sameSite: "lax", path: "/" });
+              if (cookie) cookieStore.set(cookie, String(Date.now()), { maxAge: 1, httpOnly: true, sameSite: "lax", path: "/" });
             } catch {}
           }
           return res;

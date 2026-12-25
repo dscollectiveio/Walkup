@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { CircleHelp, LogOut, Menu, ShieldCheck, X } from "lucide-react";
 import { pageTitleFor, type NavRole } from "./config";
 import { setDrawerOpen, useSidebarState } from "./sidebar-state";
+import { BuildingSwitcher, type MyBuilding } from "@/components/building-switcher";
 import { START_TOUR_EVENT } from "@/components/tour/app-tour";
 
 const HELP: { title: string; body: string }[] = [
@@ -43,6 +44,8 @@ export function TopBar({
   signOutAction,
   role = null,
   platformAdmin = false,
+  buildings = [],
+  buildingId = null,
 }: {
   associationName: string | null;
   userName: string | null;
@@ -52,12 +55,17 @@ export function TopBar({
   role?: NavRole | null;
   /** The company owner only: a link to the platform admin pages. */
   platformAdmin?: boolean;
+  /** Every building this person has a role in; two or more turns the name into a switcher. */
+  buildings?: MyBuilding[];
+  buildingId?: string | null;
 }) {
   const pathname = usePathname();
   const { phone } = useSidebarState();
   const helpRef = useRef<HTMLDialogElement>(null);
   const page = pageTitleFor(pathname, role);
   const shownName = userName ?? userEmail;
+  // On a phone the building's name gets the room, since it is also the switcher.
+  const switches = buildings.length > 1 && Boolean(buildingId);
   // Initials for the profile circle: first letters of the first and last name, else the email's first two.
   const initials = (() => {
     const parts = (userName ?? "").trim().split(/\s+/).filter(Boolean);
@@ -81,15 +89,19 @@ export function TopBar({
       ) : null}
 
       <div className="flex min-w-0 items-baseline gap-2">
-        <span className="truncate text-[15px] font-semibold text-paper" title={userEmail}>
-          {associationName ?? "Walkup"}
-        </span>
+        {switches && buildingId ? (
+          <BuildingSwitcher buildings={buildings} currentId={buildingId} name={associationName ?? "Your building"} />
+        ) : (
+          <span className="truncate text-[15px] font-semibold text-paper" title={userEmail}>
+            {associationName ?? "Walkup"}
+          </span>
+        )}
         {page ? (
           <>
-            <span aria-hidden="true" className="text-ondark-mute">
+            <span aria-hidden="true" className={`text-ondark-mute ${switches ? "max-sm:hidden" : ""}`}>
               ·
             </span>
-            <span className="truncate text-[13px] text-ondark-mute">{page}</span>
+            <span className={`truncate text-[13px] text-ondark-mute ${switches ? "max-sm:hidden" : ""}`}>{page}</span>
           </>
         ) : null}
       </div>

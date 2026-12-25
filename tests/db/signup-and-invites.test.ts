@@ -232,7 +232,7 @@ describe("signup and invites (0027)", () => {
       await asUser(db, f.adaUser, async () => {
         await expect(
           db.query(`select public.redeem_invite($1, $2)`, [invite.token, "Ada Again"]),
-        ).rejects.toThrow(/already belongs to a building/i);
+        ).rejects.toThrow(/already belong to this building/i);
       });
     });
   });

@@ -152,7 +152,8 @@ export async function runSender(opts: {
         const id = (parsed.parsed.data as { announcement_id: string }).announcement_id;
         const a = await deps.loadAnnouncement(id);
         if (!a) {
-          await markFailed(row, "The announcement is no longer available.", false);
+          // Tried again later: it can also be out of reach because the sender switched buildings.
+          await markFailed(row, "The announcement is no longer available.", true);
           continue;
         }
         extra = { announcement: a };

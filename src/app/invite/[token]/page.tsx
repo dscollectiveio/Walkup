@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { Lockup } from "@/components/mark";
 import { InviteSignupForm } from "./invite-signup-form";
@@ -10,9 +11,8 @@ export const dynamic = "force-dynamic";
  *  - no session yet: sign up (the invite token rides along, see signUp() in
  *    login/actions.ts and the PENDING_INVITE_COOKIE it sets).
  *  - signed in, MFA-verified, no persons row anywhere: redeem this invite.
- *  - signed in and already belongs to a building: nothing to do here — the
- *    one-account-one-association rule (DECISIONS #11's posture, carried
- *    forward in 0027) means this invite isn't for this account.
+ *  - signed in and already in another building: this one is added to the same
+ *    login (DECISIONS #73), and the page switches to it.
  *
  * Deliberately does not preview which building/role the invite is for before
  * redemption — invites_select requires is_board(), which a recipient isn't
@@ -37,6 +37,10 @@ export default async function InvitePage({
           Create an account to join. It only takes a minute.
         </p>
         <InviteSignupForm token={token} />
+        <p className="mt-6 text-[13px] text-mute">
+          Already use Walkup?{" "}
+          <Link href="/login" className="text-ink underline underline-offset-2">Sign in</Link>, then open this link again.
+        </p>
       </div>
     );
   }
@@ -44,29 +48,15 @@ export default async function InvitePage({
   const supabase = await createClient();
   const { data: existing } = await supabase
     .from("persons")
-    .select("id")
+    .select("full_name")
     .eq("auth_user_id", user.id)
     .limit(1);
 
-  if (existing && existing.length > 0) {
-    return (
-      <div className="mx-auto max-w-sm py-16">
-        <Lockup />
-        <h1 className="mt-4 text-[20px] font-bold tracking-tight text-ink">
-          This email is already used with another building
-        </h1>
-        <p className="mt-2 text-mute">
-          Each Walkup login is tied to one building for now. Sign up with a
-          different email to accept this invite, or ask whoever sent it to add
-          you to your existing building instead.
-        </p>
-      </div>
-    );
-  }
-
   // The name the board has on file, only when this login's email is the one on that record (my_invite, 0119).
   const { data: mine } = await supabase.rpc("my_invite", { p_token: token });
-  const knownName = (mine as { full_name?: string } | null)?.full_name?.trim() || null;
+  const adding = Boolean(existing?.length);
+  // Someone who already uses Walkup joins under the name they have.
+  const knownName = (mine as { full_name?: string } | null)?.full_name?.trim() || (existing?.[0]?.full_name as string | undefined)?.trim() || null;
 
   return (
     <div className="mx-auto max-w-sm py-16">
@@ -74,7 +64,7 @@ export default async function InvitePage({
       <h1 className="mt-4 text-[20px] font-bold tracking-tight text-ink">
         Join this building
       </h1>
-      <p className="mt-2 text-mute">{knownName ? "The board already has your details." : "One more step: confirm your name."}</p>
+      <p className="mt-2 text-mute">{adding ? "It is added to the login you already have. Your other building stays as it is, and you can switch between them at the top of the page." : knownName ? "The board already has your details." : "One more step: confirm your name."}</p>
       <RedeemInviteForm token={token} knownName={knownName} />
     </div>
   );

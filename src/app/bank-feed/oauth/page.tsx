@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { connectBank, reconnectBank } from "../actions";
 import { takeLinkTokenForOAuth } from "../oauth-link-token";
+import { resumeTabBuilding } from "@/lib/tab-building";
 
 /**
  * Where an OAuth institution (most large US banks in production) sends the
@@ -24,7 +25,12 @@ export default function BankFeedOAuthPage() {
     // Wrapped in a resolved promise, matching the pattern already used in
     // connect-bank-button.tsx — reading localStorage only client-side, but
     // without setState synchronously inside the effect body.
-    Promise.resolve().then(() => setStash(takeLinkTokenForOAuth()));
+    Promise.resolve().then(() => {
+      const taken = takeLinkTokenForOAuth();
+      // If another building was chosen during the trip, the connection is refused instead of landing there.
+      resumeTabBuilding(taken?.building ?? null);
+      setStash(taken);
+    });
   }, []);
 
   if (stash === undefined) return null;

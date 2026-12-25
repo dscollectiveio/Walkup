@@ -108,9 +108,13 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         return <PrivacyTab viewer={viewer!} />;
       default: {
         // Your own phone and address, from person_contact_details (0082): you may always read your own row.
-        const { data } = await supabase.from("person_contact_details").select("phone, mailing_address").eq("person_id", viewer!.personId).limit(1);
+        const [{ data }, { data: mine }] = await Promise.all([
+          supabase.from("person_contact_details").select("phone, mailing_address").eq("person_id", viewer!.personId).limit(1),
+          supabase.rpc("my_buildings"),
+        ]);
+        const buildings = (Array.isArray(mine) ? (mine as { name: string }[]) : []).map((b) => b.name);
         const person = data?.[0] as { phone: string | null; mailing_address: string | null } | undefined;
-        return <ProfileTab viewer={viewer!} email={email} phone={person?.phone ?? ""} mailingAddress={person?.mailing_address ?? ""} />;
+        return <ProfileTab viewer={viewer!} email={email} phone={person?.phone ?? ""} mailingAddress={person?.mailing_address ?? ""} buildings={buildings} />;
       }
     }
   }

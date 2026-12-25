@@ -15,11 +15,14 @@ export function ProfileTab({
   email,
   phone,
   mailingAddress,
+  buildings,
 }: {
   viewer: Viewer;
   email: string;
   phone: string;
   mailingAddress: string;
+  /** Names of every building this login has a role in. */
+  buildings: string[];
 }) {
   const contact = viewer.boardContact;
   return (
@@ -47,6 +50,16 @@ export function ProfileTab({
         <div className="mt-5 border-t border-line pt-5">
           <ProfileForm name={viewer.fullName ?? ""} phone={phone} mailingAddress={mailingAddress} />
         </div>
+      </Card>
+      <Card navy title="Your buildings">
+        <p className="text-[14px] text-ink">{buildings.length > 1 ? buildings.join(", ") : viewer.associationName}</p>
+        <p className="mt-1 text-[13px] text-mute">
+          {buildings.length > 1 ? "Switch between them from the building name at the top of the page. " : "One login can run more than one building. "}
+          Each has its own books, owners and plan.
+        </p>
+        <Link href="/buildings/new" className={`${linkClass} mt-2 inline-flex min-h-[44px] items-center text-[13px]`}>
+          Set up another building
+        </Link>
       </Card>
 
       <Card navy title={viewer.roles.length === 1 ? "Your role" : "Your roles"} hint={`What you can do in ${viewer.associationName}.`}>

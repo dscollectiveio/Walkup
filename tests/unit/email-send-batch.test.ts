@@ -209,7 +209,7 @@ describe("runSender", () => {
     expect(named(bad.calls, "email_mark_failed")[0].args).toMatchObject({ p_error: "Could not build the statement PDF.", p_retryable: true });
   });
 
-  it("loads the announcement text, and fails if it is gone", async () => {
+  it("loads the announcement text, and is tried again later if it is out of reach (the sender may have switched buildings)", async () => {
     const ann = row({ kind: "announcement", template_key: "announcement", facts: { announcement_id: "aaaa1111-0000-0000-0000-000000000009" } });
     const ok = harness({ batches: [[ann]], announcement: { title: "Water off", body: "Tuesday.", hasAttachment: false } });
     await runSender({ batchId: "B", deps: ok.deps, config, site });
@@ -217,7 +217,7 @@ describe("runSender", () => {
     const gone = harness({ batches: [[row({ kind: "announcement", template_key: "announcement", facts: { announcement_id: "aaaa1111-0000-0000-0000-000000000009" } })]] });
     await runSender({ batchId: "B", deps: gone.deps, config, site });
     expect(gone.sent).toHaveLength(0);
-    expect(named(gone.calls, "email_mark_failed")[0].args.p_retryable).toBe(false);
+    expect(named(gone.calls, "email_mark_failed")[0].args.p_retryable).toBe(true);
   });
 
   it("falls back to The board and there when the names are empty", async () => {

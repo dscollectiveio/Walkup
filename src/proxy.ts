@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
 import { buildCsp, newNonce } from "@/lib/security/csp";
+import { BUILDING_HEADER, buildingClaim } from "@/lib/tab-building";
 
 /**
  * Runs before every rendered route. Gives the request a CSP nonce, refreshes
@@ -22,6 +23,13 @@ export async function proxy(request: NextRequest) {
   // own scripts; the layout reads x-nonce for the two inline ones.
   request.headers.set("x-nonce", nonce);
   request.headers.set("content-security-policy", csp);
+
+  // A save carries the building its tab was opened for, and the database compares it (DECISIONS #72). Reading never does.
+  if (request.method === "POST" && !request.nextUrl.pathname.startsWith("/api/")) {
+    request.headers.set(BUILDING_HEADER, buildingClaim(request.headers.get(BUILDING_HEADER)));
+  } else {
+    request.headers.delete(BUILDING_HEADER);
+  }
 
   const response = await updateSession(request);
   response.headers.set("content-security-policy", csp);

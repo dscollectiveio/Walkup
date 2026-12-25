@@ -1,11 +1,14 @@
 "use client";
 
 import { useActionState } from "react";
+import { OpenBuilding } from "@/components/building-switcher";
 import { redeemInvite } from "./actions";
 import { btnPrimary } from "@/components/repairs/styles";
 
 export function RedeemInviteForm({ token, knownName }: { token: string; knownName: string | null }) {
   const [state, action, pending] = useActionState(redeemInvite, null);
+
+  if (state && "joined" in state) return <OpenBuilding id={state.joined} />;
 
   return (
     <form action={action} className="mt-8 space-y-4">

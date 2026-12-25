@@ -12,7 +12,7 @@ const OPEN = [
   "billing_accounts", "billing_comps", "billing_notice_deliveries", "billing_notices", "billing_refund_requests", "billing_webhook_events", "board_positions",
   "building_emergency_contacts", "building_emergency_info", "contractor_search_cache", "email_log", "email_outbox", "email_preferences", "email_suppressions",
   "google_api_calls", "invites", "online_dues_payments", "owner_document_notices", "person_contact_details", "persons", "platform_admin_notes",
-  "platform_signup_alerts", "repairs_seen", "role_grants", "saved_views", "stripe_connect_events", "stripe_payouts", "unit_owners", "unit_property_managers",
+  "platform_signup_alerts", "repairs_seen", "role_grants", "saved_views", "session_buildings", "stripe_connect_events", "stripe_payouts", "unit_owners", "unit_property_managers",
 ];
 
 describe("read-only mode (0120)", () => {

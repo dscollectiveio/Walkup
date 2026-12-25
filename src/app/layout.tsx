@@ -10,6 +10,8 @@ import Link from "next/link";
 import { Sidebar } from "@/components/sidebar/sidebar";
 import { AppFrame } from "@/components/app-frame";
 import { ReadOnlyBanner } from "@/components/read-only-banner";
+import { SavingTo, type MyBuilding } from "@/components/building-switcher";
+import { SwitchedBuilding, TabBuilding } from "@/components/tab-building";
 import { READ_ONLY_COOKIE } from "@/lib/billing/read-only-paths";
 import { DropdownDismiss } from "@/components/dropdown-dismiss";
 import { TopBar } from "@/components/sidebar/top-bar";
@@ -84,12 +86,18 @@ export default async function RootLayout({
   let accessEnded = false;
   let platformAdmin = false;
   let readOnly = false;
+  // The building this page is for; undefined when it couldn't be read.
+  let buildingId: string | null | undefined = null;
+  let switched = false;
+  let buildings: MyBuilding[] = [];
+  // What this tab sends back with each save: the building, and which switch it was opened after.
+  let openedFor: string | null | undefined = null;
 
   if (showChrome && user) {
     // Lightweight queries the sidebar needs on every page: the association
     // name for the lockup, and how many bank transactions still need a
     // category (RLS hides these from owners, so their count is simply 0).
-    const [{ data: associations }, { count: needsCount }, { data: me }, { data: myGrants }, { data: isPlatformAdmin }] = await Promise.all([
+    const [{ data: associations, error: associationsError }, { count: needsCount }, { data: me }, { data: myGrants }, { data: isPlatformAdmin }, { data: mine }] = await Promise.all([
       supabase.from("associations").select("id, display_name, state_code").limit(1),
       supabase
         .from("bank_transactions")
@@ -109,8 +117,17 @@ export default async function RootLayout({
         .is("revoked_at", null),
       // Only the company owner gets the Platform admin link (also needs two-step sign-in; the pages check again).
       supabase.rpc("is_platform_admin"),
+      // For the switcher. An error (before migration 0123) reads as one building.
+      supabase.rpc("my_buildings"),
     ]);
+    // A save from a tab opened for another building: nothing on this page can be read either, so say why.
+    // Not over the two-step pages (they may be showing recovery codes that appear only once) or an invite that is opening its new building.
+    const path = (await headers()).get("x-walkup-path") ?? "";
+    switched = associationsError?.hint === "switched_building" && !["/account/mfa", "/login", "/invite"].some((p) => path.startsWith(p));
+    buildingId = associationsError ? undefined : ((associations?.[0]?.id as string | undefined) ?? null);
     platformAdmin = isPlatformAdmin === true;
+    buildings = Array.isArray(mine) ? (mine as MyBuilding[]) : [];
+    openedFor = (mine as { opened_for?: string }[] | null)?.[0]?.opened_for ?? buildingId;
     associationName = associations?.[0]?.display_name ?? null;
     stateCode = (associations?.[0]?.state_code as string | undefined) ?? null;
     userName = me?.[0]?.full_name ?? null;
@@ -145,6 +162,7 @@ export default async function RootLayout({
     <html
       lang="en"
       data-sidebar={sidebarMode}
+      data-building={openedFor ?? undefined}
       className={outfit.variable}
       suppressHydrationWarning
     >
@@ -153,6 +171,7 @@ export default async function RootLayout({
       </head>
       <body className="min-h-screen bg-bone text-ink antialiased">
         <DropdownDismiss />
+        <TabBuilding id={openedFor} />
         <AppFrame
           signedIn={Boolean(user)}
           sidebar={
@@ -181,6 +200,8 @@ export default async function RootLayout({
               signOutAction={signOut}
               role={tourRole}
               platformAdmin={platformAdmin}
+              buildings={buildings}
+              buildingId={buildingId ?? null}
             />
             ) : null
           }
@@ -202,7 +223,8 @@ export default async function RootLayout({
           }
         >
           {readOnly && !accessEnded ? <ReadOnlyBanner canChoosePlan={tourRole === "board_admin"} refusedAt={(await cookies()).get(READ_ONLY_COOKIE)?.value ?? null} /> : null}
-          {accessEnded ? <AccessEnded signOutAction={signOut} /> : children}
+          {buildings.length > 1 && associationName && !switched ? <SavingTo name={associationName} /> : null}
+          {switched ? <SwitchedBuilding /> : accessEnded ? <AccessEnded signOutAction={signOut} /> : children}
         </AppFrame>
       </body>
     </html>
