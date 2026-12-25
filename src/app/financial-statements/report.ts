@@ -21,7 +21,11 @@ export interface Report {
   compare: boolean;
   /** A period with nothing posted: shown blank, never as zeros. */
   blank: boolean[];
+  /** The bank is connected but no one has confirmed what the books started with. */
+  startingBalanceOpen: boolean;
 }
+
+export const STARTING_BALANCE_NOTE = "Starting balance not confirmed.";
 
 /** The last column for a row of per-period amounts: the sum, or the difference when comparing. Null when it can't be worked out. */
 export function lastColumn(report: Pick<Report, "compare" | "blank">, amounts: number[]): number | null {
@@ -50,6 +54,7 @@ export function buildReport(statements: Statement[], opts: { compare?: boolean; 
     incomeTotals: periods.map((p) => p.totalIncome),
     expenseTotals: periods.map((p) => p.totalExpenses),
     netTotals: periods.map((p) => p.netIncome),
+    startingBalanceOpen: periods.some((p) => p.startingBalanceOpen),
   };
 }
 
@@ -115,6 +120,7 @@ export function emailDraft(report: Report, mode: ReportMode, opts: { attached?: 
   if (mode === "full") block("INCOME", report.income);
   block("EXPENSES", report.expenses);
 
+  if (report.startingBalanceOpen) out.push(STARTING_BALANCE_NOTE, "");
   out.push(
     rule,
     "Prepared with Walkup from posted bank transactions.",

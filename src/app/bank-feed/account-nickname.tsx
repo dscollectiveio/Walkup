@@ -32,7 +32,9 @@ export function AccountNickname({
   const cancelled = useRef(false);
 
   function commit(value: string) {
-    const next = value.trim() || null;
+    // The box opens with the bank's own name in it; leaving that as it is means no nickname.
+    const typed = value.trim();
+    const next = typed && typed !== bankName.slice(0, 40).trim() ? typed : null;
     setEditing(false);
     if (next === saved) return;
     const prev = saved;
@@ -57,7 +59,7 @@ export function AccountNickname({
         <input
           ref={input}
           autoFocus
-          defaultValue={saved ?? ""}
+          defaultValue={saved ?? bankName.slice(0, 40)}
           maxLength={40}
           placeholder={bankName}
           aria-label={`Nickname for ${bankName}`}

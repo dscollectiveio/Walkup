@@ -42,9 +42,6 @@ export interface Reminder {
 
 export type ReminderRail = "bad" | "warning" | "neutral";
 
-/** Board admins re-review who holds access at least this often (0037). */
-export const ACCESS_REVIEW_INTERVAL_DAYS = 90;
-
 export function daysUntil(due: Date, today: Date): number {
   return Math.max(0, Math.ceil((due.getTime() - today.getTime()) / 86400000));
 }
@@ -212,11 +209,6 @@ interface ReminderInputs {
   upcomingChargeDates: string[]; // due_on of open/partial charges after today
   today: Date;
   /**
-   * Board admins only: when the last access review was recorded (null =
-   * never). Omit for everyone else — the reminder is theirs to act on.
-   */
-  lastAccessReviewAt?: string | null;
-  /**
    * Every open tax deadline for the filing year (lib/tax/deadlines, via
    * homeTaxDeadlines). Dated ones become rows — the 1099s grouped into one —
    * and their milestones inside the horizon become nudges.
@@ -231,7 +223,6 @@ export function assembleReminders({
   policies,
   upcomingChargeDates,
   today,
-  lastAccessReviewAt,
   taxDeadlines = [],
   contractorsMissingW9 = 0,
   quoteRequests = [],
@@ -276,7 +267,7 @@ export function assembleReminders({
     });
   }
   // The board's own lead time (renewal_reminder_days, per policy) is when to
-  // start shopping; overdue reads as today, like the access review below. A
+  // start shopping; overdue reads as today. A
   // policy whose renewal is already saved has nothing left to shop for.
   // Policies renewing the same day with the same lead time share one reminder.
   const shopping = new Map<string, { due: Date; renews: Date; kinds: string[] }>();
@@ -446,25 +437,6 @@ export function assembleReminders({
       due: dec1 < today ? today : dec1,
       href: "/repairs?view=contractors",
     });
-  }
-
-  if (lastAccessReviewAt !== undefined) {
-    // Calendar days, not 90×24h — the latter drifts an hour across a DST
-    // change and can land on the previous date.
-    const last = lastAccessReviewAt ? new Date(lastAccessReviewAt) : null;
-    const next = last
-      ? new Date(last.getFullYear(), last.getMonth(), last.getDate() + ACCESS_REVIEW_INTERVAL_DAYS)
-      : today;
-    // Overdue reads as due today rather than dropping off the list.
-    const due = next < today ? today : next;
-    if (due <= horizon) {
-      reminders.push({
-        name: lastAccessReviewAt ? "Access review" : "First access review",
-        kind: "Confirm who can see the books",
-        due,
-        href: "/building",
-      });
-    }
   }
 
   return reminders.sort((a, b) => a.due.getTime() - b.due.getTime());

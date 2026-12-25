@@ -644,7 +644,7 @@ export const CATEGORIES: Category[] = [
         details: [
           "Invite by link as board admin, board member, accountant, property manager, attorney, observer or owner",
           "A link for anyone but an owner works only for the email it was made for, and ends in 3 days",
-          "Accountant and outside-helper access ends on its own after 90 days unless a board admin renews it",
+          "Accountant and property manager access ends on its own after 90 days unless a board admin renews it",
           "Unlimited board seats on every plan",
         ],
         who: ["board"],
@@ -765,7 +765,8 @@ export const CATEGORIES: Category[] = [
         name: "Two-step sign-in for everyone",
         summary: "A password plus a code from your phone, on every account.",
         details: [
-          "Required for every user, and enforced in the database itself",
+          "Needed before anyone sees a building's money or people, and enforced in the database itself",
+          "Skip the code on your own device for 30 days if you choose",
           "Passwords need at least 12 characters",
         ],
         who: ["board", "accountant", "owners"],
@@ -786,10 +787,10 @@ export const CATEGORIES: Category[] = [
       },
       {
         id: "access-reviews",
-        name: "Access reviews",
-        summary: "A regular check that the right people still have access.",
+        name: "Access that ends by itself",
+        summary: "People who have moved on lose access without anyone remembering to do it.",
         details: [
-          "A review every 90 days, with a saved snapshot",
+          "Checked every day",
           "Expired accountants and owners who sold lose access automatically",
         ],
         who: ["board"],

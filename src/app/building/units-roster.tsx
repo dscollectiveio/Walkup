@@ -10,6 +10,8 @@ import { BOARD_UNIT_DOCUMENT_COPY } from "@/lib/owner/unit-documents";
 export interface RosterUnit {
   unit: UnitRecord;
   residents: Resident[];
+  /** The unit has had an earlier owner. */
+  changedHands: boolean;
   share: number | null;
 }
 
@@ -95,6 +97,7 @@ export function UnitsRoster({
           key={r.unit.id}
           unit={r.unit}
           residents={r.residents}
+          changedHands={r.changedHands}
           people={people}
           share={r.share}
           canEdit={canEdit}

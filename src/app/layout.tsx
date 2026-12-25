@@ -118,7 +118,8 @@ export default async function RootLayout({
     );
     // A person with a record but no active role (an accountant whose access ended): one page says so.
     // Only judged on a fully signed-in session, so the grants are readable and the MFA pages are untouched.
-    accessEnded = claimsData?.claims?.aal === "aal2" && Boolean(me?.[0]) && !tourRole;
+    const ended = Boolean(me?.[0]) && !tourRole;
+    accessEnded = ended && (claimsData?.claims?.aal === "aal2" || (await supabase.rpc("session_is_aal2")).data === true);
     const associationId = (associations?.[0]?.id as string | undefined) ?? null;
     if (associationId && tourRole) {
       const [counts, repairs] = await Promise.all([

@@ -49,8 +49,10 @@ const where = z.union([z.literal("shared"), z.guid()], { error: "Choose where th
 export const ticketReportSchema = z.object({
   /** crypto.randomUUID() when the form mounts; a retried submit finds the same ticket. */
   clientKey: z.guid(),
-  title: z.string().trim().min(4, "Give it a short title, at least 4 letters.").max(120, "Keep the title under 120 characters."),
+  /** A few words, or a photo. The title is written from it (lib/repairs/title.ts). */
   description: z.string().trim().max(4000, "Keep the description under 4,000 characters.").optional().transform((v) => v || null),
+  /** Photos upload once the problem exists; this only says some are coming. */
+  hasPhotos: z.boolean().optional().transform((v) => v === true),
   /** A unit id or "shared". */
   where,
   location_detail: z.string().trim().max(200, "Keep where it is under 200 characters.").optional().transform((v) => v || null),
@@ -62,6 +64,9 @@ export const ticketReportSchema = z.object({
    * priority as chosen.
    */
   emergencyConfirmed: z.boolean(),
+}).refine((v) => v.hasPhotos || (v.description ?? "").length >= 4, {
+  path: ["description"],
+  error: "Write a few words about it, or add a photo.",
 });
 export type TicketReportInput = z.input<typeof ticketReportSchema>;
 export type TicketReport = z.output<typeof ticketReportSchema>;

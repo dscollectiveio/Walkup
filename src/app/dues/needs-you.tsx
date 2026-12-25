@@ -425,6 +425,8 @@ function DepositGroup({
   const last = rows[rows.length - 1].postedOn;
   const n = rows.length;
   const unit = units.find((u) => u.id === unitId);
+  const suggested = units.find((u) => u.id === common);
+  const why = [...new Set(rows.map((d) => d.reason))];
 
   const postAll = () => {
     setError(null);
@@ -453,6 +455,13 @@ function DepositGroup({
             </span>
           </div>
           <div className="text-[12px] text-mute">{first === last ? day(first) : `${day(first)} to ${day(last)}`}</div>
+          {suggested ? (
+            <div className="text-[12px] text-mute">
+              Looks like <span className="font-medium text-ink">{suggested.label}</span>
+              {suggested.ownerName ? ` (${suggested.ownerName})` : ""}
+              {why.length === 1 && why[0] ? `, ${why[0]}` : ""}.
+            </div>
+          ) : null}
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <select value={unitId} onChange={(e) => setUnitId(e.target.value)} aria-label={`Unit for ${item.payer}`} className={`${unitSelect} w-full sm:w-auto`}>

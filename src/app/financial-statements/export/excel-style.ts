@@ -164,5 +164,5 @@ export function footnote(ws: ExcelJS.Worksheet, lastCol: number, text: string) {
   row.getCell(1).alignment = { indent: 1 };
 }
 
-export const preparedNote = () =>
-  `Prepared with Walkup from posted bank transactions on ${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}.`;
+export const preparedNote = (startingBalanceOpen = false) =>
+  `${startingBalanceOpen ? "Starting balance not confirmed. " : ""}Prepared with Walkup from posted bank transactions on ${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}.`;

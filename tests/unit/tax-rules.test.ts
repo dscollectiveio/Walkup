@@ -223,7 +223,7 @@ describe("determineForms", () => {
     expect(nec[0].warnings).toEqual(["Get a W-9 from Damen Plumbing before preparing their 1099."]);
   });
 
-  it("decides Form 1096 from how the association files 1099s: paper → required, electronic → not required, unknown → ask your CPA", () => {
+  it("decides Form 1096 from how the association files 1099s: paper → required, electronic → not required, unknown → only if mailed on paper", () => {
     const contractors = [{ vendorId: "a", name: "Damen Plumbing", totalCents: 600_00, w9OnFile: true }];
     const f1096 = (informationReturnsFiling: "paper" | "electronic" | null) =>
       determineForms(input({ contractors, association: { stateCode: "IL", incorporatedOn: "2004-03-11", ein: null, informationReturnsFiling } })).find(
@@ -237,7 +237,7 @@ describe("determineForms", () => {
     expect(electronic.reason).toContain("paper");
     const unknown = f1096(null);
     expect(unknown.determination).toBe("ask_cpa");
-    expect(unknown.reason).toContain("ask your CPA");
+    expect(unknown.reason).toContain("Only if you mail your 1099s on paper");
     expect(unknown.name).toBe("Form 1096");
     for (const f of [paper, electronic, unknown]) expect(f.determination).not.toBe("optional");
     // An association that hasn't said yet is treated the same as one that said nothing.

@@ -5,10 +5,10 @@ import { ProfileForm } from "@/app/owner/profile/profile-form";
 import { ROLE_WORDS, dtClass, ddClass, linkClass } from "./shared";
 
 /**
- * Profile: the person's record and what their roles let them do. Name and
- * email are the board's record (owner-portal-spec 6.8), so a board member
- * fixes them under Building & Owners and anyone else asks the board; phone and
- * mailing address are the person's own to change here.
+ * Profile: the person's record and what their roles let them do. Email is
+ * the board's record (owner-portal-spec 6.8), so a board member fixes it under
+ * Building & Owners and anyone else asks the board; name, phone and mailing
+ * address are the person's own to change here.
  */
 export function ProfileTab({
   viewer,
@@ -24,12 +24,8 @@ export function ProfileTab({
   const contact = viewer.boardContact;
   return (
     <>
-      <Card navy title="Your details" hint="Name and email are how the board knows you. Phone and address are yours to keep current.">
+      <Card navy title="Your details" hint="Your name, phone and address are yours to keep current. The board changes your email, since you sign in with it.">
         <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-          <div>
-            <dt className={dtClass}>Name</dt>
-            <dd className={ddClass}>{viewer.fullName || "Not on file"}</dd>
-          </div>
           <div>
             <dt className={dtClass}>Email</dt>
             <dd className={`${ddClass} break-all`}>{email || "Not on file"}</dd>
@@ -38,18 +34,18 @@ export function ProfileTab({
         <p className="mt-3 text-[12px] text-mute">
           {viewer.isBoard ? (
             <>
-              Name or email wrong? Edit yourself under{" "}
+              Email wrong? Edit yourself under{" "}
               <Link href="/building" className={linkClass}>
                 Building & Owners
               </Link>
               .
             </>
           ) : (
-            <>Name or email wrong? Ask {contact.name ?? "the board"} to change it.</>
+            <>Email wrong? Ask {contact.name ?? "the board"} to change it.</>
           )}
         </p>
         <div className="mt-5 border-t border-line pt-5">
-          <ProfileForm phone={phone} mailingAddress={mailingAddress} />
+          <ProfileForm name={viewer.fullName ?? ""} phone={phone} mailingAddress={mailingAddress} />
         </div>
       </Card>
 

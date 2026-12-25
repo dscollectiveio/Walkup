@@ -20,18 +20,22 @@ export const APP_ROLES = [
 
 export type AppRole = (typeof APP_ROLES)[number];
 
-/** People invited from outside the building and the board. Their access always has an end date. */
+/** People invited from outside the building and the board. */
 export const OUTSIDE_ROLES = ["property_manager", "attorney", "observer"] as const;
 export type OutsideRole = (typeof OUTSIDE_ROLES)[number];
 
-/** Roles whose access ends by itself unless a board admin renews it: the accountant and the outside roles. */
-export const TIMED_ROLES = ["accountant", ...OUTSIDE_ROLES] as const;
+/**
+ * Roles whose access ends by itself unless a board admin renews it: the two that can add or change things. Helpers who
+ * can only look (attorney, observer) have no end date (0119); a board admin can remove them any time.
+ */
+export const TIMED_ROLES = ["accountant", "property_manager"] as const;
 
 /** How long a timed role lasts from the day it is given or renewed. */
 export const TIMED_ACCESS_DAYS = 90;
 
-/** An invite for any role but owner expires after this many days (0075). */
-export const STAFF_INVITE_DAYS = 3;
+/** An invite for any role but owner expires after this many days, an owner's after twice that (0119). */
+export const STAFF_INVITE_DAYS = 7;
+export const OWNER_INVITE_DAYS = 14;
 
 export function isAppRole(value: unknown): value is AppRole {
   return typeof value === "string" && (APP_ROLES as readonly string[]).includes(value);
@@ -56,7 +60,7 @@ export function topRole(roles: readonly string[]): AppRole | null {
 }
 
 /**
- * The end date for a role given today: 90 days out for the accountant and the outside roles, null for
+ * The end date for a role given today: 90 days out for the accountant and the property manager, null for
  * everyone else. `from` is a yyyy-mm-dd string or a Date; the answer is yyyy-mm-dd.
  */
 export function endDateFor(role: string, from: Date | string = new Date()): string | null {
@@ -89,8 +93,8 @@ export const ROLE_HINT: Record<AppRole, string> = {
   board_member: "full read, limited write",
   accountant: "financials, expires after 90 days",
   property_manager: "repairs, units and people, read-only elsewhere, expires after 90 days",
-  attorney: "only the legal documents you share, expires after 90 days",
-  observer: "what an owner sees plus the finances summary, expires after 90 days",
+  attorney: "only the legal documents you share, read-only",
+  observer: "what an owner sees plus the finances summary, read-only",
   owner: "read-only, own unit",
 };
 

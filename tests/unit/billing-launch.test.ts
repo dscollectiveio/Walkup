@@ -11,8 +11,8 @@ describe("public pricing wording switches by itself when paid plans go live", ()
 
   it("promises early access before launch and the 14-day trial after", () => {
     expect(pricingWords(false).heroNote).toMatch(/^Free during early access/);
-    expect(pricingWords(true).heroNote).toMatch(/^14-day free trial/);
-    expect(pricingWords(true).signupSubtitle).toMatch(/14 days/);
+    expect(pricingWords(true).heroNote).toMatch(/^30-day free trial/);
+    expect(pricingWords(true).signupSubtitle).toMatch(/30 days/);
   });
 
   it("never uses an em dash in either version", () => {

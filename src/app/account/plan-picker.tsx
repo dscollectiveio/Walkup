@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { btnPrimary, errorClass } from "@/components/repairs/styles";
+import { EXTRA_UNIT_CENTS, MAX_SELF_SERVE_UNITS, extraUnits, planMoney, totalCents } from "@/lib/billing/config";
 import { startCheckout, type BillingActionState } from "@/app/billing/actions";
 
 export interface PickerTier {
@@ -38,6 +39,7 @@ export function PlanPicker({
   chargeNote: string;
 }) {
   const [interval, setInterval] = useState<"month" | "year">("month");
+  const more = extraUnits(unitCount);
   const [state, action, pending] = useActionState<BillingActionState | null, FormData>(startCheckout, null);
 
   return (
@@ -94,6 +96,18 @@ export function PlanPicker({
               <p className="min-h-[18px] text-[12px] text-mute">
                 {interval === "year" ? `Instead of $${t.month * 12}. Save $${t.month * 12 - t.year}.` : `Or $${t.year} a year.`}
               </p>
+              {fits ? (
+                <div className="mt-3 border-t border-line pt-3 text-[13px] text-ink">
+                  {more > 0 ? (
+                    <p className="text-[12px] text-mute">
+                      Plus {planMoney(EXTRA_UNIT_CENTS[interval])} for each unit above {MAX_SELF_SERVE_UNITS}: {more} {more === 1 ? "unit" : "units"}, {planMoney(more * EXTRA_UNIT_CENTS[interval])}
+                    </p>
+                  ) : null}
+                  <p className="font-semibold">
+                    Your total: <span className="figures">{planMoney(totalCents(unitCount, interval))}</span> a {interval}
+                  </p>
+                </div>
+              ) : null}
               {fits && canChoose ? (
                 <form action={action} className="mt-4">
                   <input type="hidden" name="interval" value={interval} />

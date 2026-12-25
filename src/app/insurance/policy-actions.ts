@@ -240,6 +240,7 @@ export async function trackPremium(policyId: string, accountId: string): Promise
   if (!isUuid(policyId)) return { error: "That policy was not found." };
   const policy = await loadPolicy(ctx.supabase, policyId);
   if (!policy) return { error: "That policy was not found." };
+  if (!policy.annual_premium || !policy.effective_from) return { error: "Add the premium and start date to the policy first." };
   const s = premiumSchedule(
     {
       annual_premium: policy.annual_premium,

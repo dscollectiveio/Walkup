@@ -432,7 +432,7 @@ export default async function FindPage({
                   email: c.email,
                   website: c.website,
                   ratesText: ratesLine(c.rates),
-                  rating: c.boardRating ?? c.googleRating,
+                  rating: c.googleRating,
                   jobs: c.jobs,
                   boardReviews:
                     c.boardReviews.count > 0 && c.boardReviews.average !== null

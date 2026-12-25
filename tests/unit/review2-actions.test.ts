@@ -53,6 +53,7 @@ vi.mock("@/lib/supabase/server", () => ({
       rpcCalls.push({ name, args });
       if (name === "record_assessment_charge") return { error: opts.rpcError ?? null };
       if (name === "has_role_in" || name === "is_board") return { data: true, error: null };
+      if (name === "prepare_dues_books") return { data: "fy1", error: null };
       return { data: null, error: null };
     },
     auth: { getUser: async () => ({ data: { user: opts.user === undefined ? { id: "u1" } : opts.user } }) },
@@ -80,7 +81,7 @@ describe("21. a late fee is the association's rule, once per unit and period", (
     assessment_charges: existing,
     fiscal_years: [{ id: "fy" }],
     accounts: [{ id: "ar", code: "1200" }, { id: "inc", code: "4020" }],
-    funds: [{ id: "fund" }],
+    funds: [{ id: "fund", kind: "operating" }, { id: "fundr", kind: "reserve" }],
   });
 
   it("ignores the amount the browser sent and posts the rule's", async () => {
@@ -114,14 +115,14 @@ describe("21. a late fee is the association's rule, once per unit and period", (
 describe("26. one person can report only so many problems in a day", () => {
   const input = {
     clientKey: "11111111-1111-4111-8111-111111111111",
-    title: "Radiator is cold",
+    description: "Radiator is cold",
     where: "shared",
     priority: "normal" as const,
     emergencyConfirmed: false,
   };
 
   it("stops at the cap", async () => {
-    opts = { tables: { associations: [{ id: "a1" }], persons: [{ id: "p1" }], tickets: [] }, count: 25 };
+    opts = { tables: { associations: [{ id: "a1" }], persons: [{ id: "p1" }], tickets: [] }, count: 100 };
     const r = await createTicket(input);
     expect("error" in r).toBe(true);
     expect(inserts).toEqual([]);
@@ -130,7 +131,7 @@ describe("26. one person can report only so many problems in a day", () => {
   it("lets a retry of an earlier submit through even at the cap", async () => {
     opts = {
       tables: { associations: [{ id: "a1" }], persons: [{ id: "p1" }], tickets: [{ id: "t0", reference: 3, emergency_kind: null }] },
-      count: 25,
+      count: 100,
     };
     const r = await createTicket(input);
     expect(r).toMatchObject({ ok: true, ticketId: "t0", alreadyExisted: true });

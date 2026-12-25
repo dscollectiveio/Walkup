@@ -22,6 +22,7 @@ import { DownloadMenu, ReportActions } from "./report-actions";
 import { buildReport } from "./report";
 import { PeriodPicker } from "./period-picker";
 import { btnPrimary } from "@/components/repairs/styles";
+import { StartingBalanceNote } from "./starting-balance-note";
 
 export const dynamic = "force-dynamic";
 
@@ -287,6 +288,8 @@ export default async function FinancialStatementsPage({
           and budget pages.
         </p>
       </div>
+
+      {statement.startingBalanceOpen ? <StartingBalanceNote /> : null}
 
       {unpostedCount > 0 ? (
         <p className="border-l-[3px] border-warning bg-warning-tint px-3 py-2 text-[13px] text-warning-text">

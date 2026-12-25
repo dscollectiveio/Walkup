@@ -45,7 +45,6 @@ export interface SavedCandidate {
   phone: string | null; email: string | null; website: string | null;
   googleRating: number | null; googleReviewCount: number | null;
   boardReviews: { count: number; average: number | null; tags: Partial<Record<"on_time" | "left_clean" | "price_matched" | "would_hire_again", number>> };
-  boardRating: number | null;
   jobs: number; lastUsedOn: string | null;
   emergencyService: boolean;
   /** Board-entered. */
@@ -124,7 +123,6 @@ function savedRating(c: SavedCandidate): number | null {
   if (c.boardReviews.count > 0 && c.boardReviews.average !== null) {
     return bayesianRating(c.boardReviews.average, c.boardReviews.count, BOARD_PRIOR);
   }
-  if (c.boardRating !== null) return bayesianRating(c.boardRating, 1, BOARD_PRIOR);
   return bayesianRating(c.googleRating, c.googleReviewCount, GOOGLE_PRIOR);
 }
 

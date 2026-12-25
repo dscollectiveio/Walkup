@@ -111,7 +111,6 @@ export default async function OwnerPayPage({ searchParams }: { searchParams: Pro
     status: reportStatusWords(r),
     pending: r.status === "pending" && r.reported_by === myUserId,
   }));
-  const netCents = summaries.reduce((sum, s) => (s.ok ? sum + Math.round(Number(s.summary.net) * 100) : sum), 0);
 
   const onlineOn = onlineStatusRes.data === "ready";
   const latestOnline = new Map<string, OnlinePaymentRow>();
@@ -181,14 +180,14 @@ export default async function OwnerPayPage({ searchParams }: { searchParams: Pro
                       {line.note ? (
                         <p className="mb-2 border-l-[3px] border-bad bg-bad-tint px-3 py-2 text-[13px] leading-relaxed text-bad-text">{line.note}</p>
                       ) : null}
-                      <PayOnlineButton unitId={unit.id} label={line.buttonLabel} />
+                      <PayOnlineButton unitId={unit.id} balance={(line.amountCents / 100).toFixed(2)} label={line.buttonLabel} />
                     </>
                   ) : null}
                 </div>
               ))}
             </div>
             <p className="mt-4 text-[12px] text-mute">
-              You&rsquo;ll link your bank on Stripe&rsquo;s page. Walkup never sees your account number. It pays your full balance.
+              You&rsquo;ll link your bank on Stripe&rsquo;s page. Walkup never sees your account number. Your full balance is filled in; you can pay part of it.
             </p>
           </Card>
         </div>
@@ -241,7 +240,12 @@ export default async function OwnerPayPage({ searchParams }: { searchParams: Pro
             This does not move money. It tells the board to look for your payment. They record it when the deposit shows up at the bank.
             {onlineOn ? " Paid online above? No need to report it; it shows up on its own." : ""}
           </p>
-          <ReportPaymentForm units={units} defaultAmount={netCents > 0 ? netCents / 100 : undefined} />
+          <ReportPaymentForm
+            units={units.map((u, i) => {
+              const s = summaries[i];
+              return { id: u.id, label: u.label, owed: s.ok ? Number(s.summary.net) : null };
+            })}
+          />
           <h3 className="mb-1 mt-6 text-[13px] font-medium text-ink">My reports</h3>
           {reportsRes.error ? (
             <p className="text-[13px] text-mute">We couldn&rsquo;t load your reports.</p>

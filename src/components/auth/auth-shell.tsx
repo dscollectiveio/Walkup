@@ -17,7 +17,7 @@ import { BareMarker } from "@/components/app-frame";
  * the `ink` token, which flips in dark mode.
  */
 
-export const FIRST_RUN_STEPS = ["Create your account", "Secure it", "Set up your building"] as const;
+export const FIRST_RUN_STEPS = ["Create your account", "Set up your building", "Secure it"] as const;
 
 export const authInput =
   "mt-1.5 w-full rounded-lg border border-line-strong bg-paper px-3.5 py-2.5 text-[16px] text-ink sm:text-[15px] placeholder:text-mute-soft focus:border-ink focus:outline-none focus:ring-2 focus:ring-brass/40";

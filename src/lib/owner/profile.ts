@@ -1,8 +1,9 @@
 // Validation for the owner's own profile (owner-portal-spec 5.1). Pure.
-// Name and email are the board's record and are not editable here.
+// Email is how a person signs in, so it is the board's to change and not editable here.
 
 import { z } from "zod";
 
+export const NAME_MAX = 120;
 export const PHONE_MAX = 40;
 export const ADDRESS_MAX = 300;
 
@@ -12,6 +13,10 @@ export function stripControls(s: string): string {
 }
 
 export const profileInput = z.object({
+  name: z
+    .string()
+    .transform((v) => v.replace(/\s+/g, " ").trim())
+    .pipe(z.string().min(1, "Enter your name.").max(NAME_MAX, "Keep your name under 120 characters.").regex(/^[^<>@\u0000-\u001f\u007f]*$/, "Use letters only, without < > or @.")),
   phone: z
     .string()
     .transform((v) => stripControls(v).trim())
@@ -28,14 +33,16 @@ export const profileInput = z.object({
 });
 
 export interface ProfileFieldErrors {
+  name?: string;
   phone?: string;
   mailingAddress?: string;
 }
 
-export function parseProfile(raw: { phone: unknown; mailingAddress: unknown }):
-  | { ok: true; phone: string; mailingAddress: string }
+export function parseProfile(raw: { name: unknown; phone: unknown; mailingAddress: unknown }):
+  | { ok: true; name: string; phone: string; mailingAddress: string }
   | { ok: false; fieldErrors: ProfileFieldErrors } {
   const parsed = profileInput.safeParse({
+    name: typeof raw.name === "string" ? raw.name : "",
     phone: typeof raw.phone === "string" ? raw.phone : "",
     mailingAddress: typeof raw.mailingAddress === "string" ? raw.mailingAddress : "",
   });
@@ -43,6 +50,7 @@ export function parseProfile(raw: { phone: unknown; mailingAddress: unknown }):
   const fieldErrors: ProfileFieldErrors = {};
   for (const issue of parsed.error.issues) {
     const key = issue.path[0];
+    if (key === "name" && !fieldErrors.name) fieldErrors.name = issue.message;
     if (key === "phone" && !fieldErrors.phone) fieldErrors.phone = issue.message;
     if (key === "mailingAddress" && !fieldErrors.mailingAddress) fieldErrors.mailingAddress = issue.message;
   }

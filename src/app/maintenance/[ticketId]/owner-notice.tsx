@@ -30,6 +30,7 @@ export function OwnerNotice(props: {
   const router = useRouter();
   const ids = { service: useId(), from: useId(), to: useId() };
   const [open, setOpen] = useState(false);
+  const [told, setTold] = useState(false);
   const [service, setService] = useState<Service>("nothing");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -65,9 +66,30 @@ export function OwnerNotice(props: {
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className={btnSecondary}>
-        Tell owners about the visit
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setOpen(true)} className={btnSecondary}>
+          Tell owners about the visit
+        </button>
+        <button
+          type="button"
+          disabled={pending || told}
+          onClick={() =>
+            start(async () => {
+              setError(null);
+              const r = await markOwnersTold(props.ticketId, props.visitDate);
+              if ("error" in r) setError(r.error);
+              else {
+                setTold(true);
+                router.refresh();
+              }
+            })
+          }
+          className="inline-flex min-h-[44px] items-center px-1 text-[13px] font-medium text-ink underline underline-offset-2 hover:no-underline"
+        >
+          {pending ? "Saving…" : told ? "Noted" : "I already told them"}
+        </button>
+        {error ? <p className={`w-full ${errorClass}`}>{error}</p> : null}
+      </div>
     );
   }
 

@@ -85,7 +85,6 @@ const input = (over: Record<string, unknown> = {}) => ({
   documentId: DOC,
   mapping: { unit_label: 0, owner_name: 1 },
   dateHint: "mdy" as const,
-  keepCopy: false,
   ...over,
 });
 
@@ -150,12 +149,10 @@ describe("startImport", () => {
     expect(f.names().indexOf("delete:documents")).toBeLessThan(f.names().indexOf("rpc:import_validate"));
   });
 
-  it("keeps the copy only when asked, and links the batch to it", async () => {
+  it("never keeps the file, whatever the request says", async () => {
     const f = fake();
-    const r = await startImport(input({ keepCopy: true }));
-    expect(r).toMatchObject({ ok: true });
-    expect(f.rpcArgs("import_start")[0].p_source_document_id).toBe(DOC);
-    expect(f.names()).not.toContain("delete:documents");
+    expect(await startImport(input({ keepCopy: true }))).toMatchObject({ error: expect.stringMatching(/not right/) });
+    expect(f.calls).toEqual([]);
   });
 
   it("never removes a document it did not title itself", async () => {
@@ -277,25 +274,15 @@ describe("fixImportRow", () => {
 });
 
 describe("createImportCategory", () => {
-  it("refuses without an exempt answer before any call", async () => {
-    const f = fake();
-    for (const isExempt of [null, undefined]) {
-      const r = await createImportCategory({ name: "Pool", type: "expense", isExempt: isExempt as never });
-      expect(r).toEqual({ error: "Say whether this counts toward your tax-exempt activity." });
-    }
-    expect(f.calls).toEqual([]);
-    expect(state.createClientCalls).toBe(0);
-  });
-
-  it("passes the answer exactly as given", async () => {
+  it("asks no tax question: the database keeps a suggestion for Taxes to confirm", async () => {
     const f = fake({ rpc: { import_create_account: { data: "acct-1" } } });
-    expect(await createImportCategory({ name: " Pool ", type: "expense", isExempt: false })).toEqual({ ok: true, accountId: "acct-1" });
-    expect(f.rpcArgs("import_create_account")[0]).toMatchObject({ p_name: "Pool", p_type: "expense", p_is_exempt: false });
+    expect(await createImportCategory({ name: " Pool ", type: "expense" })).toEqual({ ok: true, accountId: "acct-1" });
+    expect(f.rpcArgs("import_create_account")[0]).toMatchObject({ p_name: "Pool", p_type: "expense", p_is_exempt: null });
   });
 
   it("rejects a type that is not income or expense", async () => {
     const f = fake();
-    expect(await createImportCategory({ name: "Bank", type: "asset" as never, isExempt: true })).toMatchObject({ error: expect.any(String) });
+    expect(await createImportCategory({ name: "Bank", type: "asset" as never })).toMatchObject({ error: expect.any(String) });
     expect(f.names()).not.toContain("rpc:import_create_account");
   });
 });

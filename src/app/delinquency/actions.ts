@@ -2,6 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { buildingTodayIso } from "@/lib/dates";
+import { duesBooks } from "@/lib/dues/books";
+import { allocateOldestFirst } from "@/lib/dues/file-payment";
+import { recordReserveContribution } from "@/app/dues/actions";
 
 /**
  * The RPC (record_payment, 0015) has existed with no way to call it from the
@@ -31,64 +35,55 @@ export async function recordPayment(_prev: unknown, formData: FormData) {
   if (!Number.isFinite(amount) || amount <= 0) {
     return { error: "Enter an amount greater than zero." };
   }
-  if (!receivedOn) return { error: "Enter the date received." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)) return { error: "Enter the date received." };
+  if (receivedOn > buildingTodayIso()) return { error: "Enter the date the money arrived, not a future date." };
+  // The form shows how the money will be filed before it is saved. A reserve gift is income, not a payment of dues.
+  if (formData.get("filed_as") === "reserve") {
+    formData.set("contribution_amount", String(amount));
+    const gift = await recordReserveContribution(null, formData);
+    return gift.error ? { error: gift.error } : { ok: true };
+  }
 
   const supabase = await createClient();
 
-  const [{ data: associations }, { data: fiscalYears }, { data: accounts }, { data: funds }, { data: openCharges }] =
-    await Promise.all([
-      supabase.from("associations").select("id").limit(1),
-      supabase.from("fiscal_years").select("id").order("starts_on", { ascending: false }).limit(1),
-      // Operating Cash (1000) and Assessments Receivable (1200) — the fixed
-      // codes seed_chart_of_accounts always uses. Same assumption the rest
-      // of this app already makes implicitly (delinquency_aging, the tax
-      // views); nothing here introduces a new dependency on it.
-      supabase.from("accounts").select("id, code").in("code", ["1000", "1200"]),
-      supabase.from("funds").select("id, kind").eq("kind", "operating").limit(1),
-      supabase
-        .from("charge_balances")
-        .select("id, balance, due_on")
-        .eq("unit_id", unitId)
-        .in("status", ["open", "partial"])
-        .order("due_on", { ascending: true }),
-    ]);
-
-  const associationId = associations?.[0]?.id;
-  const fiscalYearId = fiscalYears?.[0]?.id;
-  const cashAccountId = accounts?.find((a) => a.code === "1000")?.id;
-  const arAccountId = accounts?.find((a) => a.code === "1200")?.id;
-  const fundId = funds?.[0]?.id;
-
-  if (!associationId || !fiscalYearId || !cashAccountId || !arAccountId || !fundId) {
-    return { error: "Couldn't find the accounts a payment needs. Check the chart of accounts." };
-  }
-
-  let remaining = amount;
-  const allocations: { charge_id: string; amount: number }[] = [];
-  for (const charge of openCharges ?? []) {
-    if (remaining <= 0) break;
-    const applied = Math.min(remaining, Number(charge.balance));
-    if (applied <= 0) continue;
-    allocations.push({ charge_id: charge.id, amount: Math.round(applied * 100) / 100 });
-    remaining = Math.round((remaining - applied) * 100) / 100;
-  }
+  const { data: associations } = await supabase.from("associations").select("id").order("created_at").order("id").limit(1);
+  const associationId = associations?.[0]?.id as string | undefined;
+  if (!associationId) return { error: "No association is visible to you." };
+  // The year that covers the date the money arrived, not the newest one.
+  const books = await duesBooks(supabase, associationId, receivedOn, ["1000", "1200"]);
+  if ("error" in books) return { error: books.error };
+  const { data: openCharges, error: chargesError } = await supabase
+    .from("charge_balances")
+    .select("id, balance, due_on")
+    .eq("unit_id", unitId)
+    .in("status", ["open", "partial"])
+    .order("due_on", { ascending: true })
+    .order("id");
+  if (chargesError) return { error: "Something went wrong saving that. Try again." };
+  const cents = Math.round(amount * 100);
+  const allocations = allocateOldestFirst(cents, (openCharges ?? []).map((c) => ({ id: c.id as string, balanceCents: Math.round(Number(c.balance) * 100) })));
 
   const { error } = await supabase.rpc("record_payment", {
     p_association_id: associationId,
     p_unit_id: unitId,
-    p_fiscal_year_id: fiscalYearId,
+    p_fiscal_year_id: books.fiscalYearId,
     p_received_on: receivedOn,
-    p_amount: amount,
-    p_fund_id: fundId,
-    p_cash_account_id: cashAccountId,
-    p_ar_account_id: arAccountId,
+    p_amount: cents / 100,
+    p_fund_id: books.fund("operating"),
+    p_cash_account_id: books.account("1000"),
+    p_ar_account_id: books.account("1200"),
     p_method: method,
     p_reference: reference,
     p_allocations: allocations,
   });
 
-  if (error) return { error: error.message };
+  if (error) {
+    if (error.code === "42501") return { error: "Only a board member can record a payment." };
+    console.error("[record payment]", error.code ?? "-");
+    return { error: "Something went wrong saving that. Try again." };
+  }
 
+  revalidatePath("/dues");
   revalidatePath("/delinquency");
   revalidatePath("/");
   revalidatePath("/building");

@@ -342,12 +342,12 @@ export async function registerUpload(input: {
   const existing = await findDuplicate();
   if (existing) return asDuplicate(existing);
 
-  type Category = { id: string; default_visibility: string };
+  type Category = { id: string };
   let category: Category | null = null;
   if (categorySlug) {
     const { data } = await supabase
       .from("document_categories")
-      .select("id, default_visibility")
+      .select("id")
       .eq("association_id", associationId)
       .eq("slug", categorySlug)
       .limit(1);
@@ -369,7 +369,8 @@ export async function registerUpload(input: {
       byte_size: bytes.length,
       checksum: digest,
       category_id: category?.id ?? null,
-      visibility: category?.default_visibility ?? "board_only",
+      // Board only until someone shares it, whatever it is filed as (6.005).
+      visibility: "board_only",
       // An explicit category is a person's decision, so the classifier
       // leaves it alone (Insurance F-3).
       tag_source: category ? "manual" : null,

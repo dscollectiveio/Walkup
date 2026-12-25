@@ -12,7 +12,8 @@ import { computeForm1120h, formatMoney, fromCents } from "@/lib/tax/form1120h";
 import { LINK_KIND_LABEL, linksFor, linkStatusWords, type LinkKind, type LinkView } from "@/lib/tax/links";
 import { isInformationReturn, loadTaxContext, type SentSnapshot, type TaxContext } from "../../data";
 import { FieldRow, type FieldView } from "./field-row";
-import { MarkFiled, RefreshButton } from "./form-controls";
+import { ConfirmCopied, MarkFiled, RefreshButton } from "./form-controls";
+import { isCopiedLine, type CopiedLineInput } from "@/lib/tax/copied-lines";
 import { SendPanel } from "./send-panel";
 
 export const dynamic = "force-dynamic";
@@ -254,7 +255,7 @@ function draftFor(
   const { deadline } = opts;
   const input: AccountantEmailInput = {
     variant: isInformationReturn(form.form_code) ? "1099" : "1120h",
-    association: { legalName: ctx.association.legal_name, displayName: ctx.association.display_name },
+    association: { legalName: ctx.association.legal_name || ctx.association.display_name, displayName: ctx.association.display_name },
     accountant: ctx.accountant ? { firstName: ctx.accountant.firstName, email: ctx.accountant.email } : null,
     fiscalYear: { label: ctx.fiscalYear.label, startsOn: ctx.fiscalYear.starts_on, endsOn: ctx.fiscalYear.ends_on },
     taxYear: form.tax_year,
@@ -363,6 +364,7 @@ export default async function TaxFormPage({ params }: { params: Promise<{ formId
   });
   const sections = [...new Set(views.map((v) => v.section))].sort((a, b) => sectionRank(a) - sectionRank(b) || a.localeCompare(b));
   const openCount = views.filter(needsYou).length;
+  const copiedCount = (fields ?? []).filter((f) => isCopiedLine(f as CopiedLineInput)).length;
 
   if (!ctx) {
     // The fiscal year this form reports isn't on file any more (or none is set up): nothing to fill from, nothing to draft.
@@ -534,6 +536,8 @@ export default async function TaxFormPage({ params }: { params: Promise<{ formId
           ) : null}
         </>
       )}
+
+      {canEdit && !locked && copiedCount > 1 ? <ConfirmCopied formId={formId} count={copiedCount} /> : null}
 
       {sections.map((section) => {
         const rows = views.filter((v) => v.section === section).sort((a, b) => tier(a) - tier(b) || a.mapIndex - b.mapIndex || a.label.localeCompare(b.label));

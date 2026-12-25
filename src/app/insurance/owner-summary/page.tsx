@@ -1,3 +1,4 @@
+import { byNewestStart } from "@/lib/insurance/status";
 import { createClient } from "@/lib/supabase/server";
 import { Restricted } from "@/components/ui";
 import { coverageShort } from "@/lib/insurance/coverage";
@@ -49,7 +50,7 @@ export default async function OwnerSummaryPage() {
   const associationName = assoc.legal_name?.trim() || assoc.display_name?.trim() || "The association";
   const masters = policies
     .filter((p) => p.coverage === "property" && (p.status === "active" || p.status === "upcoming"))
-    .sort((a, b) => b.effective_from.localeCompare(a.effective_from));
+    .sort(byNewestStart);
   const currentMaster = masters.find((p) => p.status === "active") ?? masters[0] ?? null;
   const agent = contacts.find((c) => c.is_current_agent) ?? null;
 

@@ -134,7 +134,7 @@ export interface BoardMember {
 export interface TaxContext {
   association: {
     id: string;
-    legal_name: string;
+    legal_name: string | null;
     display_name: string;
     ein: string | null;
     state_code: string;

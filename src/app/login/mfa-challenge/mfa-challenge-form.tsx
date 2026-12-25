@@ -12,10 +12,12 @@ export function MfaChallengeForm({ factorId, next }: { factorId: string; next?: 
   if (recovering) {
     return (
       <form action={recAction} className="space-y-5">
-        <p className="text-[13px] leading-relaxed text-mute">
-          Enter one of the recovery codes you saved when you set up two-step sign-in. It works once. Your current
-          authenticator is then removed, and you set up a new one and get a fresh set of codes.
-        </p>
+        <ol className="list-decimal space-y-1 pl-5 text-[14px] leading-relaxed text-ink">
+          <li>Type one of the backup codes you saved.</li>
+          <li>Set up your authenticator app again on your phone.</li>
+          <li>Save the new codes. The old ones stop working.</li>
+        </ol>
+        <p className="text-[13px] text-mute">Five wrong tries pause this screen for 15 minutes.</p>
         <div>
           <label htmlFor="recoveryCode" className={authLabel}>
             Recovery code
@@ -70,6 +72,11 @@ export function MfaChallengeForm({ factorId, next }: { factorId: string; next?: 
           maxLength={6}
         />
       </div>
+      <label className="flex min-h-[44px] items-center gap-2.5 text-[14px] text-ink">
+        <input type="checkbox" name="remember" className="h-4 w-4 rounded border-line-strong accent-ink" />
+        Don&rsquo;t ask on this device for 30 days
+      </label>
+      <p className="!mt-0 text-[12px] text-mute">Only on a phone or computer that is yours.</p>
 
       {state?.error ? (
         <p className={authError}>

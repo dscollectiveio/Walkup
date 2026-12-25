@@ -70,7 +70,7 @@ export async function SentSection({
   const assoc = ctx.association.id;
   const [requests, quotes, messages] = await Promise.all([loadRequests(supabase, assoc), loadQuoteList(supabase, assoc), loadMessages(supabase, assoc)]);
   const nowPremium: Record<string, string> = {};
-  for (const [cov, p] of inForceByCoverage(policies)) nowPremium[cov] = p.annual_premium;
+  for (const [cov, p] of inForceByCoverage(policies)) if (p.annual_premium) nowPremium[cov] = p.annual_premium;
   const drafts = messages.filter((m) => m.status === "draft").length;
   const draftsMade = Number(sp.drafts ?? "0");
 

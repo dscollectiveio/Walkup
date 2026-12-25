@@ -9,6 +9,7 @@ import { Sheet } from "@/components/repairs/sheet";
 import { HEADER_BUTTON } from "@/components/ui";
 import { btnPrimary, btnSecondary, errorClass, hintClass, inputClass, labelClass, textareaClass } from "@/components/repairs/styles";
 import { humanDate, moneyText } from "@/lib/repairs/format";
+import { likelyPayment, type SuggestedBill } from "@/lib/upkeep/bill-match";
 import { BILL_COLUMNS, BILL_LINES } from "./table";
 import { addBill, archiveBill, deleteBill, markBillPaid, recentExpensesForBill, restoreBill, setBillPaused, updateBill, type BillInput } from "./actions";
 
@@ -56,17 +57,18 @@ const FREQUENCIES: { value: BillInput["frequency"]; label: string }[] = [
   { value: "annual", label: "Once a year" },
 ];
 
-export function BillForm(props: { bill: BillRecord | null; categories: Option[]; contractors: Option[]; onDone: () => void; todayIso: string }) {
+export function BillForm(props: { bill: BillRecord | null; categories: Option[]; contractors: Option[]; onDone: () => void; todayIso: string; suggested?: SuggestedBill }) {
   const router = useRouter();
   const fid = useId();
   const b = props.bill;
+  const from = props.suggested;
   const [form, setForm] = useState({
-    name: b?.name ?? "",
-    account_id: b?.account_id ?? "",
-    vendor_id: b?.vendor_id ?? "",
-    frequency: b?.frequency ?? ("monthly" as BillInput["frequency"]),
-    next_due_on: b?.next_due_on ?? "",
-    typical_amount: b?.typical_amount ?? "",
+    name: b?.name ?? from?.name ?? "",
+    account_id: b?.account_id ?? from?.accountId ?? "",
+    vendor_id: b?.vendor_id ?? from?.vendorId ?? "",
+    frequency: b?.frequency ?? from?.frequency ?? ("monthly" as BillInput["frequency"]),
+    next_due_on: b?.next_due_on ?? from?.nextDueOn ?? "",
+    typical_amount: b?.typical_amount ?? from?.amount ?? "",
     autopay_arranged: b?.autopay_arranged ?? false,
     autopay_note: b?.autopay_note ?? "",
     notes: b?.rawNotes ?? b?.notes ?? "",
@@ -237,6 +239,39 @@ export function AddBill(props: { categories: Option[]; contractors: Option[]; to
   );
 }
 
+/** Payments the bank shows on a steady rhythm. Adding one opens the usual form, filled in. */
+export function SuggestedBills(props: { suggestions: SuggestedBill[]; categories: Option[]; contractors: Option[]; todayIso: string }) {
+  const [adding, setAdding] = useState<SuggestedBill | null>(null);
+  if (props.suggestions.length === 0) return null;
+  const often = (f: SuggestedBill["frequency"]) => (FREQUENCIES.find((x) => x.value === f)?.label ?? "").toLowerCase();
+  return (
+    <div className="border-b border-line bg-fill/40 px-5 py-3">
+      <h3 className="text-[13px] font-medium text-ink">These payments repeat. Add them as bills?</h3>
+      <ul className="mt-1 divide-y divide-line">
+        {props.suggestions.map((s) => (
+          <li key={s.key} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+            <div className="min-w-0">
+              <p className="break-words text-[13px] text-ink">{s.name}</p>
+              <p className="text-[12px] text-mute">
+                Paid {s.count} times, {s.sameAmount ? "" : "about "}
+                {moneyText(s.amount)} {often(s.frequency)}
+              </p>
+            </div>
+            <button type="button" onClick={() => setAdding(s)} aria-label={`Add ${s.name} as a bill`} className={btnSecondary}>
+              Add
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Sheet open={adding !== null} onClose={() => setAdding(null)} wide title="Add a bill" description="Filled in from your payments. Check it, then add it.">
+        {adding ? (
+          <BillForm key={adding.key} bill={null} suggested={adding} categories={props.categories} contractors={props.contractors} onDone={() => setAdding(null)} todayIso={props.todayIso} />
+        ) : null}
+      </Sheet>
+    </div>
+  );
+}
+
 export function BillsList(props: { bills: BillRowView[]; isBoard: boolean; categories: Option[]; contractors: Option[]; todayIso: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [paying, setPaying] = useState<BillRowView | null>(null);
@@ -374,7 +409,7 @@ function PaymentHistory({ bill, todayIso }: { bill: BillRowView; todayIso: strin
 
 const RETIRED = "Last payment for this policy. The renewal has its own bill.";
 
-type PayOption = { id: string; paid_on: string; amount: string; memo: string | null; vendor_name: string | null };
+type PayOption = { id: string; paid_on: string; amount: string; memo: string | null; vendor_id: string | null; vendor_name: string | null };
 
 /**
  * Marking a bill paid starts from the transaction in the books that paid it:
@@ -392,6 +427,7 @@ function MarkPaidSheet(props: { bill: BillRowView; todayIso: string; onClose: ()
   const [note, setNote] = useState("");
   const [options, setOptions] = useState<PayOption[] | null>(null);
   const [expenseId, setExpenseId] = useState("");
+  const [foundId, setFoundId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [started, setStarted] = useState(false);
@@ -404,13 +440,20 @@ function MarkPaidSheet(props: { bill: BillRowView; todayIso: string; onClose: ()
       if ("error" in r) {
         setError(r.error);
         setOptions([]);
-      } else setOptions(r.expenses);
+      } else {
+        setOptions(r.expenses);
+        const found = likelyPayment(b, r.expenses, props.todayIso);
+        if (found) {
+          setFoundId(found);
+          pick(found, r.expenses);
+        }
+      }
     });
   }
 
-  function pick(id: string) {
+  function pick(id: string, from: PayOption[] | null = options) {
     setExpenseId(id);
-    const e = options?.find((o) => o.id === id);
+    const e = from?.find((o) => o.id === id);
     if (e) {
       setPaidOn(e.paid_on > props.todayIso ? props.todayIso : e.paid_on);
       setAmount(e.amount);
@@ -470,6 +513,7 @@ function MarkPaidSheet(props: { bill: BillRowView; todayIso: string; onClose: ()
               </option>
             ))}
           </select>
+          {foundId && expenseId === foundId ? <p className={hintClass}>Walkup found this one. Check it&rsquo;s right, then save.</p> : null}
           {options !== null && options.length === 0 ? (
             <p className={hintClass}>
               No payments to choose from yet. Categorize the payment in the{" "}

@@ -246,7 +246,7 @@ The public site, creating a login, confirming the email, two-step sign-in (MFA),
      - Footer: Sign in, Create an account, Security, Privacy Policy, Terms of Service, Policies, Contact (mailto).
 - **Decision points:**
   - Signed in → Dashboard or role home instead of the landing page.
-  - `paidPlansLive()` (billing enabled AND a live Stripe key) → "14-day free trial" wording; otherwise "Free during early access" wording.
+  - `paidPlansLive()` (billing enabled AND a live Stripe key) → "30-day free trial" wording; otherwise "Free during early access" wording.
   - `DUES_PAYMENTS_ENABLED` (false) → trust card says bank access is read-only and adds the "collects owner payments (coming soon)" non-fit line.
   - `TESTIMONIAL` set → a quote is shown.
 - **Data written or read:** None from the database. Reads env vars for pricing wording. Uses the CSP nonce header.
@@ -909,7 +909,7 @@ The public site, creating a login, confirming the email, two-step sign-in (MFA),
   2. Person row exists → raise `23505` "this account already belongs to a building".
   3. `INSERT associations (legal_name, display_name, state_code)`. AFTER INSERT triggers fire:
      - `associations_seed_document_categories` → `tg_seed_document_categories()` inserts 17 system `document_categories` from `document_category_defaults()` (0079 list): insurance, tax_form, financial_statement (all_owners), invoice, receipt, bank_statement, governing (all_owners), minutes (all_owners), contract, correspondence, legal_notice, permit, maintenance, unit_record, vendor_document, other, unit_owner_upload. All others are board_only.
-     - `billing_on_association_insert` → `INSERT billing_accounts (association_id, trial_ends_at = now() + 14 days)` (0064 changed this from 30 days).
+     - `billing_on_association_insert` → `INSERT billing_accounts (association_id, trial_ends_at = now() + 30 days)`, once per account email (0118).
   4. `INSERT persons (association_id, full_name, email = auth email, auth_user_id)`.
   5. `INSERT role_grants (…, role 'board_admin', granted_by = uid)`, with no expiry.
   6. `seed_default_funds()` (requires `has_role_in(board_admin)`, which passes in the same transaction at AAL2) → funds Operating (operating) and Reserve (reserve, restricted).
@@ -926,7 +926,7 @@ The public site, creating a login, confirming the email, two-step sign-in (MFA),
 - **Decision points:** The two guard raises. Any seed failure rolls back everything.
 - **Data written or read:** `associations`, `document_categories`, `billing_accounts`, `persons`, `role_grants`, `funds`, `accounts`, `fiscal_years`. Audit triggers apply where defined.
 - **Emails / notifications / external services:** None. No Stripe customer is created for the trial.
-- **End states:** The association exists with a 14-day trial. The trial shows on the Dashboard only when billing is enabled and it is in its last 7 days (`billingNotice`).
+- **End states:** The association exists with a 30-day trial. The trial shows on the Dashboard only when billing is enabled and it is in its last 7 days (`billingNotice`).
 - **Related workflows:** ENTRY-E-01, ENTRY-E-06, the billing area.
 
 ### ENTRY-E-04 First-login app tour (automatic)
@@ -2615,7 +2615,7 @@ The building profile, units, people, invites (board side), spreadsheet import, P
 - Steps:
   1. `getBilling`: `billing_status`, then `factsFromRow`, then `computeEntitlement` with BILLING_ENABLED and BILLING_ENFORCE.
   2. Show the label, headline, detail and pill.
-  3. Trial progress bar (14 days) when on Walkup's trial with no subscription.
+  3. Trial progress bar (30 days) when on Walkup's trial with no subscription.
   4. Plan, price, units on file, next/first payment, end date or "Free for now".
   5. Admin with a Stripe customer: "Manage billing". Non-admin: "Only a board admin can choose or change Walkup's plan. Ask <contact>."
   6. The yearly-upgrade card when eligible (SETUP-BL-06).
@@ -2639,7 +2639,7 @@ The building profile, units, people, invites (board side), spreadsheet import, P
 - Actors / roles: system.
 - Entry point: the trigger `billing_on_association_insert` (0064) when an association is created.
 - Preconditions: none.
-- Steps: insert `billing_accounts (trial_ends_at = now() + 14 days)`. Associations that existed before 0062 got an early_access comp with no end.
+- Steps: insert `billing_accounts (trial_ends_at = now() + 30 days)`, once per account email (0118). Associations that existed before 0062 got an early_access comp with no end.
 - Decision points: billingNotice flags the tab within 7 days of the trial ending without a subscription, and within 30 days of a comp ending.
 - Data written or read: `billing_accounts`.
 - Emails / notifications / external services: none.

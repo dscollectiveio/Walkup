@@ -91,12 +91,54 @@ describe("automatic dues charging (0101)", () => {
     expect(await charges()).toHaveLength(0);
   });
 
-  it("refuses to undo on a later day", async () => {
-    await plan(f.unit1);
-    await turnOn("2026-03-01");
-    await run("2026-03-01");
-    const { rows: log } = await db.query<{ id: string }>(`select id from dues_auto_charge_log`);
-    await expect(asUser(db, f.cyUser, () => db.query(`select dues_undo_auto_charge($1::uuid, '2026-03-02'::date)`, [log[0].id]))).rejects.toThrow(/same day|day they are made/i);
+  describe("undo on a later day", () => {
+    let logId: string;
+    let chargeId: string;
+    const undo = (who: string = f.cyUser) => asUser(db, who, () => db.query(`select dues_undo_auto_charge($1::uuid, '2026-05-20'::date)`, [logId]));
+    beforeEach(async () => {
+      await plan(f.unit1);
+      await turnOn("2026-03-01");
+      await run("2026-03-01");
+      const { rows } = await db.query<{ id: string; charge_id: string }>(`select id, charge_id from dues_auto_charge_log`);
+      logId = rows[0].id;
+      chargeId = rows[0].charge_id;
+    });
+
+    it("works while nothing depends on the charge, and is reversed in its own month", async () => {
+      await undo();
+      expect(await charges()).toHaveLength(0);
+      const { rows } = await db.query<{ day: string; n: string }>(
+        `select e.entry_date::text as day, sum(l.debit)::text as n from journal_entries e join journal_lines l on l.journal_entry_id = e.id
+          where e.source = 'reversal' group by 1`,
+      );
+      expect(rows).toEqual([{ day: "2026-03-01", n: "300.00" }]);
+      await expect(undo()).rejects.toThrow(/already undone/i);
+    });
+
+    it("is refused once a payment has been applied", async () => {
+      await asUser(db, f.cyUser, () =>
+        db.query(
+          `select record_payment($1::uuid, $2::uuid, 'f1500000-0000-0000-0000-000000000001', '2026-03-05', 100, $3::uuid,
+             'acc00000-0000-0000-0000-000000001000', 'acc00000-0000-0000-0000-000000001200', 'check', null,
+             jsonb_build_array(jsonb_build_object('charge_id', $4::text, 'amount', 100)))`,
+          [f.damen, f.unit1, OPERATING, chargeId],
+        ),
+      );
+      await expect(undo()).rejects.toThrow(/payment has already been applied/i);
+    });
+
+    it("is refused for a waived charge, one with a late fee, and by an owner", async () => {
+      await expect(undo(f.adaUser)).rejects.toThrow(/only a board member/i);
+      await db.query(`update assessment_charges set waived_at = now() where id = $1::uuid`, [chargeId]);
+      await expect(undo()).rejects.toThrow(/waived/i);
+      await db.query(`update assessment_charges set waived_at = null where id = $1::uuid`, [chargeId]);
+      await db.query(
+        `insert into assessment_charges (association_id, unit_id, charge_type, period_start, due_on, amount) values ($1::uuid, $2::uuid, 'late_fee', '2026-03-01', '2026-03-20', 25)`,
+        [f.damen, f.unit1],
+      );
+      await expect(undo()).rejects.toThrow(/late fee/i);
+      expect(await charges()).toHaveLength(1);
+    });
   });
 
   it("skips an installment in a closed or missing fiscal year instead of failing the run", async () => {

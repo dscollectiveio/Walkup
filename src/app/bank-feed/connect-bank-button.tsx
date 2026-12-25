@@ -19,28 +19,28 @@ const STYLES = {
     "inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-line-strong bg-paper px-3 py-1.5 sm:min-h-0 text-[12px] font-medium text-ink transition hover:bg-fill disabled:opacity-50",
 };
 
-/** January 1 of this year: where most associations' books begin. */
-function defaultBooksStart(): string {
-  return `${new Date().getFullYear()}-01-01`;
-}
-
 export function ConnectBankButton({
   label = "Connect your bank",
   variant = "primary",
+  booksStart = "",
+  fromSetup = false,
+  disabled = false,
+  className,
 }: {
   label?: string;
   variant?: keyof typeof STYLES;
+  /** Only activity from this date on is asked for; the Bank wizard shows it. Blank asks for two years. */
+  booksStart?: string;
+  /** Opened in the Bank wizard, so a bank that leaves the page comes back there. */
+  fromSetup?: boolean;
+  disabled?: boolean;
+  className?: string;
 } = {}) {
   // A Link token is made for one books start date; changing the date makes a new one.
   const [issued, setIssued] = useState<{ start: string; token: string } | null>(
     null,
   );
   const [error, setError] = useState<string | null>(null);
-  // Asked up front, so the list starts short: only activity from this date on comes in.
-  const asksStart = variant === "primary";
-  const [booksStart, setBooksStart] = useState(
-    asksStart ? defaultBooksStart : "",
-  );
   const linkToken = issued && issued.start === booksStart ? issued.token : null;
 
   useEffect(() => {
@@ -60,21 +60,6 @@ export function ConnectBankButton({
 
   return (
     <div>
-      {asksStart ? (
-        <label className="mb-3 block text-[13px] text-ink">
-          When do your books start?
-          <input
-            type="date"
-            value={booksStart}
-            max={new Date().toISOString().slice(0, 10)}
-            onChange={(e) => setBooksStart(e.target.value)}
-            className="mt-1 block min-h-[44px] rounded-lg border border-line-strong bg-paper px-3 py-1.5 text-[16px] text-ink sm:min-h-0 sm:text-[13px]"
-          />
-          <span className="mt-1 block text-[12px] text-mute">
-            Only activity from this date on is brought in, up to two years back.
-          </span>
-        </label>
-      ) : null}
       {/* usePlaidLink must never see a placeholder token — it does not
           re-initialize its Link instance when the token option changes
           later, so mounting it early with "" left it permanently stuck on
@@ -87,7 +72,9 @@ export function ConnectBankButton({
           onError={setError}
           label={label}
           busyLabel="Connecting…"
-          className={STYLES[variant]}
+          className={className ?? STYLES[variant]}
+          fromSetup={fromSetup}
+          disabled={disabled}
           onLinked={(publicToken, metadata) =>
             connectBank(
               publicToken,
@@ -96,7 +83,7 @@ export function ConnectBankButton({
           }
         />
       ) : (
-        <button type="button" disabled className={STYLES[variant]}>
+        <button type="button" disabled className={className ?? STYLES[variant]}>
           {error ? label : "Loading…"}
         </button>
       )}
@@ -122,6 +109,8 @@ export function PlaidLinkButton({
   className,
   onLinked,
   reconnectConnectionId,
+  fromSetup = false,
+  disabled = false,
 }: {
   linkToken: string;
   onError: (message: string) => void;
@@ -134,6 +123,8 @@ export function PlaidLinkButton({
   ) => Promise<{ error?: string }>;
   /** Set for update mode, so an OAuth round trip comes back knowing which connection to repair. */
   reconnectConnectionId?: string;
+  fromSetup?: boolean;
+  disabled?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -168,10 +159,10 @@ export function PlaidLinkButton({
         // Stashed before open(), not on success — an OAuth institution
         // leaves the page entirely, so this has to be in place before the
         // redirect, not after it returns. /bank-feed/oauth reads it back.
-        storeLinkTokenForOAuth(linkToken, reconnectConnectionId);
+        storeLinkTokenForOAuth(linkToken, reconnectConnectionId, fromSetup);
         open();
       }}
-      disabled={!ready || busy}
+      disabled={!ready || busy || disabled}
       className={className}
     >
       {busy ? busyLabel : label}

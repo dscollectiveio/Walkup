@@ -1,3 +1,4 @@
+import { AREA_START_BUTTON, AreaStart } from "@/components/setup/area-start";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -1036,23 +1037,36 @@ export default async function DuesPage() {
         {isBoard ? (
           <div className="flex flex-wrap items-center justify-between gap-x-4">
             <DuesTabs current="collections" />
-            <div className="mt-3">
-              <OnlinePaymentsBar
-                status={
-                  !paymentAccount
-                    ? "off"
-                    : paymentAccount.charges_enabled &&
-                        paymentAccount.payouts_enabled
-                      ? "ready"
-                      : "pending"
-                }
-                canManage={isBoardAdmin}
-                configProblem={isBoardAdmin ? connectConfigProblem() : null}
-              />
-            </div>
+            {paymentAccount || !connectConfigProblem() ? (
+              <div className="mt-3">
+                <OnlinePaymentsBar
+                  status={
+                    !paymentAccount
+                      ? "off"
+                      : paymentAccount.charges_enabled &&
+                          paymentAccount.payouts_enabled
+                        ? "ready"
+                        : "pending"
+                  }
+                  canManage={isBoardAdmin}
+                  configProblem={isBoardAdmin ? connectConfigProblem() : null}
+                />
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
+
+      {isBoard && unitList.length > 0 && schedules.length === 0 && noDuesUnits.length === unitList.length ? (
+        <AreaStart
+          title="Set up dues"
+          line="Enter what each unit pays and Walkup shows who has paid and who owes."
+        >
+          {isBoardAdmin ? <Link href="/setup/dues" className={AREA_START_BUTTON}>Set up dues</Link> : noDuesUnits[0] ? <SetupDuesLink unitId={noDuesUnits[0].id} className={AREA_START_BUTTON} /> : null}
+        </AreaStart>
+      ) : isBoard && unitList.length === 0 ? (
+        <AreaStart title="Set up dues" line="See who has paid and who owes. Dues need your units first." action={{ label: "Add your units", href: isBoardAdmin ? "/setup/building?step=units" : "/building" }} />
+      ) : null}
 
       {isBoard && needsItems.length > 0 ? (
         <Card
@@ -1094,11 +1108,21 @@ export default async function DuesPage() {
           isBoard && unitList.length > 0 ? (
             <PaymentForm
               header
-              units={unitList.map((u) => ({
-                id: u.id,
-                label: u.label,
-                owed: (standingByUnit.get(u.id)?.owedCents ?? 0) / 100,
-              }))}
+              today={todayKey}
+              units={unitList.map((u) => {
+                const pledge = pledgeByUnit.get(u.id);
+                return {
+                  id: u.id,
+                  label: u.label,
+                  owed: Math.max(0, (standingByUnit.get(u.id)?.owedCents ?? 0) - (creditByUnit.get(u.id) ?? 0)) / 100,
+                  pledgeLeft: pledge
+                    ? Math.max(0, pledge - (yearPaidByUnit.get(u.id)?.contributedCents ?? 0)) / 100
+                    : null,
+                  required: chargeLines.some(
+                    (c) => c.unit_id === u.id && c.charge_type === "special_assessment" && c.period_start === `${yearKey}-01-01`,
+                  ),
+                };
+              })}
             />
           ) : undefined
         }

@@ -6,6 +6,7 @@ import { getViewer } from "@/lib/owner/viewer";
 import { createClient } from "@/lib/supabase/server";
 import { navFor, type NavRole } from "@/components/sidebar/config";
 import { ACCESS_TABLES, describeAccessEvent, type AuditRow } from "@/lib/access/activity";
+import { OWNER_INVITE_DAYS, STAFF_INVITE_DAYS, isTimedRole } from "@/lib/access/outside-roles";
 import { PREVIEW_ROLES } from "@/lib/access/preview";
 import { GenerateInviteForm } from "@/app/building/generate-invite-form";
 import { InviteRow, type InviteRecord } from "@/app/building/invite-row";
@@ -25,7 +26,6 @@ const ROLE_LABEL: Record<string, string> = {
   attorney: "Attorney",
   observer: "Observer",
 };
-const OUTSIDE = new Set(["accountant", "property_manager", "attorney", "observer"]);
 
 function daysUntil(iso: string, today: string): number {
   return Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
@@ -40,7 +40,7 @@ export default async function AccessPage() {
   const supabase = await createClient();
   const today = buildingTodayIso();
 
-  const [{ data: persons }, { data: grants }, { data: positions }, { data: inviteRows }, { data: audit }] = await Promise.all([
+  const [{ data: persons }, { data: grants }, { data: positions }, { data: inviteRows }, { data: audit }, { data: unitRows }] = await Promise.all([
     supabase.from("persons").select("id, full_name, email, auth_user_id").order("full_name"),
     supabase.from("role_grants").select("person_id, role, expires_on, revoked_at").is("revoked_at", null),
     supabase.from("board_positions").select("id, person_id, position, term_start, term_end").is("ended_at", null),
@@ -53,6 +53,7 @@ export default async function AccessPage() {
           .order("occurred_at", { ascending: false })
           .limit(80)
       : Promise.resolve({ data: [] as AuditRow[] }),
+    supabase.from("units").select("id, label").order("sort_order"),
   ]);
 
   const people = (persons ?? []) as { id: string; full_name: string; email: string | null; auth_user_id: string | null }[];
@@ -109,9 +110,6 @@ export default async function AccessPage() {
   const tabsByRole: Record<string, string[]> = {}; // the routes in each role's sidebar
   for (const r of PREVIEW_ROLES) tabsByRole[r] = flatten(r as NavRole);
 
-  const twoYears = new Date(`${today}T00:00:00Z`);
-  twoYears.setUTCDate(twoYears.getUTCDate() + 730);
-  const defaultTermEnd = twoYears.toISOString().slice(0, 10);
   const peopleOptions = boardPeopleOptions(people, boardPeople);
 
   return (
@@ -138,7 +136,6 @@ export default async function AccessPage() {
                 label={officeLabel(office)}
                 holder={holder ? { positionId: holder.id, personId: holder.person_id, name: nameById.get(holder.person_id) ?? "Someone", termEnd: holder.term_end } : null}
                 people={peopleOptions}
-                defaultTermEnd={defaultTermEnd}
                 endsInDays={holder?.term_end ? daysUntil(holder.term_end, today) : null}
                 canEdit={isAdmin}
               />
@@ -151,13 +148,12 @@ export default async function AccessPage() {
               label="Director"
               holder={{ positionId: d.id, personId: d.person_id, name: nameById.get(d.person_id) ?? "Someone", termEnd: d.term_end }}
               people={peopleOptions}
-              defaultTermEnd={defaultTermEnd}
               endsInDays={d.term_end ? daysUntil(d.term_end, today) : null}
               canEdit={isAdmin}
             />
           ))}
           {isAdmin ? (
-            <OfficeLine key="new-director" position="director" label="Director" holder={null} people={peopleOptions} defaultTermEnd={defaultTermEnd} endsInDays={null} canEdit addLabel="Add a director" />
+            <OfficeLine key="new-director" position="director" label="Director" holder={null} people={peopleOptions} endsInDays={null} canEdit addLabel="Add a director" />
           ) : null}
         </ul>
         <p className="mt-3 text-[12px] text-mute">
@@ -188,7 +184,7 @@ export default async function AccessPage() {
                         </span>
                       );
                     })}
-                  {isAdmin && p.roles.some((r) => OUTSIDE.has(r.role)) ? <ExtendAccessButton personId={p.id} /> : null}
+                  {isAdmin && p.roles.some((r) => isTimedRole(r.role)) ? <ExtendAccessButton personId={p.id} /> : null}
                 </div>
               </li>
             ))}
@@ -198,9 +194,9 @@ export default async function AccessPage() {
         <div className="mt-5 space-y-3 border-t border-line pt-4">
           <div>
             <h3 className="text-[13px] font-bold text-ink">Invites</h3>
-            <p className="text-[12px] text-mute">A link only works for the email it was made for (board and helper roles) and ends in 3 days; owner links last 7.</p>
+            <p className="text-[12px] text-mute">A link works once, only for the email it was made for. Owner links last {OWNER_INVITE_DAYS} days, others {STAFF_INVITE_DAYS}.</p>
           </div>
-          <GenerateInviteForm canGiveAnyRole={isAdmin} people={people.filter((p) => !p.auth_user_id).map((p) => ({ id: p.id, full_name: p.full_name }))} />
+          <GenerateInviteForm canGiveAnyRole={isAdmin} people={people.filter((p) => !p.auth_user_id).map((p) => ({ id: p.id, full_name: p.full_name, email: p.email }))} units={(unitRows ?? []) as { id: string; label: string }[]} />
           {invites.length === 0 ? (
             <p className="text-[13px] text-mute">No invites yet.</p>
           ) : (

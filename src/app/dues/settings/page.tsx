@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { DuesTabs } from "@/components/dues-tabs";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { Answer, Card, money } from "@/components/ui";
 import { BoardOnly } from "@/components/board-only";
 import { getViewer } from "@/lib/owner/viewer";
@@ -105,17 +105,18 @@ export default async function EmailPage({ searchParams }: { searchParams: Promis
   });
   const { data: acLog } = await supabase
     .from("dues_auto_charge_log")
-    .select("id, unit_id, amount, period_start, undone_at, units(label)")
-    .eq("charged_on", today)
+    .select("id, unit_id, amount, charged_on, units(label)")
+    .gte("charged_on", since14)
     .is("undone_at", null)
-    .order("created_at");
-  const todaysAutoCharges = (acLog ?? []).map((r) => {
+    .order("created_at", { ascending: false })
+    .limit(30);
+  const recentCharges = (acLog ?? []).map((r) => {
     const unit = r.units as unknown as { label: string } | { label: string }[] | null;
     return {
       id: r.id as string,
       unit: (Array.isArray(unit) ? unit[0]?.label : unit?.label) ?? "Unit",
       amount: money(Number(r.amount)),
-      label: longDate(r.period_start as string),
+      label: longDate(r.charged_on as string),
     };
   });
   const page = Math.max(1, Math.trunc(Number(sp.page ?? 1)) || 1);
@@ -153,6 +154,7 @@ export default async function EmailPage({ searchParams }: { searchParams: Promis
   const status = emailStatus(config.ok, settings);
   const associationName = (assocRes.data?.[0]?.display_name as string) || "your association";
   const replyTo = (assocRes.data?.[0]?.board_contact_email as string | null) ?? "";
+  const myEmail = replyTo ? "" : ((await getUser())?.email ?? "");
   const unitLabel = new Map((unitsRes.data ?? []).map((u) => [u.id as string, u.label as string]));
   const nowMs = new Date().getTime();
   const used = (recentRes.data ?? []).filter((r) => r.claimed_at && buildingTodayIso(new Date(r.claimed_at as string)) === today).length;
@@ -217,7 +219,7 @@ export default async function EmailPage({ searchParams }: { searchParams: Promis
           canAdmin={viewer.isBoardAdmin}
           autoCharge={autoCharge}
           autoChargeSince={autoChargeSince}
-          todays={todaysAutoCharges}
+          charges={recentCharges}
           autoMatch={autoMatch}
           autoMatchSince={autoMatchSince}
           matches={recentMatches}
@@ -239,17 +241,17 @@ export default async function EmailPage({ searchParams }: { searchParams: Promis
             headline="Sending is off"
             detail="Reminders and statements open in your own email app. Turn sending on to send them from Walkup after you approve them."
           >
-            <SendingSwitch enabled={false} canAdmin={viewer.isBoardAdmin} hasReplyTo={Boolean(replyTo)} />
+            <SendingSwitch enabled={false} canAdmin={viewer.isBoardAdmin} contact={replyTo || myEmail} />
           </Answer>
         ) : (
           <Answer
             status="good"
             headline="Sending is on"
-            detail={`Walkup sends as "${displayNameFor(associationName)}" and replies go to ${replyTo}. ${
-              settings && isWarmingUp(settings, nowMs) ? "For the first week, up to 20 emails a day. " : ""
-            }Today: ${used} of ${limit} sent.`}
+            detail={`Walkup sends as "${displayNameFor(associationName)}" and replies go to ${replyTo}.${
+              used >= limit ? ` Today's limit of ${limit} emails is reached${settings && isWarmingUp(settings, nowMs) ? " (it is lower in the first week)" : ""}. The rest go out tomorrow.` : ""
+            }`}
           >
-            <SendingSwitch enabled canAdmin={viewer.isBoardAdmin} hasReplyTo />
+            <SendingSwitch enabled canAdmin={viewer.isBoardAdmin} contact={replyTo} />
           </Answer>
         )}
         <p className="mt-3 text-[13px] text-mute">
@@ -263,7 +265,7 @@ export default async function EmailPage({ searchParams }: { searchParams: Promis
       </Card>
       </div>
 
-      {status === "on" && viewer.isBoardAdmin && settings ? (
+      {status === "on" && viewer.isBoardAdmin && settings && used >= limit ? (
         <Card navy title="Daily limit">
           <DailyLimit cap={settings.daily_cap} />
         </Card>

@@ -27,7 +27,7 @@ export function Chip({ tone, children }: { tone: ChipTone; children: React.React
 export interface ChipPolicy {
   status: PolicyStatus;
   renewed: boolean;
-  effective_from: string;
+  effective_from: string | null;
   effective_to: string;
   renewal_reminder_days: number;
 }
@@ -40,7 +40,7 @@ export function policyChip(p: ChipPolicy, todayIso: string): { tone: ChipTone; t
     case "replaced":
       return { tone: "neutral", text: "Replaced" };
     case "upcoming":
-      return { tone: "info", text: `Starts ${shortDate(p.effective_from, todayIso)}` };
+      return { tone: "info", text: p.effective_from ? `Starts ${shortDate(p.effective_from, todayIso)}` : "Upcoming" };
     case "expired":
       return { tone: "bad", text: `Ended ${shortDate(p.effective_to, todayIso)}` };
     default: {

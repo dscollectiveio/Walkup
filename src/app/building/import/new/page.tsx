@@ -69,7 +69,6 @@ export default async function NewImportPage({ searchParams }: { searchParams: Pr
         columns={columns}
         detected={detected.detected.map((d) => ({ field: d.field, index: d.index, score: d.score, reason: d.reason }))}
         initialMapping={detected.mapping}
-        keepCopyDefault={sp.keep === "1"}
         aiAvailable={aiConfigured()}
         warnings={file.warnings}
       />

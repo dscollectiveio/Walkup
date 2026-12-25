@@ -1,5 +1,5 @@
 import { buildingTodayIso } from "@/lib/dates";
-import { PLAN_TIERS, planByKey, tierForUnits, type BillingInterval, type PlanKey } from "./config";
+import { PLAN_TIERS, extraUnits, planByKey, planMoney, tierForUnits, totalCents, type BillingInterval, type PlanKey } from "./config";
 import { NOTICE_LEAD_DAYS } from "./notices";
 
 /**
@@ -39,7 +39,7 @@ export function tierChangeNeeded(
 ): { toPlan: PlanKey; effectiveOn: string; detail: string } | null {
   const current = planByKey(facts.planKey);
   const target = tierForUnits(facts.unitCount);
-  if (!current || !target || current.key === target.key) return null;
+  if (!current || current.key === target.key) return null;
   let renewal: Date | null = null;
   for (let k = 0; k <= 3; k++) {
     const candidate = addInterval(facts.currentPeriodEnd, facts.interval, k);
@@ -52,7 +52,7 @@ export function tierChangeNeeded(
   const price = (t: { month: number; year: number }) => (facts.interval === "year" ? `$${t.year} a year` : `$${t.month} a month`);
   const detail =
     `Your building now has ${facts.unitCount} ${facts.unitCount === 1 ? "unit" : "units"}, which fits the ${target.name} plan. ` +
-    `At your renewal your plan moves from ${current.name} (${price(current)}) to ${target.name} (${price(target)}).`;
+    `At your renewal your plan moves from ${current.name} (${price(current)}) to ${target.name} (${extraUnits(facts.unitCount) > 0 ? `${planMoney(totalCents(facts.unitCount, facts.interval))} a ${facts.interval}` : price(target)}).`;
   return { toPlan: target.key, effectiveOn: buildingTodayIso(renewal), detail };
 }
 
@@ -63,7 +63,7 @@ export function tierChangeNeeded(
 export function tierChangeReady(facts: TierFacts, now: Date = new Date()): PlanKey | null {
   const current = planByKey(facts.planKey);
   const target = tierForUnits(facts.unitCount);
-  if (!current || !target || current.key === target.key || !facts.noticeEmailedAt) return null;
+  if (!current || current.key === target.key || !facts.noticeEmailedAt) return null;
   const renewal = new Date(facts.currentPeriodEnd).getTime();
   const emailed = Date.parse(facts.noticeEmailedAt);
   if (Number.isNaN(renewal) || Number.isNaN(emailed)) return null;

@@ -15,8 +15,8 @@ export function SignupForm() {
       <div className="rounded-xl border border-good-line bg-good-tint px-5 py-5 text-good-text">
         <p className="text-[16px] font-semibold">Check your email</p>
         <p className="mt-1.5 text-[14px] leading-relaxed">
-          If <strong>{state.email}</strong> isn&rsquo;t already registered, a confirmation link is on its way. Open it on
-          this device and you&rsquo;ll come straight back here to finish setting up. Already have an account?{" "}
+          We emailed a link to <strong>{state.email}</strong> to confirm the address is really yours. Tap it
+          and you&rsquo;re in. If you&rsquo;re asked to sign in, use the password you just chose. Already have an account?{" "}
           <Link href="/login" className="font-semibold underline underline-offset-2">Sign in</Link>.
         </p>
         <p className="mt-3 text-[13px] text-good-text/90">
@@ -55,20 +55,6 @@ export function SignupForm() {
           className={`${authInput} max-sm:text-[16px]`}
         />
         <p className="mt-1.5 text-[12px] text-mute">At least 12 characters. A few random words works well.</p>
-      </div>
-
-      <div>
-        <label htmlFor="confirm_password" className={authLabel}>
-          Confirm password
-        </label>
-        <PasswordInput
-          id="confirm_password"
-          name="confirm_password"
-          autoComplete="new-password"
-          required
-          minLength={12}
-          className={`${authInput} max-sm:text-[16px]`}
-        />
       </div>
 
       <div className="flex items-start gap-2">

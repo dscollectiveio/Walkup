@@ -13,7 +13,7 @@ export async function updateMyProfile(_prev: unknown, formData: FormData): Promi
   const viewer = await getViewer();
   if (!viewer) return { error: "Please sign in again." };
 
-  const parsed = parseProfile({ phone: formData.get("phone"), mailingAddress: formData.get("mailing_address") });
+  const parsed = parseProfile({ name: formData.get("full_name"), phone: formData.get("phone"), mailingAddress: formData.get("mailing_address") });
   if (!parsed.ok) return { error: "Fix the highlighted fields.", fieldErrors: parsed.fieldErrors };
 
   const supabase = await createClient();
@@ -21,6 +21,7 @@ export async function updateMyProfile(_prev: unknown, formData: FormData): Promi
     p_association_id: viewer.associationId,
     p_phone: parsed.phone,
     p_mailing_address: parsed.mailingAddress,
+    p_full_name: parsed.name,
   });
   if (error) {
     return { error: error.code === "42501" ? "You can only change your own details." : "Couldn't save that. Try again." };

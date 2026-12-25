@@ -28,6 +28,8 @@ export interface ComplianceInput {
   license_expires_on: string | null;
   w9_on_file: boolean;
   is_1099_exempt: boolean;
+  /** Paid enough this year that a 1099 is likely (lib/contractors/w9-due). Below that nobody asks for the W-9. */
+  w9Due: boolean;
   status: string;
   archived_at: string | null;
   /**
@@ -73,7 +75,7 @@ export function complianceFor(v: ComplianceInput, todayIso: string): { items: Co
     items.push({ key: "license_missing", tone: "warning", text: "No license number on file", action: "edit" });
   }
 
-  if (v.inUse && !v.is_1099_exempt && !v.w9_on_file) {
+  if (v.inUse && v.w9Due && !v.is_1099_exempt && !v.w9_on_file) {
     items.push({ key: "w9_missing", tone: "warning", text: "No W-9 on file", action: "request_w9" });
   }
 

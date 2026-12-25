@@ -132,7 +132,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       (policyRows ?? []).map((r) => ({
         id: r.id as string,
         coverage: r.coverage as string,
-        effective_from: r.effective_from as string,
+        effective_from: r.effective_from as string | null,
         effective_to: r.effective_to as string,
         renewal_reminder_days: (r.renewal_reminder_days as number | null) ?? 60,
         archived_at: (r.archived_at as string | null) ?? null,
@@ -149,7 +149,8 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         return sum;
       }
     }, 0);
-    if (active.length > 0) premiumsHint = Math.round(totalCents / 100);
+    // Only when every policy has its premium: a partial total would read as the whole cost.
+    if (active.length > 0 && active.every((p) => p.annual_premium)) premiumsHint = Math.round(totalCents / 100);
   }
   const reserveCashAccount = (accounts ?? []).find((a) => a.is_cash_account && /reserve/i.test(a.name)) ?? null;
   const accountName = new Map((accounts ?? []).map((a) => [a.id, a.name]));
@@ -163,7 +164,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
     supabase.from("monthly_expense_actuals").select("month, account_id, account_name, fund_id, total").order("month"),
     supabase
       .from("monthly_cash_activity")
-      .select("month, fund_kind, inflow, outflow, transfer_inflow, transfer_outflow")
+      .select("month, fund_kind, inflow, outflow, transfer_inflow, transfer_outflow, opening_inflow, opening_outflow")
       .order("month"),
     supabase.from("bank_connections").select("last_synced_at").order("last_synced_at", { ascending: false, nullsFirst: false }).limit(1),
     // The entries behind each bar, for "click a row to see what's in it".
@@ -219,7 +220,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       <div>
         <h1 className="text-[20px] font-bold tracking-tight text-ink">Budget &amp; spending</h1>
         <p className="mt-1 text-mute">
-          {association.legal_name} · Fiscal year {dateRangeLabel(fiscalYear.starts_on, fiscalYear.ends_on)}
+          {association.legal_name || association.display_name} · Fiscal year {dateRangeLabel(fiscalYear.starts_on, fiscalYear.ends_on)}
         </p>
         <BudgetTabs current="budget" showBills={canSeeActuals} />
       </div>
@@ -334,14 +335,21 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
     : [];
   const suggestion =
     !hasBudget && canEdit && priorFy && (priorBudgetLines.length > 0 || priorActualLines.length > 0) ? (
-      <div className="mb-4">
+      <div>
         <SuggestedBudget
           associationId={association.id}
           fiscalYearId={fiscalYear.id}
           fundId={operatingFund.id}
           priorLabel={priorFy.label}
           source={priorBudgetLines.length > 0 ? "budget" : "actuals"}
-          lines={priorBudgetLines.length > 0 ? priorBudgetLines : priorActualLines}
+          lines={[...expenseAccounts]
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((a) => ({
+              accountId: a.id as string,
+              name: a.name as string,
+              amountCents: (priorBudgetLines.length > 0 ? priorBudgetLines : priorActualLines).find((l) => l.accountId === a.id)?.amountCents ?? 0,
+            }))}
+          blank={renderEditTable(periodSpendById)}
         />
       </div>
     ) : null;
@@ -503,8 +511,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
           title="Set a budget in 5 minutes"
           hint="One number per category for the year. Then this page can tell you whether spending is on budget and where the year is heading."
         >
-          {suggestion}
-          {renderEditTable(periodSpendById)}
+          {suggestion ?? renderEditTable(periodSpendById)}
         </Card>
       ) : (
         <>

@@ -10,7 +10,7 @@ import {
   INSURER_PAYEE_PATTERN, loadInsuranceBanners, loadOwnerSummary, ownerSummaryStalenessFor, stalenessSentence,
   type InsuranceBanner, type InsuranceContext, type PolicyWithStatus, type Supabase,
 } from "@/lib/insurance/queries";
-import { daysBetween, effectiveSections, linesInForce } from "@/lib/insurance/status";
+import { daysBetween, effectiveSections, linesInForce, byNewestStart } from "@/lib/insurance/status";
 import { toCents } from "@/lib/money/cents";
 import { previewKind } from "@/lib/documents/preview";
 import { PolicyDocument } from "../components/policy-document";
@@ -99,7 +99,7 @@ export async function CoverageTab({
   ]);
   type Agent = { id: string; name: string; person_name: string | null; kind: string; email: string | null; phone: string | null; website_url: string | null };
   let agent = (agentRes.data ?? null) as Agent | null;
-  const master = inForce.filter((p) => p.coverage === "property").sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0] ?? null;
+  const master = inForce.filter((p) => p.coverage === "property").sort(byNewestStart)[0] ?? null;
   if (!agent && master && rowText(master, "agent_contact_id")) {
     const { data } = await supabase
       .from("insurance_contacts")
@@ -124,7 +124,7 @@ export async function CoverageTab({
       : null;
     return (
       <div className="space-y-6">
-        <Card navy title="Start with your declarations page">
+        <Card navy title="Set up insurance" hint="Know what is covered and never miss a renewal. Start with your declarations page.">
           <div className="max-w-2xl space-y-4">
             <p className="text-[13px] text-ink">
               {aiOn
@@ -235,7 +235,10 @@ export async function CoverageTab({
       ? renewingTogether.length === 2 && inForce.length === 2
         ? "Both policies renew"
         : `${renewingTogether.length} policies renew`
-      : `${coverageShort(firstRenewal.p.coverage)} renews`;
+      : `${firstRenewal.p.coverage_stated === false ? `The ${firstRenewal.p.carrier_name} policy` : coverageShort(firstRenewal.p.coverage)} renews`;
+  // Kinds the table below has no row for: "Other", and a policy saved with only an insurer and a renewal date.
+  const unlisted = inForce.filter((p) => p.coverage === "other");
+  const unstated = unlisted.some((p) => p.coverage_stated === false);
 
   // -------------------------------------------------------------------------
   // Coverage table: one row per line, with the policy that gives it.
@@ -348,7 +351,7 @@ export async function CoverageTab({
             ps.map((p) =>
               p.coverage === LINE_COVERAGE[l] ? (
                 <span key={p.id} className="block">
-                  {formatMoney(p.annual_premium)}
+                  {formatMoney(p.annual_premium) ?? <span className="text-mute">Not added yet</span>}
                 </span>
               ) : (
                 <span key={p.id} className="block text-[12px] text-mute">
@@ -421,7 +424,7 @@ export async function CoverageTab({
   };
 
   const billed = new Set(billRows.map((b) => b.insurance_policy_id).filter(Boolean));
-  const untracked = ctx.isBoard ? inForce.filter((p) => !billed.has(p.id)) : [];
+  const untracked = ctx.isBoard ? inForce.filter((p) => !billed.has(p.id) && p.annual_premium && p.effective_from) : [];
   let accounts: { id: string; name: string }[] = [];
   if (untracked.length > 0) {
     const { data } = await supabase.from("accounts").select("id, name").eq("association_id", assoc).eq("type", "expense").eq("is_active", true).order("code");
@@ -436,19 +439,20 @@ export async function CoverageTab({
   // -------------------------------------------------------------------------
   // Cost.
   const total = premiumTotals(inForce);
-  const perUnit = perUnitCost(total, ctx.unitCount);
+  const noPremium = inForce.filter((p) => !p.annual_premium).length;
+  const perUnit = noPremium ? null : perUnitCost(total, ctx.unitCount);
   let lastChange: string | null = null;
   if (master) {
     const { data } = await supabase.from("insurance_year_over_year").select("change_percent::text").eq("policy_id", master.id).maybeSingle();
     lastChange = (data as { change_percent: string | null } | null)?.change_percent ?? null;
   }
   const assessments = budget.filter((b) => b.type === "income" && /assessment|dues/i.test(b.name)).reduce((s, r) => s + (r.budgeted ? toCents(r.budgeted) : 0), 0);
-  const share = assessments > 0 ? (toCents(total) * 1000) / assessments : null;
+  const share = assessments > 0 && !noPremium ? (toCents(total) * 1000) / assessments : null;
   const historyRows = (history.data ?? []) as unknown as YearRow[];
   const splitSources = policies.filter((p) => p.status !== "archived" && p.coverage === "property" && effectiveSections(p).includes("liability"));
   const splitIds = new Set(
     historyRows
-      .filter((h) => h.coverage === "general_liability" && h.change_percent === null && splitSources.some((p) => p.effective_from < h.effective_from))
+      .filter((h) => h.coverage === "general_liability" && h.change_percent === null && splitSources.some((p) => p.effective_from !== null && h.effective_from !== null && p.effective_from < h.effective_from))
       .map((h) => h.policy_id),
   );
 
@@ -495,7 +499,7 @@ export async function CoverageTab({
       {renewedSoon?.next ? (
         <Answer
           status="good"
-          headline={`${coverageShort(renewedSoon.p.coverage)} renewal is saved. The new policy starts ${longDate(renewedSoon.next.effective_from)}.`}
+          headline={`${coverageShort(renewedSoon.p.coverage)} renewal is saved.${renewedSoon.next.effective_from ? ` The new policy starts ${longDate(renewedSoon.next.effective_from)}.` : ""}`}
         />
       ) : null}
       {firstRenewal ? (
@@ -538,6 +542,20 @@ export async function CoverageTab({
             ) : null
           }
         >
+          {unlisted.length > 0 ? (
+            <div className="mb-4 rounded-lg border border-line bg-bone px-4 py-2">
+              {unstated ? (
+                <p className="pt-1 text-[13px] text-ink">
+                  Open a policy below and choose Edit to say what kind it is. Until then, Walkup can&rsquo;t count it in the checks.
+                </p>
+              ) : null}
+              <ul className="divide-y divide-line">
+                {unlisted.map((p) => (
+                  <PolicyRow key={p.id} policy={p} todayIso={today} />
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <div className="text-[13px]">
             <div className={`${rowGrid} border-b border-line pb-2 text-mute max-sm:hidden`} role="row">
               <span className="font-medium">Coverage</span>
@@ -701,9 +719,10 @@ export async function CoverageTab({
       <Card navy title="Cost">
         <div className="space-y-4">
           <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="figures text-[20px] font-semibold text-ink">{formatMoney(total) ?? "$0"} a year</span>
+            <span className="figures text-[20px] font-semibold text-ink">{noPremium > 0 && noPremium === inForce.length ? "Not added yet" : `${formatMoney(total) ?? "$0"} a year`}</span>
             <span className="text-[13px] text-mute">
               {[
+                noPremium > 0 && noPremium < inForce.length ? `${noPremium} ${noPremium === 1 ? "policy has" : "policies have"} no premium yet` : null,
                 perUnit ? `${formatMoney(perUnit.perMonth, { cents: true })} per unit a month` : null,
                 share !== null ? `${(Math.round(share) / 10).toFixed(1)}% of what owners pay in dues` : null,
                 lastChange !== null ? `${lastChange.startsWith("-") ? "" : "+"}${lastChange.replace(/\.0$/, "")}% at last renewal` : null,
@@ -712,7 +731,7 @@ export async function CoverageTab({
                 .join(" · ")}
             </span>
           </p>
-          {historyRows.length === 0 ? <Empty>No policies recorded yet.</Empty> : <YearByYear rows={historyRows} splitIds={splitIds} />}
+          {historyRows.length === 0 ? <Empty>No policies recorded yet.</Empty> : <YearByYear rows={historyRows} splitIds={splitIds} unstatedIds={new Set(policies.filter((p) => p.coverage_stated === false).map((p) => p.id))} />}
         </div>
       </Card>
 

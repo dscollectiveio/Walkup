@@ -23,7 +23,7 @@ export function pricingWords(live: boolean = paidPlansLive()) {
         planCta: "Start free trial",
         finalLine: `Set up in an afternoon, then about 15 minutes a month. Try it free for ${TRIAL_DAYS} days`,
         authPoint: `${TRIAL_DAYS}-day free trial, no card needed`,
-        signupSubtitle: `Try it free for ${TRIAL_DAYS} days. No card needed. You'll set up your building in the next two steps.`,
+        signupSubtitle: `Try it free for ${TRIAL_DAYS} days. No card needed. Look around a sample building first, or set up your own.`,
       }
     : {
         heroNote: "Free during early access. No card. Read-only bank access. Leave any time with your data.",
@@ -35,6 +35,6 @@ export function pricingWords(live: boolean = paidPlansLive()) {
         planCta: "Claim your founding spot",
         finalLine: "Set up in an afternoon, then about 15 minutes a month. Free during early access",
         authPoint: "Free during early access",
-        signupSubtitle: "Free during early access. No card needed. You'll set up your building in the next two steps.",
+        signupSubtitle: "Free during early access. No card needed. Look around a sample building first, or set up your own.",
       };
 }

@@ -38,8 +38,8 @@ export function SetupChecklist({
       title: <>The association&rsquo;s <Jargon term="EIN">tax ID</Jargon></>,
       done: ein,
       doneText: "On file.",
-      todoText: "Every federal form asks for the employer identification number.",
-      action: { label: "Add your EIN", href: "/building" },
+      todoText: "You can start a tax form once it is on file.",
+      action: { label: "Add your EIN", href: "/setup/taxes?step=ein" },
     },
     {
       key: "income",

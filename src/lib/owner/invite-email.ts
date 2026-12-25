@@ -20,7 +20,7 @@ export function inviteEmailBody(input: {
     "",
     input.inviteUrl,
     "",
-    "The link works once and expires in 7 days. You'll set up two-step sign-in the first time.",
+    "The link works once and expires in 14 days. You'll set up two-step sign-in the first time.",
     "",
     "Thanks,",
     input.boardContactName?.trim() || "The board",

@@ -7,7 +7,8 @@ export interface PolicyRowData extends ChipPolicy {
   id: string;
   coverage: string;
   carrier_name: string;
-  annual_premium: string;
+  annual_premium: string | null;
+  coverage_stated?: unknown;
   policy_number?: unknown;
 }
 
@@ -23,7 +24,7 @@ export function PolicyRow({ policy, todayIso }: { policy: PolicyRowData; todayIs
       >
         <span className="min-w-0">
           <span className="block text-[13px] font-medium text-ink">
-            {coverageShort(policy.coverage)} · {policy.carrier_name}
+            {policy.coverage_stated === false ? "Kind not added yet" : coverageShort(policy.coverage)} · {policy.carrier_name}
           </span>
           <span className="mt-0.5 block text-[12px] text-mute">
             {periodLabel(policy.effective_from, policy.effective_to)}

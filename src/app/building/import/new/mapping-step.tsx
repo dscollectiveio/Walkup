@@ -28,7 +28,6 @@ export interface MappingStepProps {
   columns: MappingColumn[];
   detected: { field: string; index: number; score: number; reason: "exact" | "contains" | "values" }[];
   initialMapping: Record<string, number | null>;
-  keepCopyDefault: boolean;
   aiAvailable: boolean;
   warnings: string[];
 }
@@ -46,7 +45,8 @@ export function MappingStep(props: MappingStepProps) {
   const [mapping, setMapping] = useState<Record<string, number | null>>(props.initialMapping);
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const [dateHint, setDateHint] = useState<DateHint>("mdy");
-  const [keepCopy, setKeepCopy] = useState(props.keepCopyDefault);
+  const [opened, setOpened] = useState<Set<string>>(new Set());
+  const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState<{ message: string; earlier?: { batchId: string; on: string | null } } | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const [ai, setAi] = useState<SuggestResult | null>(null);
@@ -65,6 +65,18 @@ export function MappingStep(props: MappingStepProps) {
     ? sampleDates(columns[mapping[dateField.key] as number]?.samples ?? [], dateHint === "ymd" ? "mdy" : dateHint)
     : [];
 
+  // Only what needs a look gets a box: guesses, and what is required but not found. The rest is a line with "Change".
+  const isSet = (key: string) => mapping[key] !== null && mapping[key] !== undefined;
+  const needsLook = (f: (typeof fields)[number]) => {
+    if (showAll || touched.has(f.key) || opened.has(f.key)) return true;
+    if (!isSet(f.key)) return f.required !== false && missing.length > 0;
+    const det = detectedBy.get(f.key);
+    return !det || det.index !== mapping[f.key] || det.reason === "values" || det.score < 0.8;
+  };
+  const toCheck = fields.filter(needsLook);
+  const matched = fields.filter((f) => !needsLook(f) && isSet(f.key));
+  const notInFile = fields.filter((f) => !needsLook(f) && !isSet(f.key));
+
   const choose = (field: string, value: string) => {
     const index = value === "" ? null : Number(value);
     setMapping((m) => {
@@ -75,11 +87,11 @@ export function MappingStep(props: MappingStepProps) {
     setTouched((t) => new Set(t).add(field));
   };
 
-  const sample = (field: string) => {
+  function sample(field: string) {
     const idx = mapping[field];
     if (idx === null || idx === undefined) return [];
     return columns[idx]?.samples ?? [];
-  };
+  }
 
   const askAi = () =>
     startAi(async () => {
@@ -113,7 +125,7 @@ export function MappingStep(props: MappingStepProps) {
   const submit = () =>
     start(async () => {
       setError(null);
-      const r = await startImport({ kind, documentId, mapping, dateHint, keepCopy });
+      const r = await startImport({ kind, documentId, mapping, dateHint });
       if ("error" in r) {
         setError({ message: r.error, earlier: r.alreadyImported });
         return;
@@ -127,7 +139,7 @@ export function MappingStep(props: MappingStepProps) {
       <div className="space-y-1">
         <h2 className="text-[16px] font-bold text-ink">Match your columns</h2>
         <p className="text-[13px] text-mute">
-          Walkup found {rowCount.toLocaleString("en-US")} {rowCount === 1 ? "row" : "rows"} in {filename}. Check that each Walkup field matches the right column.
+          Walkup found {rowCount.toLocaleString("en-US")} {rowCount === 1 ? "row" : "rows"} in {filename}. {toCheck.length > 0 ? "Check the ones below." : "Every column was matched by its name."}
         </p>
         {props.warnings.length > 0 ? <p className="text-[12px] text-mute">{props.warnings.join(" ")}</p> : null}
       </div>
@@ -150,8 +162,32 @@ export function MappingStep(props: MappingStepProps) {
         />
       ) : null}
 
-      <div id="column-table" className="divide-y divide-line rounded-xl border border-line bg-paper">
-        {fields.map((f) => {
+      {matched.length > 0 ? (
+        <div className="rounded-xl border border-line bg-paper px-4 py-2">
+          <h3 className="pt-1 text-[13px] font-medium text-ink">Matched by name</h3>
+          <ul className="divide-y divide-line">
+            {matched.map((f) => (
+              <li key={f.key} className="flex items-center justify-between gap-3 py-1.5 text-[13px]">
+                <span className="min-w-0 break-words text-ink">
+                  {f.label} <span className="text-mute">from &ldquo;{columns[mapping[f.key] as number]?.header}&rdquo;</span>
+                  {sample(f.key)[0] ? <span className="text-mute"> ({sample(f.key)[0]})</span> : null}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOpened((o) => new Set(o).add(f.key))}
+                  aria-label={`Change ${f.label}`}
+                  className="shrink-0 text-ink underline underline-offset-2 max-sm:min-h-[44px]"
+                >
+                  Change
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <div id="column-table" className={toCheck.length ? "divide-y divide-line rounded-xl border border-line bg-paper" : "hidden"}>
+        {toCheck.map((f) => {
           const det = detectedBy.get(f.key);
           const value = mapping[f.key];
           const required = f.required !== false;
@@ -193,6 +229,15 @@ export function MappingStep(props: MappingStepProps) {
         })}
       </div>
 
+      {notInFile.length > 0 ? (
+        <p className="text-[12px] text-mute">
+          Not found in your file: {notInFile.map((f) => f.label).join(", ")}.{" "}
+          <button type="button" onClick={() => setShowAll(true)} className="text-ink underline underline-offset-2 max-sm:min-h-[44px]">
+            Match one of these
+          </button>
+        </p>
+      ) : null}
+
       {hasDate ? (
         <div className="rounded-xl border border-line bg-paper px-4 py-3">
           <div className="grid gap-3 md:grid-cols-2 md:items-end">
@@ -218,7 +263,7 @@ export function MappingStep(props: MappingStepProps) {
       ) : null}
 
       {kind === "units_owners" && mapping.ownership_percent !== null && mapping.ownership_percent !== undefined ? (
-        <InfoNote>Ownership must cover every unit and add up to 100.</InfoNote>
+        <InfoNote>Ownership is recorded only when every unit has a percentage and they add up to 100. Otherwise it is left out, and you can add it later.</InfoNote>
       ) : null}
 
       <div className="space-y-2 rounded-xl border border-line bg-paper px-4 py-3">
@@ -243,14 +288,6 @@ export function MappingStep(props: MappingStepProps) {
             </p>
           ))}
       </div>
-
-      <label className="flex items-start gap-3 max-sm:min-h-[44px] text-[13px] text-ink">
-        <input type="checkbox" checked={keepCopy} onChange={(e) => setKeepCopy(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" />
-        <span>
-          Keep a copy of this file in Documents (board only)
-          <span className={`${HELP} block`}>The copy would include columns Walkup doesn&rsquo;t import. Without it, the file is removed once your rows are loaded.</span>
-        </span>
-      </label>
 
       {error ? (
         <div className="space-y-2">

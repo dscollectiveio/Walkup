@@ -167,14 +167,14 @@ describe("signup and invites (0027)", () => {
       });
     });
 
-    it("a board member or accountant link only works for the email it was made for, and lasts 3 days (0075)", async () => {
+    it("a board member or accountant link only works for the email it was made for, and lasts 7 days (0075, 0119)", async () => {
       const invite = await createInvite("accountant", "sue@example.test");
       await newAuthUser(freshUser, "someone-else@example.test");
       await expect(
         asUser(db, freshUser, () => db.query(`select public.redeem_invite($1, $2)`, [invite.token, "Someone Else"])),
       ).rejects.toThrow(/email address this invite was sent to/i);
       const { rows } = await db.query<{ days: number }>(`select extract(day from expires_at - created_at)::int as days from public.invites where id = $1::uuid`, [invite.id]);
-      expect(rows[0].days).toBeLessThanOrEqual(3);
+      expect(rows[0].days).toBe(7);
       await expect(
         asUser(db, f.cyUser, () => db.query(`insert into public.invites (association_id, role, created_by) values ($1::uuid, 'board_admin', $2::uuid)`, [f.damen, f.cyUser])),
       ).rejects.toThrow(/needs the email address/i);

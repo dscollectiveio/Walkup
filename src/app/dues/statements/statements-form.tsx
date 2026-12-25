@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { prepareStatements } from "@/app/dues/email-actions";
 import { formatBalanceWords, formatMoney } from "@/lib/email-outbox/format";
-import { btnPrimary, btnSecondary } from "@/components/repairs/styles";
+import { btnPrimary } from "@/components/repairs/styles";
 import { unitHref } from "@/lib/building/unit-href";
 
 export interface StatementRow {
@@ -21,7 +21,6 @@ export interface StatementRow {
 }
 
 const btn = btnPrimary;
-const btnGhost = btnSecondary;
 
 export function StatementsForm({
   rows,
@@ -37,10 +36,11 @@ export function StatementsForm({
   annual: boolean;
 }) {
   const router = useRouter();
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const everyone = rows.filter((r) => r.hasEmail && r.active).map((r) => r.unitId);
+  // Everyone with an email and something to show starts ticked; untick to leave someone out.
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(everyone));
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const everyone = useMemo(() => rows.filter((r) => r.hasEmail && r.active), [rows]);
 
   const toggle = (id: string) =>
     setSelected((s) => {
@@ -64,12 +64,10 @@ export function StatementsForm({
     <div>
       {canPrepare ? (
         <div className="mb-4 flex flex-col gap-2 sm:flex-row">
-          <button type="button" className={btn} disabled={pending || everyone.length === 0} onClick={() => prepare(everyone.map((r) => r.unitId))}>
-            {pending ? "Preparing..." : `${annual ? "Send annual statements to all owners" : "Send statements to all owners"} (${everyone.length})`}
+          <button type="button" className={btn} disabled={pending || selected.size === 0} onClick={() => prepare([...selected])}>
+            {pending ? "Preparing..." : `${annual ? "Send annual statements" : "Send statements"} to ${selected.size} ${selected.size === 1 ? "unit" : "units"}`}
           </button>
-          <button type="button" className={btnGhost} disabled={pending || selected.size === 0} onClick={() => prepare([...selected])}>
-            Send to selected ({selected.size})
-          </button>
+          <p className="self-center text-[12px] text-mute">You see every email before anything is sent.</p>
         </div>
       ) : (
         <p className="mb-4 text-[13px] text-mute">Preparing email is for the board.</p>
@@ -98,7 +96,7 @@ export function StatementsForm({
               <tr key={r.unitId}>
                 {canPrepare ? (
                   <td className="py-3 pr-2">
-                    <input type="checkbox" className="h-4 w-4" aria-label={`Select ${r.label}`} checked={selected.has(r.unitId)} onChange={() => toggle(r.unitId)} />
+                    <input type="checkbox" className="h-4 w-4" aria-label={`Select ${r.label}`} checked={selected.has(r.unitId)} disabled={!r.hasEmail} onChange={() => toggle(r.unitId)} />
                   </td>
                 ) : null}
                 <td className="py-3">
@@ -152,7 +150,7 @@ export function StatementsForm({
               </a>
               {canPrepare ? (
                 <label className="flex min-h-[44px] items-center gap-2 text-[13px] text-ink">
-                  <input type="checkbox" className="h-5 w-5" checked={selected.has(r.unitId)} onChange={() => toggle(r.unitId)} />
+                  <input type="checkbox" className="h-5 w-5" checked={selected.has(r.unitId)} disabled={!r.hasEmail} onChange={() => toggle(r.unitId)} />
                   Include
                 </label>
               ) : null}

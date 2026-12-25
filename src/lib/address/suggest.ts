@@ -53,8 +53,8 @@ async function googleSuggest(query: string, key: string): Promise<AddressSuggest
       includedRegionCodes: ["us"],
       // Street addresses and buildings, not businesses or neighbourhoods.
       includedPrimaryTypes: ["street_address", "premise", "subpremise"],
-      // A soft lean toward Chicago, where the first associations are.
-      locationBias: { circle: { center: { latitude: 41.88, longitude: -87.63 }, radius: 50_000 } },
+      // The whole mainland, evenly: Walkup is open to every state. With no bias at all Google leans toward the server.
+      locationBias: { rectangle: { low: { latitude: 24.5, longitude: -125 }, high: { latitude: 49.5, longitude: -66.9 } } },
     }),
     cache: "no-store",
   });
@@ -117,9 +117,8 @@ async function photonSuggest(query: string): Promise<AddressSuggestion[]> {
   url.searchParams.set("q", query);
   url.searchParams.set("limit", "10");
   url.searchParams.set("lang", "en");
-  // A lean toward the Chicago area; results elsewhere in the US still appear.
-  url.searchParams.set("lat", "41.88");
-  url.searchParams.set("lon", "-87.63");
+  // Anywhere in the US, Alaska and Hawaii included, with no lean toward one city.
+  url.searchParams.set("bbox", "-179,18,-66,72");
   const res = await fetch(url, {
     headers: { "User-Agent": `Walkup/1.0 (${SITE_URL}; ${CONTACT_EMAIL})` },
     next: { revalidate: 600 },

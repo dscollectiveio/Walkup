@@ -41,7 +41,7 @@ export function summaryFacts(policy: PolicyRow, defs: FieldDef[]): string[] {
   const lines = [
     `Kind of policy: ${coverageLabel(policy.coverage)}`,
     `Insurer: ${policy.carrier_name}`,
-    `Policy period: ${longDate(policy.effective_from)} to ${longDate(policy.effective_to)}`,
+    policy.effective_from ? `Policy period: ${longDate(policy.effective_from)} to ${longDate(policy.effective_to)}` : `Renews: ${longDate(policy.effective_to)}`,
   ];
   const schedule = typeof policy.payment_schedule === "string" ? policy.payment_schedule : null;
   if (schedule && schedule !== "unknown") lines.push(`Paid: ${optionLabel(PAYMENT_SCHEDULES, schedule)}`);

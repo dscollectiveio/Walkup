@@ -26,18 +26,22 @@ export function daysBetween(fromIso: string, toIso: string): number {
  * 2. a successor that is not archived and has started → replaced.
  *    2b. replaced_at set with no replaced_by_policy_id (a 0041 row the 0052
  *        backfill couldn't link) → replaced.
- * 3. starts after today → upcoming.
+ * 3. starts after today → upcoming. With no start date yet, it counts as started.
  * 4. ended before today (the end date is the last covered day) → expired.
  * 5. otherwise active.
  */
 export function policyStatus(p: StatusInput, successor: StatusInput | null, todayIso: string): PolicyStatus {
   if (p.archived_at) return "archived";
-  if (successor && !successor.archived_at && successor.effective_from <= todayIso) return "replaced";
+  if (successor && !successor.archived_at && (successor.effective_from ?? todayIso) <= todayIso) return "replaced";
   if (p.replaced_at && !p.replaced_by_policy_id) return "replaced";
-  if (p.effective_from > todayIso) return "upcoming";
+  if (p.effective_from && p.effective_from > todayIso) return "upcoming";
   if (p.effective_to < todayIso) return "expired";
   return "active";
 }
+
+/** Newest start first; a policy with no start date yet goes last. */
+export const byNewestStart = (a: { effective_from: string | null }, b: { effective_from: string | null }) =>
+  (b.effective_from ?? "").localeCompare(a.effective_from ?? "");
 
 export interface WithStatus<T> {
   policy: T;

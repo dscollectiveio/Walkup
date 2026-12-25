@@ -6,7 +6,7 @@ import { updateAssociationProfile } from "./actions";
 import { btnPrimary } from "@/components/repairs/styles";
 
 export interface AssociationProfile {
-  legal_name: string;
+  legal_name: string | null;
   display_name: string;
   state_code: string;
   county: string | null;
@@ -70,8 +70,7 @@ export function AssociationProfileForm({ profile }: { profile: AssociationProfil
           <input
             id="legal_name"
             name="legal_name"
-            required
-            defaultValue={profile.legal_name}
+            defaultValue={profile.legal_name ?? ""}
             className="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-[16px] sm:text-[13px] text-ink"
           />
         </div>

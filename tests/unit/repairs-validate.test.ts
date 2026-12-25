@@ -4,6 +4,7 @@ import {
   bidSchema, closeOutSchema, isoDate, MONEY_TEXT, normaliseMoneyInput, parseStoredTriage, storedTriageSchema,
   ticketDetailsSchema, ticketPlanSchema, ticketReportSchema,
 } from "@/lib/repairs/validate";
+import { titleFromReport } from "@/lib/repairs/title";
 
 const UUID = "11111111-1111-4111-8111-111111111111";
 const firstMessage = (r: { success: boolean; error?: ZodError }) => r.error?.issues[0]?.message;
@@ -37,17 +38,27 @@ describe("isoDate", () => {
 });
 
 describe("ticketReportSchema", () => {
-  const base = { clientKey: UUID, title: "Leak in the stairwell", where: "shared", priority: "normal", emergencyConfirmed: false };
+  const base = { clientKey: UUID, description: "Leak in the stairwell", where: "shared", priority: "normal", emergencyConfirmed: false };
 
   it("accepts a report and blanks empty optional text", () => {
-    const r = ticketReportSchema.parse({ ...base, description: "  ", location_detail: "", access_notes: undefined });
-    expect(r).toMatchObject({ title: "Leak in the stairwell", description: null, location_detail: null, access_notes: null });
+    const r = ticketReportSchema.parse({ ...base, description: "  ", hasPhotos: true, location_detail: "", access_notes: undefined });
+    expect(r).toMatchObject({ description: null, hasPhotos: true, location_detail: null, access_notes: null });
     expect(ticketReportSchema.safeParse({ ...base, where: UUID }).success).toBe(true);
   });
 
-  it("explains a short or long title", () => {
-    expect(firstMessage(ticketReportSchema.safeParse({ ...base, title: " ab " }))).toBe("Give it a short title, at least 4 letters.");
-    expect(firstMessage(ticketReportSchema.safeParse({ ...base, title: "x".repeat(121) }))).toBe("Keep the title under 120 characters.");
+  it("needs a few words or a photo", () => {
+    expect(firstMessage(ticketReportSchema.safeParse({ ...base, description: " ab " }))).toBe("Write a few words about it, or add a photo.");
+    expect(firstMessage(ticketReportSchema.safeParse({ ...base, description: undefined }))).toBe("Write a few words about it, or add a photo.");
+    expect(ticketReportSchema.safeParse({ ...base, description: undefined, hasPhotos: true }).success).toBe(true);
+  });
+
+  it("writes the title from what was typed", () => {
+    expect(titleFromReport("water stain on the ceiling. It is getting worse.", false)).toBe("Water stain on the ceiling");
+    expect(titleFromReport("", true)).toBe("Photo of a problem in a unit");
+    expect(titleFromReport(null, false)).toBe("Photo of a problem in a shared area");
+    const long = titleFromReport("the hallway light on the third floor flickers every night and then goes out completely until someone resets it", false);
+    expect(long.length).toBeLessThanOrEqual(80);
+    expect(long.endsWith("…")).toBe(true);
   });
 
   it("refuses a bad where, priority or client key", () => {

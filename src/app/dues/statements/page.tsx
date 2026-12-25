@@ -30,10 +30,11 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
   const today = buildingTodayIso();
   const presets = statementPeriods(today);
   const custom = parsePeriod(sp.from, sp.to);
-  const chosen = custom ?? presets.find((p) => p.key === sp.period) ?? presets[0];
+  const preset = presets.find((p) => p.key === sp.period) ?? presets.find((p) => p.key === "year_to_date") ?? presets[0];
+  const chosen = custom ?? preset;
   const from = chosen.from;
   const to = chosen.to;
-  const activeKey = custom ? "custom" : (presets.find((p) => p.key === sp.period) ?? presets[0]).key;
+  const activeKey = custom ? "custom" : preset.key;
 
   const supabase = await createClient();
   const [{ data: units }, { data: owners }] = await Promise.all([
@@ -102,7 +103,7 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
 
       <Card navy title={`Statements for ${periodLabel(from, to)}`} hint={isAnnual(from, to) ? "This is a full calendar year, so the emails go out as annual statements." : undefined}>
         {noEmail ? <p className="mb-4 text-[13px] text-mute">No owner has an email address yet. You can still download each statement.</p> : null}
-        <StatementsForm rows={rows} from={from} to={to} canPrepare={viewer.isBoard} annual={isAnnual(from, to)} />
+        <StatementsForm key={`${from}:${to}`} rows={rows} from={from} to={to} canPrepare={viewer.isBoard} annual={isAnnual(from, to)} />
       </Card>
     </div>
   );

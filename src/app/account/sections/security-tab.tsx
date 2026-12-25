@@ -3,7 +3,7 @@ import { longDate } from "@/lib/dates";
 import { SUPPORT_EMAIL } from "@/lib/site-config";
 import { signOut } from "@/app/login/actions";
 import { btnSecondary } from "@/components/repairs/styles";
-import { ChangePasswordForm, SignOutOthersButton } from "../account-forms";
+import { ChangePasswordForm, ForgetDevicesButton, SignOutOthersButton } from "../account-forms";
 import { RecoveryCodesCard } from "../recovery-codes-card";
 import { Pill, linkClass } from "./shared";
 
@@ -16,10 +16,12 @@ export function SecurityTab({
   totpSince,
   lastSignIn,
   recovery,
+  rememberedDevices,
 }: {
   totpSince: string | null;
   lastSignIn: string | null;
   recovery: { remaining: number; total: number };
+  rememberedDevices: number;
 }) {
   return (
     <>
@@ -65,6 +67,19 @@ export function SecurityTab({
 
       <Card navy title="Recovery codes" hint="For the day you lose your phone.">
         <RecoveryCodesCard remaining={recovery.remaining} total={recovery.total} />
+      </Card>
+
+      <Card navy title="Remembered devices" hint="These sign in with your password only, for 30 days.">
+        {rememberedDevices > 0 ? (
+          <div className="space-y-3">
+            <p className="text-[14px] text-ink">
+              {rememberedDevices} {rememberedDevices === 1 ? "device is" : "devices are"} remembered. Changing your password also forgets them.
+            </p>
+            <ForgetDevicesButton />
+          </div>
+        ) : (
+          <p className="text-[14px] text-mute">None. You can choose this when you enter your code at sign-in.</p>
+        )}
       </Card>
 
       <Card navy title="Signed-in devices" hint="Lost a phone or used a shared computer? Sign out everywhere except this browser.">

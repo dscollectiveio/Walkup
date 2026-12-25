@@ -62,6 +62,7 @@ Names only; values from Stripe. All server only, none start with `NEXT_PUBLIC_`.
 | `STRIPE_PRICE_STARTER_MONTH`, `STRIPE_PRICE_STARTER_YEAR` | price ids |
 | `STRIPE_PRICE_BUILDING_MONTH`, `STRIPE_PRICE_BUILDING_YEAR` | price ids |
 | `STRIPE_PRICE_ASSOCIATION_MONTH`, `STRIPE_PRICE_ASSOCIATION_YEAR` | price ids |
+| `STRIPE_PRICE_EXTRA_UNIT_MONTH`, `STRIPE_PRICE_EXTRA_UNIT_YEAR` | price ids for one unit above 20: $2.50 a month and $25 a year, per unit. Until both are set, a building above 20 units cannot check out. A plan bought before a building grows is not changed by itself: add or change the extra-unit line in Stripe after the 30 days' notice. |
 | `BILLING_ENABLED` | leave unset until step 4 |
 | `BILLING_ENFORCE` | leave unset until step 6 |
 
@@ -74,7 +75,7 @@ key is refused anywhere except `VERCEL_ENV=production`.
 - [ ] Set `BILLING_ENABLED=1` and redeploy. (Existing buildings are comped, so
       their board admins see "complimentary access" and no button.)
 - [ ] On `/admin/billing`, end the comp on a test building (or use a fresh
-      sign-up, which gets a 14-day trial).
+      sign-up, which gets a 30-day trial).
 - [ ] As that building's board admin, open `/billing`, Choose a plan, pay with
       Stripe's test card `4242 4242 4242 4242`. Back on `/billing` the plan
       should show within a minute. Check Developers > Webhooks shows 200s.
@@ -113,7 +114,7 @@ key is refused anywhere except `VERCEL_ENV=production`.
 | 1 | Provider | Stripe (hosted Checkout and Portal, no card data on our pages) |
 | 2 | Prices | Tiers by unit count from `PLANS` in `site-config.ts`; above 20 units: "email sales" |
 | 3 | Founding offer | Now "free for the first 25 associations" on the site. Not built as a mechanism: comp each one on /admin/billing, and decide how long it lasts |
-| 4 | Trial | 14 days, no card, starts when a building is created (`0064` trigger, `TRIAL_DAYS`). Choosing a plan during the trial keeps the free days: Stripe charges when the trial ends |
+| 4 | Trial | 30 days, no card, once per account email, starts when a building is created (`0118` trigger, `TRIAL_DAYS`). Choosing a plan during the trial keeps the free days: Stripe charges when the trial ends |
 | 5 | Early-access buildings | Comped "Early access" with no end date; you can set an end date per building |
 | 6 | Grace period | 14 days after the first failed payment or after a trial or plan ends (`GRACE_DAYS`) |
 | 7 | What read-only pauses | Nothing yet: enforcement is off and not wired into actions |

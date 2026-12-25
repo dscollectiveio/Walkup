@@ -132,7 +132,7 @@ export async function UpkeepView({
   if (list.length === 0) {
     return (
       <div className="space-y-6">
-        <Card navy title={isBoard ? "Upkeep schedule" : "Building care calendar"}>
+        <Card navy title={isBoard ? "Set up maintenance" : "Building care calendar"} hint={isBoard ? "Walkup reminds you before each job is due, so nothing gets missed." : undefined}>
           {isBoard ? (
             <div className="space-y-4 py-2">
               <p className="text-[13px] text-mute">
@@ -249,15 +249,6 @@ export async function UpkeepView({
 
       <div className="space-y-1 text-[13px]">
         {(archivedCount ?? 0) > 0 ? <ArchivedLink n={archivedCount ?? 0} /> : null}
-        {viewer.canReadFinancials ? (
-          <p className="text-mute">
-            Regular bills and service contracts are on the{" "}
-            <Link href="/repairs?view=bills" className={linkClass}>
-              Bills tab
-            </Link>
-            .
-          </p>
-        ) : null}
       </div>
     </div>
   );

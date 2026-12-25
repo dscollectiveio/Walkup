@@ -15,7 +15,7 @@ const found = (id: string, over: Partial<FoundCandidate> = {}): FoundCandidate =
 
 const saved = (id: string, over: Partial<SavedCandidate> = {}): SavedCandidate => ({
   kind: "saved", vendorId: id, name: id, trades: ["plumbing"], status: "okay", phone: null, email: null, website: null,
-  googleRating: null, googleReviewCount: null, boardReviews: { count: 0, average: null, tags: {} }, boardRating: null,
+  googleRating: null, googleReviewCount: null, boardReviews: { count: 0, average: null, tags: {} },
   jobs: 0, lastUsedOn: null, emergencyService: false, jobTags: [],
   rates: { hourly: null, tripFee: null, afterHours: null, asOf: null },
   compliance: { coiCurrent: false, coiExpired: false, licenseOnFile: false, w9OnFile: false },
@@ -163,13 +163,11 @@ describe("rankSaved scoring", () => {
     expect(rankSaved([full], { ...CTX, urgent: true, wants: ["condo_work"] })[0].score).toBeCloseTo(expected, 6);
   });
 
-  it("uses board reviews, then the board's own rating, then Google", () => {
-    const withReviews = saved("R", { boardReviews: { count: 3, average: 3.9, tags: {} }, boardRating: 1, googleRating: 5, googleReviewCount: 500 });
-    const withBoardRating = saved("B", { boardRating: 4, googleRating: 5, googleReviewCount: 500 });
+  it("uses board reviews, then Google", () => {
+    const withReviews = saved("R", { boardReviews: { count: 3, average: 3.9, tags: {} }, googleRating: 5, googleReviewCount: 500 });
     const googleOnly = saved("G", { googleRating: 4.6, googleReviewCount: 60 });
     const term = (s: SavedCandidate) => rankSaved([s], CTX)[0].score - WEIGHTS.trade - WEIGHTS.distance * 0.5;
     expect(term(withReviews)).toBeCloseTo(WEIGHTS.rating * ratingComponent(bayesianRating(3.9, 3, BOARD_PRIOR)), 6);
-    expect(term(withBoardRating)).toBeCloseTo(WEIGHTS.rating * ratingComponent(bayesianRating(4, 1, BOARD_PRIOR)), 6);
     expect(term(googleOnly)).toBeCloseTo(WEIGHTS.rating * ratingComponent(bayesianRating(4.6, 60, GOOGLE_PRIOR)), 6);
   });
 

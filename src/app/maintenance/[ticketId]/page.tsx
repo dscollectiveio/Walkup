@@ -19,7 +19,7 @@ import { MessagesCard } from "./messages-card";
 import { MoneyCard } from "./money-card";
 import { MoreAbout } from "./more-about";
 import { NextStepCard } from "./next-step-card";
-import { ConfirmBlock, MeTooButton, VisitFeedback } from "./owner-actions";
+import { ConfirmBlock, MeTooButton } from "./owner-actions";
 import { PhotosCard } from "./photos-card";
 import { PlanCard } from "./plan-card";
 import { QuotesCard } from "./quotes-card";
@@ -117,7 +117,7 @@ function WhatWasReported({ data }: { data: TicketPageData }) {
   return (
     <Card navy title="What was reported">
       <div className="space-y-3 text-[14px]">
-        {t.description ? <p className="whitespace-pre-wrap leading-relaxed text-ink">{t.description}</p> : <p className="text-mute">No details were given.</p>}
+        {t.description && t.description !== t.title ? <p className="whitespace-pre-wrap leading-relaxed text-ink">{t.description}</p> : <p className="text-mute">{t.description ? "Nothing more was added." : "No details were given."}</p>}
         {t.locationDetail ? (
           <p className="text-ink">
             <span className="text-mute">Where exactly: </span>
@@ -360,7 +360,7 @@ function BoardView(props: {
               details={details}
             />
           ) : null}
-          {canWrite && !t.duplicateOf ? <DuplicateForm ticketId={t.id} /> : null}
+          {canWrite && !t.duplicateOf ? <DuplicateForm ticketId={t.id} open={data.otherOpen} /> : null}
         </MoreAbout>
       </div>
     </TicketDialogs>
@@ -416,7 +416,6 @@ function OwnerView(props: { data: TicketPageData; viewer: RepairsViewer; reporte
       ) : null}
       <WhatWasDone data={data} todayIso={today} />
       {iReported && t.status === "resolved" && t.resolvedAt ? <ConfirmBlock ticketId={t.id} resolvedAt={t.resolvedAt} todayIso={today} /> : null}
-      {iReported && done && !data.feedbackSent && (t.assignedVendorId || t.scheduledFor) ? <VisitFeedback ticketId={t.id} /> : null}
       <Timeline
         ticketId={t.id}
         entries={data.timeline}

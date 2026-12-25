@@ -21,7 +21,7 @@ export async function redeemInvite(_prev: unknown, formData: FormData) {
 
   if (error) {
     if (error.code === "23505") {
-      return { error: "This account already belongs to a building." };
+      return { error: "This email is already used with another building. Sign up with a different email." };
     }
     // no_data_found covers "not valid" / "already used" / "expired" — the
     // RPC's own message names which one, no need to re-map it here.

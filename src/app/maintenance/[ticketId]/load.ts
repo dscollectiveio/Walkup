@@ -2,10 +2,11 @@ import "server-only";
 import { taxFlag, vendorColumns, vendorRows, vendorSource } from "@/lib/contractors/vendor-source";
 import { listLinkedDocuments, type LinkedDocument } from "@/lib/documents/access";
 import { complianceFor } from "@/lib/contractors/compliance";
+import { loadW9Due } from "@/lib/contractors/w9-due";
 import { rankSaved, type SavedCandidate } from "@/lib/contractors/ranking";
 import { tradeBySlug, tradeLabel } from "@/lib/contractors/trades";
 import { aiConfigured } from "@/lib/ai/client";
-import { inForce } from "@/lib/insurance/status";
+import { inForce, byNewestStart } from "@/lib/insurance/status";
 import { loadDraftBasics } from "@/lib/repairs/contractor-drafts";
 import { EMERGENCY_KINDS, type EmergencyKind } from "@/lib/repairs/emergency";
 import { eventSentence, type Actor, type TicketEventRow, type TicketPriority, type TicketStatus } from "@/lib/repairs/labels";
@@ -72,7 +73,8 @@ export interface TicketPageData {
   draftBasics: DraftBasics | null;
   aiConfigured: boolean;
   /** Visit feedback already sent by the reporter. */
-  feedbackSent: boolean;
+  /** Board: the other open problems, to pick the original of a duplicate from. */
+  otherOpen: { reference: number; title: string }[];
   /** Reported under two minutes ago (triage may still be running). */
   justReported: boolean;
 }
@@ -212,7 +214,7 @@ export async function loadTicketPage(supabase: Supabase, ticketId: string, viewe
         .from(vendorSource(viewer.canReadFinancials))
         .select(
           vendorColumns(
-            "id, name, status, archived_at, email, phone, trades, insured_until, license_number, license_expires_on, w9_on_file, is_1099_exempt, emergency_service, google_rating, google_review_count, board_rating, last_used_on, job_tags, rate_hourly::text, rate_trip_fee::text, rate_after_hours::text, rates_as_of, website_url",
+            "id, name, status, archived_at, email, phone, trades, insured_until, license_number, license_expires_on, w9_on_file, is_1099_exempt, emergency_service, google_rating, google_review_count, last_used_on, job_tags, rate_hourly::text, rate_trip_fee::text, rate_after_hours::text, rates_as_of, website_url",
             viewer.canReadFinancials,
           ),
         )
@@ -288,6 +290,7 @@ export async function loadTicketPage(supabase: Supabase, ticketId: string, viewe
 
     const raw = vendorRows(vendorsRes.data);
     const books = viewer.canReadFinancials;
+    const w9Due = await loadW9Due(supabase, today);
     const savedCandidates: SavedCandidate[] = [];
     vendors = raw.map((v) => {
       const id = v.id as string;
@@ -305,6 +308,7 @@ export async function loadTicketPage(supabase: Supabase, ticketId: string, viewe
           // Not shown to a property manager, so never read as "missing".
           w9_on_file: taxFlag(v.w9_on_file, books),
           is_1099_exempt: taxFlag(v.is_1099_exempt, books),
+          w9Due: w9Due.has(id),
           status: v.status as string,
           archived_at: (v.archived_at as string | null) ?? null,
           inUse,
@@ -345,7 +349,6 @@ export async function loadTicketPage(supabase: Supabase, ticketId: string, viewe
           googleRating: view.googleRating,
           googleReviewCount: view.googleReviewCount,
           boardReviews: { count: r?.count ?? 0, average: r && r.count ? r.sum / r.count : null, tags: (r?.tags ?? {}) as SavedCandidate["boardReviews"]["tags"] },
-          boardRating: (v.board_rating as number | null) ?? null,
           jobs: view.jobs,
           lastUsedOn,
           emergencyService: v.emergency_service === true,
@@ -433,11 +436,11 @@ export async function loadTicketPage(supabase: Supabase, ticketId: string, viewe
       amountPaid: (c.amount_paid as string | null) ?? null,
     }));
     type PolicyRead = {
-      id: string; coverage: string; effective_from: string; effective_to: string; archived_at: string | null;
+      id: string; coverage: string; effective_from: string | null; effective_to: string; archived_at: string | null;
       replaced_by_policy_id: string | null; replaced_at: string | null; renewal_reminder_days: number;
       property_deductible: string | null; water_damage_deductible: string | null;
     };
-    const p = inForce((policyRes.data ?? []) as unknown as PolicyRead[], today).sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0];
+    const p = inForce((policyRes.data ?? []) as unknown as PolicyRead[], today).sort(byNewestStart)[0];
     policy = p
       ? { id: p.id as string, propertyDeductible: (p.property_deductible as string | null) ?? null, waterDeductible: (p.water_damage_deductible as string | null) ?? null }
       : null;
@@ -508,7 +511,6 @@ export async function loadTicketPage(supabase: Supabase, ticketId: string, viewe
   }
   let meTooCount = 0;
   let iSaidMeToo = false;
-  let feedbackSent = false;
   for (const c of comments) {
     const mine = Boolean(viewer.personId && c.person_id === viewer.personId);
     const kind = (c.kind as "note" | "me_too" | "visit_feedback") ?? "note";
@@ -516,7 +518,6 @@ export async function loadTicketPage(supabase: Supabase, ticketId: string, viewe
       meTooCount += 1;
       if (mine) iSaidMeToo = true;
     }
-    if (kind === "visit_feedback" && mine) feedbackSent = true;
     let author: string;
     if (mine) author = "You";
     else if (fin) author = (c.person_id && persons.get(c.person_id as string)) || "Someone";
@@ -542,6 +543,19 @@ export async function loadTicketPage(supabase: Supabase, ticketId: string, viewe
   const triageEmergency = board?.triage?.state === "done" && board.triage.emergency && board.triage.emergency !== "none";
   const needsEmergency = ticket.emergencyKind !== null || ticket.priority === "urgent" || triageEmergency;
   const emergency = needsEmergency ? await loadEmergencyInfo(supabase, ticket.associationId) : null;
+
+  const { data: openRows } = viewer.canManage
+    ? await supabase
+        .from("tickets")
+        .select("reference, title")
+        .eq("association_id", ticket.associationId)
+        .neq("id", ticket.id)
+        .is("duplicate_of", null)
+        .not("status", "in", '("resolved","closed")')
+        .order("reference", { ascending: false })
+        .limit(200)
+    : { data: [] };
+  const otherOpen = (openRows ?? []).map((r) => ({ reference: r.reference as number, title: r.title as string }));
 
   const contractorName = fin
     ? (vendors.find((v) => v.id === ticket.assignedVendorId)?.name ?? null)
@@ -581,7 +595,7 @@ export async function loadTicketPage(supabase: Supabase, ticketId: string, viewe
     capitalizationThreshold,
     draftBasics,
     aiConfigured: aiConfigured(),
-    feedbackSent,
+    otherOpen,
     justReported: Date.now() - Date.parse(ticket.createdAt) < 2 * 60_000,
   };
 }

@@ -19,7 +19,7 @@ export interface FieldDef {
   column: string;              // insurance_policies column
   quoteColumn: string | null;  // insurance_quotes column (null = not on quotes)
   options?: { value: string; label: string }[];
-  required?: "policy" | "both";// NOT NULL on save
+  required?: "policy" | "quote" | "both"; // needed to save that kind of record
   help?: string;               // one plain sentence
   readHint?: string;           // extra instruction for the reader prompt
   quoteLabel?: string;         // the label on a quote, when it differs
@@ -85,10 +85,10 @@ export const FIELD_DEFS: FieldDef[] = [
   f("policy_number", "Policy number", "basics", "text", "policy_number", "quote_number", { quoteLabel: "Quote number" }),
   f("named_insured", "Named insured", "basics", "text", "named_insured", "named_insured"),
   f("insured_address", "Insured address", "basics", "text", "insured_address", null),
-  f("effective_on", "Starts", "basics", "date", "effective_from", "covers_from", { required: "policy" }),
+  f("effective_on", "Starts", "basics", "date", "effective_from", "covers_from"),
   f("expires_on", "Renews on", "basics", "date", "effective_to", "covers_to", { required: "policy", quoteLabel: "Ends" }),
   f("annual_premium", "Annual premium", "basics", "money", "annual_premium", "annual_premium", {
-    required: "both", help: "The total for the year, including taxes and fees if the page shows one total.",
+    required: "quote", help: "The total for the year, including taxes and fees if the page shows one total.",
   }),
   f("taxes_and_fees", "Taxes and fees", "basics", "money", "taxes_and_fees", "taxes_and_fees", {
     help: "Only if listed separately from the premium.",
@@ -295,7 +295,7 @@ export function fieldsFor(coverage: CoverageType, included: readonly string[], m
       ...d,
       column: d.quoteColumn as string,
       label: d.quoteLabel ?? d.label,
-      required: d.required === "both" ? "both" : undefined,
+      required: d.required === "both" || d.required === "quote" ? "both" : undefined,
     }));
 }
 
@@ -304,7 +304,7 @@ function selectColumn(column: string, kind: FieldKind): string {
   return kind === "money" || kind === "percent" ? `${column}::text` : column;
 }
 
-const POLICY_BASE_COLUMNS = [
+const POLICY_BASE_COLUMNS = ["coverage_stated",
   "id", "association_id", "created_at", "updated_at", "archived_at", "replaced_at", "replaced_by_policy_id",
   "accepted_quote_id", "agent_contact_id", "source_document_id", "renewal_reminder_days", "notes",
   "included_sections", "endorsements", "exclusions", "premium_breakdown",
@@ -340,7 +340,8 @@ export type PremiumLine = z.infer<typeof PremiumLineSchema>;
 
 /** What every policy-status computation needs (§6.4). */
 export interface StatusInput {
-  id: string; coverage: string; effective_from: string; effective_to: string;
+  /** effective_from is null while the start date is not added yet; nothing about the policy waits for it. */
+  id: string; coverage: string; effective_from: string | null; effective_to: string;
   archived_at: string | null; replaced_by_policy_id: string | null; replaced_at: string | null;
   renewal_reminder_days: number;
 }
@@ -352,7 +353,8 @@ export interface StatusInput {
  */
 export interface PolicyRow extends StatusInput {
   carrier_name: string;
-  annual_premium: string;
+  /** Null while not added yet: never shown or added up as zero. */
+  annual_premium: string | null;
   included_sections?: string[] | null;
   [column: string]: unknown;
 }

@@ -91,7 +91,7 @@ export const FIELDS: Record<ImportKind, FieldDef[]> = {
       synonyms: ["withdrawal", "withdrawals", "debit", "debits", "money out", "paid", "out"] },
     { key: "payee", label: "Payee", required: false, kind: "text", help: "Who was paid or who paid.",
       synonyms: ["payee", "vendor", "paid to", "merchant", "supplier", "contractor"] },
-    { key: "category_key", label: "Category", required: true, kind: "category", help: "The category or account from your old books. You match each one to your accounts next.",
+    { key: "category_key", label: "Category", required: false, kind: "category", help: "The category or account from your old books. Leave it blank to sort later on the Bank page.",
       synonyms: ["category", "account", "account name", "class", "gl account", "gl code", "code"] },
     { key: "fund_key", label: "Fund", required: false, kind: "fund", help: "Operating or Reserve. Leave out to use one fund for the whole file.",
       synonyms: ["fund", "fund name"] },

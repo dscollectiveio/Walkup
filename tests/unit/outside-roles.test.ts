@@ -36,7 +36,7 @@ describe("roles and their order", () => {
   it("lists the seven roles, highest first, with the three outside roles between the accountant and the owner", () => {
     expect([...APP_ROLES]).toEqual(["board_admin", "board_member", "accountant", "property_manager", "attorney", "observer", "owner"]);
     expect([...OUTSIDE_ROLES]).toEqual(["property_manager", "attorney", "observer"]);
-    expect([...TIMED_ROLES]).toEqual(["accountant", "property_manager", "attorney", "observer"]);
+    expect([...TIMED_ROLES]).toEqual(["accountant", "property_manager"]);
   });
 
   it("picks the highest role someone holds and ignores a role it does not know", () => {
@@ -55,7 +55,7 @@ describe("roles and their order", () => {
   it("knows which roles are outside and which end by themselves", () => {
     for (const r of OUTSIDE_ROLES) {
       expect(isOutsideRole(r)).toBe(true);
-      expect(isTimedRole(r)).toBe(true);
+      expect(isTimedRole(r)).toBe(r === "property_manager");
     }
     expect(isTimedRole("accountant")).toBe(true);
     for (const r of ["owner", "board_admin", "board_member", "accountant"]) expect(isOutsideRole(r)).toBe(false);
@@ -70,18 +70,16 @@ describe("roles and their order", () => {
       expect(ROLE_LABEL[r]).toBeTruthy();
       expect(`${ROLE_LABEL[r]} ${ROLE_HINT[r]}`).not.toContain("—");
     }
-    for (const r of OUTSIDE_ROLES) expect(ROLE_HINT[r]).toMatch(/90 days/);
+    for (const r of APP_ROLES) expect(/90 days/.test(ROLE_HINT[r])).toBe(isTimedRole(r));
   });
 });
 
 describe("access that ends", () => {
-  it("is 90 days from the day it is given, for the accountant and the outside roles only", () => {
+  it("is 90 days from the day it is given, for the accountant and the property manager only", () => {
     expect(TIMED_ACCESS_DAYS).toBe(90);
-    expect(endDateFor("observer", "2026-10-20")).toBe("2027-01-18");
-    expect(endDateFor("attorney", "2026-01-01")).toBe("2026-04-01");
     expect(endDateFor("property_manager", "2027-12-01")).toBe("2028-02-29");
     expect(endDateFor("accountant", "2026-10-20")).toBe("2027-01-18");
-    for (const r of ["owner", "board_admin", "board_member"]) expect(endDateFor(r, "2026-10-20")).toBeNull();
+    for (const r of ["owner", "board_admin", "board_member", "attorney", "observer"]) expect(endDateFor(r, "2026-10-20")).toBeNull();
   });
 
   it("counts whole days to the end, negative once it has passed", () => {

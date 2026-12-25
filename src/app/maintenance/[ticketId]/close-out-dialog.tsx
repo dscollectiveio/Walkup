@@ -43,7 +43,7 @@ export function CloseOutDialog(props: CloseOutProps) {
   const router = useRouter();
   const ids = { note: useId(), cost: useId(), expense: useId() };
   const [note, setNote] = useState("");
-  const [cost, setCost] = useState(props.defaultCost ?? "");
+  const [cost, setCost] = useState("");
   const [expenseId, setExpenseId] = useState("");
   const [logUpkeep, setLogUpkeep] = useState(true);
   const [status, setStatus] = useState<"resolved" | "closed">(props.confirmerFirstName ? "resolved" : "closed");
@@ -134,7 +134,7 @@ export function CloseOutDialog(props: CloseOutProps) {
       footer={
         <>
           <button type="button" onClick={save} disabled={pending} className={btnPrimary}>
-            {pending ? "Saving…" : "Save"}
+            {pending ? "Saving…" : "Mark fixed"}
           </button>
           <button type="button" onClick={props.onClose} className={btnSecondary}>
             Cancel
@@ -144,9 +144,16 @@ export function CloseOutDialog(props: CloseOutProps) {
       }
     >
       <div className="space-y-5">
+        {props.upkeepTaskName ? (
+          <label className={choiceRow}>
+            <input type="checkbox" checked={logUpkeep} onChange={(e) => setLogUpkeep(e.target.checked)} className="h-5 w-5" />
+            Also log &ldquo;{props.upkeepTaskName}&rdquo; as done today
+          </label>
+        ) : null}
+        <p className="text-[14px] text-mute">Nothing else is needed. Add the cost or a note if you have them.</p>
         <div>
           <label htmlFor={ids.note} className={labelClass}>
-            What was done?
+            What was done? <span className="font-normal text-mute">(optional)</span>
           </label>
           <textarea id={ids.note} rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} className={textareaClass} aria-describedby={`${ids.note}-hint`} />
           <p id={`${ids.note}-hint`} className={hintClass}>
@@ -157,11 +164,19 @@ export function CloseOutDialog(props: CloseOutProps) {
           <label htmlFor={ids.cost} className={labelClass}>
             Final cost <span className="font-normal text-mute">(optional)</span>
           </label>
-          <input id={ids.cost} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="480" className={inputClass} />
+          <input id={ids.cost} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="480" className={inputClass} aria-describedby={props.defaultCost ? `${ids.cost}-hint` : undefined} />
+          {props.defaultCost ? (
+            <p id={`${ids.cost}-hint`} className={hintClass}>
+              You expected {moneyText(props.defaultCost)}.{" "}
+              <button type="button" onClick={() => setCost(props.defaultCost!)} className="min-h-[44px] underline underline-offset-2 sm:min-h-0">
+                Use it
+              </button>
+            </p>
+          ) : null}
         </div>
         <div>
           <label htmlFor={ids.expense} className={labelClass}>
-            Payment in the books
+            Payment in the books <span className="font-normal text-mute">(optional)</span>
           </label>
           <select id={ids.expense} value={expenseId} onChange={(e) => setExpenseId(e.target.value)} className={inputClass} disabled={expenses === null}>
             <option value="">{expenses === null ? "Loading payments…" : "Not paid yet"}</option>
@@ -172,12 +187,6 @@ export function CloseOutDialog(props: CloseOutProps) {
             ))}
           </select>
         </div>
-        {props.upkeepTaskName ? (
-          <label className={choiceRow}>
-            <input type="checkbox" checked={logUpkeep} onChange={(e) => setLogUpkeep(e.target.checked)} className="h-5 w-5" />
-            Also log &ldquo;{props.upkeepTaskName}&rdquo; as done today
-          </label>
-        ) : null}
         {props.confirmerFirstName ? (
           <fieldset>
             <legend className={labelClass}>Fixed or closed?</legend>

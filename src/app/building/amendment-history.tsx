@@ -33,6 +33,7 @@ export function AmendmentHistory({ amendments, canDelete = false }: { amendments
               <span className="text-[12px] font-medium text-ink">
                 Effective {a.effectiveFrom}
                 {i === 0 ? <span className="ml-2 rounded-full bg-brass/20 px-2 py-0.5 text-[10px] font-semibold text-ink">Current</span> : null}
+                {amendments.slice(0, i).some((b) => b.effectiveFrom === a.effectiveFrom) ? <span className="ml-2 text-[11px] font-normal text-mute">Replaced by a later change for the same date</span> : null}
               </span>
               <span className="flex flex-wrap items-center gap-3">
                 {a.reason ? <span className="text-[12px] sm:text-[11px] text-mute">{a.reason}</span> : null}

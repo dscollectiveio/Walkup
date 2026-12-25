@@ -14,13 +14,16 @@ export function LedgerAccountSelect({
   connectionId,
   cashAccounts,
   currentId,
+  bankName,
 }: {
   connectionId: string;
   cashAccounts: { id: string; label: string }[];
   currentId: string | null;
+  /** What a new books account is called unless someone types something else. */
+  bankName: string;
 }) {
   const [value, setValue] = useState(currentId ?? "");
-  const [newName, setNewName] = useState("");
+  const [newName, setNewName] = useState(`${bankName} Cash`.slice(0, 80));
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -58,7 +61,7 @@ export function LedgerAccountSelect({
           <input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder="e.g. Chase Checking"
+            aria-label="Name for the new cash account"
             className="min-h-[44px] min-w-0 rounded-lg border border-line-strong bg-paper px-2 py-1 text-[16px] text-ink sm:min-h-0 sm:text-[12px]"
           />
           <button

@@ -1,3 +1,4 @@
+import { byNewestStart } from "@/lib/insurance/status";
 import "server-only";
 import { COVERAGE_TYPES, LINE_COVERAGE, coverageShort, type CoverageType } from "@/lib/insurance/coverage";
 import type { runCoverageCheck } from "@/lib/insurance/coverage-check";
@@ -173,7 +174,7 @@ export async function loadMessages(supabase: Supabase, associationId: string, fi
 /** In-force policy per coverage (latest start wins). */
 export function inForceByCoverage(policies: PolicyWithStatus[]): Map<string, PolicyWithStatus> {
   const out = new Map<string, PolicyWithStatus>();
-  for (const p of policies.filter((x) => x.status === "active").sort((a, b) => a.effective_from.localeCompare(b.effective_from))) {
+  for (const p of policies.filter((x) => x.status === "active").sort((a, b) => byNewestStart(b, a))) {
     out.set(p.coverage, p);
   }
   return out;
@@ -326,7 +327,7 @@ export async function loadRequestFlow(
   }));
   const master = inForce.get("property") ?? null;
   const current: RequestFlowData["current"] = {};
-  for (const [cov, p] of inForce) current[cov] = { carrier: p.carrier_name, renews_on: p.effective_to, premium: p.annual_premium };
+  for (const [cov, p] of inForce) if (p.annual_premium) current[cov] = { carrier: p.carrier_name, renews_on: p.effective_to, premium: p.annual_premium };
 
   const street = assoc.street_address?.trim() ?? "";
   const cityLine = [assoc.city?.trim(), [assoc.state_code?.trim(), assoc.postal_code?.trim()].filter(Boolean).join(" ")].filter(Boolean).join(", ");

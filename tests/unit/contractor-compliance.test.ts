@@ -4,7 +4,7 @@ import { COI_SOON_DAYS, complianceFor, LICENSE_SOON_DAYS, usedRecently, type Com
 const TODAY = "2026-10-14";
 const v = (over: Partial<ComplianceInput> = {}): ComplianceInput => ({
   insured_until: "2027-06-01", license_number: "PL-1234", license_expires_on: "2027-06-01",
-  w9_on_file: true, is_1099_exempt: false, status: "okay", archived_at: null, inUse: true, tradeNeedsLicense: true, ...over,
+  w9_on_file: true, is_1099_exempt: false, w9Due: true, status: "okay", archived_at: null, inUse: true, tradeNeedsLicense: true, ...over,
 });
 const keys = (input: ComplianceInput) => complianceFor(input, TODAY).items.map((i) => i.key);
 

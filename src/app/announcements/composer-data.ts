@@ -7,7 +7,7 @@ import type { ComposerInitial, ComposerUnit } from "./composer";
 /** Everything the composer needs, read under the board member's own RLS. */
 export async function loadComposerData(viewer: Viewer, todayIso: string, announcementId: string | null) {
   const supabase = await createClient();
-  const [unitsRes, ownersRes, docsRes, existingRes, auRes] = await Promise.all([
+  const [unitsRes, ownersRes, docsRes, existingRes, auRes, pinnedRes] = await Promise.all([
     supabase.from("units").select("id, label, sort_order").order("sort_order"),
     supabase.from("unit_owners").select("unit_id, person_id, effective_from, effective_to, persons(full_name)"),
     supabase
@@ -26,6 +26,7 @@ export async function loadComposerData(viewer: Viewer, todayIso: string, announc
     announcementId
       ? supabase.from("announcement_units").select("unit_id").eq("announcement_id", announcementId)
       : Promise.resolve({ data: [] }),
+    supabase.from("announcements").select("id").eq("pinned", true).eq("status", "published"),
   ]);
 
   const ownersByUnit: Record<string, string[]> = {};
@@ -96,5 +97,7 @@ export async function loadComposerData(viewer: Viewer, todayIso: string, announc
       }
     : null;
 
-  return { units, ownersByUnit, documents, initial, found: Boolean(row), archived: row?.status === "archived", viewerId: viewer.personId };
+  const pinsFull = (pinnedRes.data ?? []).filter((a) => a.id !== announcementId).length >= 3;
+
+  return { pinsFull, todayIso, units, ownersByUnit, documents, initial, found: Boolean(row), archived: row?.status === "archived", viewerId: viewer.personId };
 }

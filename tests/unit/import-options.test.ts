@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoMatchAccounts, distinctValues, initialOptions, isMappableAccount, mergeOptions, optionsPatchSchema, type AccountLite } from "@/lib/import/options";
+import { autoMatchAccounts, dayBeforeBooks, distinctValues, initialOptions, isMappableAccount, leftOutCategories, mergeOptions, optionsPatchSchema, type AccountLite } from "@/lib/import/options";
 import { categoryTotals, entryPreview, payeeLinkCounts, yearOf } from "@/lib/import/preview";
 import { taxEffect, taxEffectFromSummary } from "@/lib/import/tax-effect";
 import { alreadyImportedBatchId, errorHeading, GENERIC_IMPORT_ERROR, importErrorMessage } from "@/lib/import/messages";
@@ -19,7 +19,8 @@ describe("option patches", () => {
   it("accept only the keys a kind has, in the right shape", () => {
     const tx = optionsPatchSchema("transactions");
     const id = "11111111-1111-4111-8111-111111111111";
-    expect(tx.safeParse({ cash_account_id: id, mapping_confirmed: true, account_map: { repairs: id, x: null } }).success).toBe(true);
+    expect(tx.safeParse({ cash_account_id: id, mapping_confirmed: true, account_map: { repairs: id, x: null }, plan_map: { x: "later", y: "skip", z: null } }).success).toBe(true);
+    expect(tx.safeParse({ plan_map: { x: "delete" } }).success).toBe(false);
     expect(tx.safeParse({ as_of: "2026-01-01" }).success).toBe(false);
     expect(tx.safeParse({ cash_account_id: "x" }).success).toBe(false);
     expect(tx.safeParse({ account_map: { repairs: "x" } }).success).toBe(false);
@@ -51,19 +52,56 @@ describe("account matching", () => {
     expect(ACCOUNTS.filter(isMappableAccount).map((a) => a.code)).toEqual(["4000", "5020"]);
   });
 
-  it("matches only an exact name or code, ignoring case and spacing", () => {
-    const m = autoMatchAccounts(["regular   ASSESSMENTS", "5020", "Repairs", "Operating Cash", "Assessments Receivable", "Old", ""], ACCOUNTS);
-    expect(m).toEqual({ "regular assessments": "id-4000", "5020": "id-5020" });
+  const CHART: AccountLite[] = [
+    ...ACCOUNTS,
+    acct({ code: "4010", name: "Special Assessments", type: "income" }),
+    acct({ code: "4090", name: "Assessments Written Off", type: "income" }),
+    acct({ code: "4100", name: "Interest Income", type: "income" }),
+    acct({ code: "5000", name: "Insurance" }),
+    acct({ code: "5010", name: "Utilities" }),
+    acct({ code: "5060", name: "Bank & Merchant Fees" }),
+    acct({ code: "5080", name: "Minor Capital Repairs" }),
+    acct({ code: "5900", name: "Income Tax Expense" }),
+  ];
+  it("matches the same name or code, everyday names, and a shorter form of one account", () => {
+    expect(autoMatchAccounts(["regular   ASSESSMENTS", "5020", "Repairs", "HOA Dues", "ComEd electric", "Electricity", "Interest", "Bank fees", "Property insurance"], CHART)).toEqual({
+      "regular assessments": "id-4000", "5020": "id-5020", repairs: "id-5020", "hoa dues": "id-4000", electricity: "id-5010",
+      interest: "id-4100", "bank fees": "id-5060", "property insurance": "id-5000",
+    });
+  });
+  it("asks about anything with two answers, or that could mean several things", () => {
+    expect(autoMatchAccounts(["Taxes", "Property tax", "Misc", "Other", "Capital", "Old", "Operating Cash", "Assessments Receivable", "Income", ""], CHART)).toEqual({});
+  });
+  it("never matches money in to spending, or money out to income", () => {
+    expect(autoMatchAccounts([{ sample: "Repairs", totalIn: "50.00", totalOut: "0.00" }, { sample: "Interest", totalIn: "0.00", totalOut: "9.00" }], CHART)).toEqual({});
+  });
+  it("leaves out transfers and what owners owe, but not transfer fees", () => {
+    expect(leftOutCategories(["Transfer", "Transfers to savings", "Bank transfer", "Dues Receivable", "Transfer fees", "Repairs"])).toEqual([
+      "transfer", "transfers to savings", "bank transfer", "dues receivable",
+    ]);
+  });
+  it("suggests the day before the books begin, or before their first entry", () => {
+    expect(dayBeforeBooks("2026-01-01", null)).toBe("2025-12-31");
+    expect(dayBeforeBooks("2026-01-01", "2025-11-05")).toBe("2025-11-04");
+    expect(dayBeforeBooks("2026-01-01", "2026-03-05")).toBe("2025-12-31");
+    expect(dayBeforeBooks(null, null)).toBeNull();
   });
 
-  it("starting options: the only cash account, the only fund, exact matches; never a tax answer", () => {
+  it("starting options: the only cash account, the only fund, obvious matches; never a tax answer", () => {
     const books = { accounts: ACCOUNTS, funds: [{ id: "f1", name: "Operating", kind: "operating" }] };
-    expect(initialOptions("transactions", books, { categories: ["Repairs", "Mystery"], funds: ["operating"] })).toEqual({
+    expect(initialOptions("transactions", books, { categories: ["Repairs", "Mystery", "Transfer"], funds: ["operating"] })).toEqual({
       cash_account_id: "id-1000", default_fund_id: "f1", fund_map: { operating: "f1" },
+      account_map: { repairs: "id-5020" }, plan_map: { transfer: "skip" },
     });
     const two = { accounts: [...ACCOUNTS, acct({ code: "1010", name: "Reserve Cash", type: "asset", is_cash_account: true })], funds: [{ id: "f1", name: "Operating", kind: "operating" }, { id: "f2", name: "Reserve", kind: "reserve" }] };
     expect(initialOptions("transactions", two, { categories: ["Regular Assessments"] })).toEqual({ account_map: { "regular assessments": "id-4000" } });
+    // One connected bank answers both questions; banks behind two accounts answer neither.
+    const feed = { cash_account_id: "id-1000", fund_id: "f1" };
+    expect(initialOptions("transactions", two, { feeds: [feed, feed] })).toEqual({ cash_account_id: "id-1000", default_fund_id: "f1" });
+    expect(initialOptions("transactions", two, { feeds: [feed, { cash_account_id: "id-1010", fund_id: "f2" }] })).toEqual({});
+    expect(initialOptions("transactions", two, { feeds: [feed, { cash_account_id: "id-1000", fund_id: "f2" }] })).toEqual({ cash_account_id: "id-1000" });
     expect(initialOptions("opening_units", two)).toEqual({ ar_account_id: "id-1200", fund_id: "f1" });
+    expect(initialOptions("opening_accounts", two, { asOf: "2025-12-31" })).toEqual({ as_of: "2025-12-31" });
     expect(initialOptions("units_owners", two)).toEqual({});
     expect(initialOptions("contractors", two)).toEqual({});
   });

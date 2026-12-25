@@ -9,6 +9,7 @@ import {
   setDailyCap,
   setRulePaused,
   setSendingEnabled,
+  turnOnSending,
 } from "@/app/dues/email-actions";
 import { removeIgnoredPayer } from "../actions";
 import type { RuleFieldErrors } from "@/lib/email-outbox/actions-core";
@@ -29,9 +30,11 @@ function Err({ text }: { text: string | null | undefined }) {
 
 // ---- Sending switch -----------------------------------------------------------------
 
-export function SendingSwitch({ enabled, canAdmin, hasReplyTo }: { enabled: boolean; canAdmin: boolean; hasReplyTo: boolean }) {
+/** `contact` is who owners write to: the saved one, or the signed-in admin until one is saved. It is confirmed here, once. */
+export function SendingSwitch({ enabled, canAdmin, contact }: { enabled: boolean; canAdmin: boolean; contact: string }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
+  const [email, setEmail] = useState(contact);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   if (!canAdmin) return <p className="text-[13px] text-mute">A board admin can turn sending on or off.</p>;
@@ -39,7 +42,7 @@ export function SendingSwitch({ enabled, canAdmin, hasReplyTo }: { enabled: bool
   const change = (next: boolean) => {
     setError(null);
     start(async () => {
-      const res = await setSendingEnabled(next);
+      const res = next ? await turnOnSending(email) : await setSendingEnabled(false);
       if ("error" in res) setError(res.error);
       else {
         setConfirming(false);
@@ -48,20 +51,31 @@ export function SendingSwitch({ enabled, canAdmin, hasReplyTo }: { enabled: bool
     });
   };
 
-  if (!enabled && !hasReplyTo) {
-    return (
-      <a href="/building#contact" className={btnGhost}>
-        Add the board contact email
-      </a>
-    );
-  }
   if (!enabled) {
     return (
-      <div>
+      <div className="max-w-sm space-y-3">
+        <div>
+          <label htmlFor="reply-to" className={label}>
+            Owners&rsquo; replies go to
+          </label>
+          <input
+            id="reply-to"
+            type="email"
+            value={email}
+            maxLength={254}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setError(null);
+            }}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "reply-to-error" : undefined}
+            className={input}
+          />
+          {error ? <p id="reply-to-error" role="alert" className="mt-1 text-[13px] text-bad-text">{error}</p> : null}
+        </div>
         <button type="button" className={btn} disabled={pending} onClick={() => change(true)}>
           Turn on sending
         </button>
-        <Err text={error} />
       </div>
     );
   }

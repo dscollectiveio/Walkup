@@ -6,11 +6,10 @@ import { useRouter } from "next/navigation";
 import { DirectUpload } from "@/components/upload/direct-upload";
 import { KIND_LABEL, templateUrl, type ImportKind } from "@/lib/import/kinds";
 import { markImportUpload } from "../actions";
-import { ErrorNote, HELP } from "../ui";
+import { ErrorNote } from "../ui";
 
 export function UploadStep({ kind }: { kind: ImportKind }) {
   const router = useRouter();
-  const [keepCopy, setKeepCopy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   return (
@@ -24,7 +23,7 @@ export function UploadStep({ kind }: { kind: ImportKind }) {
           maxFiles={1}
           accept=".csv,.xlsx"
           label="Choose a file"
-          help="Excel (.xlsx) or CSV, up to 5 MB and 5,000 rows. Only the columns you match in the next step are kept."
+          help="Excel (.xlsx) or CSV. Only the columns you match are kept, and the file itself is removed once your rows are read."
           onUploaded={(docs) => {
             const first = docs.find((d) => d.documentId);
             if (!first?.documentId) return;
@@ -35,7 +34,7 @@ export function UploadStep({ kind }: { kind: ImportKind }) {
                 setError(r.error);
                 return;
               }
-              router.push(`/building/import/new?kind=${kind}&doc=${documentId}${keepCopy ? "&keep=1" : ""}`);
+              router.push(`/building/import/new?kind=${kind}&doc=${documentId}`);
             })();
           }}
         />
@@ -44,21 +43,6 @@ export function UploadStep({ kind }: { kind: ImportKind }) {
             <ErrorNote>{error}</ErrorNote>
           </div>
         ) : null}
-      </div>
-
-      <div className="rounded-xl border border-line bg-paper p-5">
-        <label className="flex items-start gap-3 max-sm:min-h-[44px] text-[13px] text-ink">
-          <input
-            type="checkbox"
-            checked={keepCopy}
-            onChange={(e) => setKeepCopy(e.target.checked)}
-            className="mt-0.5 h-5 w-5 shrink-0 accent-ink"
-          />
-          <span>
-            Keep a copy of this file in Documents (board only)
-            <span className={`${HELP} block`}>The copy would include columns Walkup doesn&rsquo;t import.</span>
-          </span>
-        </label>
       </div>
 
       <p className="text-[13px] text-mute">

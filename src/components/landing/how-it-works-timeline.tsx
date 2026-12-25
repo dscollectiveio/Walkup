@@ -17,7 +17,7 @@ const STEPS = [
   {
     Icon: Building2,
     title: "Set up your building",
-    body: "Sign up and turn on two-step sign-in, then add your building's details and key documents, and enter your units and owners. You can import units, owners and past transactions from a spreadsheet, and invite the rest of the board with a link. Walkup sets up your fiscal year, funds and chart of accounts for you.",
+    body: "Sign up, look around a sample building if you like, then add your address and units. You can import units, owners and past transactions from a spreadsheet, and invite the rest of the board with a link. Walkup sets up your fiscal year, funds and chart of accounts for you.",
   },
   {
     Icon: Landmark,

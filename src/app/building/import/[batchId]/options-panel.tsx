@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
+import { todayIso } from "@/lib/dates";
 import { useRouter } from "next/navigation";
-import { autoMatchAccounts, isMappableAccount, type AccountLite } from "@/lib/import/options";
+import { autoMatchAccounts, isMappableAccount, mergeOptions, type AccountLite } from "@/lib/import/options";
 import type { ImportKind } from "@/lib/import/kinds";
 import { taxEffect } from "@/lib/import/tax-effect";
 import { yearOf } from "@/lib/import/preview";
-import { createImportCategory, ensureFiscalYear, saveImportOptions, splitSharesEqually } from "../actions";
+import { createImportCategory, saveImportOptions, splitSharesEqually } from "../actions";
 import { BTN_PRIMARY, BTN_SECONDARY, ErrorNote, HELP, INPUT, LABEL, Pill } from "../ui";
 
 export interface PanelAccount extends AccountLite {
@@ -39,6 +40,8 @@ export interface OptionsPanelProps {
   hasDues: boolean;
   hasPercent: boolean;
   hasUnitColumn: boolean;
+  /** Cash accounts with a bank connected: only those have a place for rows to wait to be sorted. */
+  feedAccountIds?: string[];
 }
 
 const GROUPS: { type: PanelAccount["type"]; label: string }[] = [
@@ -67,7 +70,7 @@ export function OptionsPanel(props: OptionsPanelProps) {
         setError(r.error);
         return;
       }
-      setOptions((o) => (local ? local(o) : { ...o, ...patch }));
+      setOptions((o) => (local ? local(o) : mergeOptions(o, patch)));
       setSaved(true);
       router.refresh();
     });
@@ -107,14 +110,20 @@ interface SubProps extends OptionsPanelProps {
 // ---------------------------------------------------------------------------
 
 function TransactionOptions(p: SubProps) {
-  const { accounts, funds, categories, options, save, get, pending } = p;
+  const { accounts, funds, categories, save, get } = p;
   const cashAccounts = accounts.filter((a) => a.is_cash_account && a.is_active);
   const accountMap = (get<Record<string, string>>("account_map") ?? {}) as Record<string, string>;
   const fundMap = (get<Record<string, string>>("fund_map") ?? {}) as Record<string, string>;
   const payeeMap = (get<Record<string, string>>("payee_map") ?? {}) as Record<string, string>;
   const mappable = accounts.filter(isMappableAccount);
   const byId = new Map(accounts.map((a) => [a.id, a]));
-  const auto = autoMatchAccounts(categories.map((c) => c.sample), accounts);
+  const auto = autoMatchAccounts(categories, accounts);
+  const planMap = (get<Record<string, string>>("plan_map") ?? {}) as Record<string, string>;
+  const canSortLater = (p.feedAccountIds ?? []).includes(String(get<string>("cash_account_id") ?? ""));
+  // Decided when the page opens, so a row doesn't jump away the moment it is answered.
+  const [askKeys] = useState(() => new Set(categories.filter((c) => !accountMap[c.key] && !planMap[c.key]).map((c) => c.key)));
+  const ask = categories.filter((c) => askKeys.has(c.key));
+  const matched = categories.filter((c) => !askKeys.has(c.key));
   const [creatingFor, setCreatingFor] = useState<string | null>(null);
 
   const mapCategory = (key: string, accountId: string) => {
@@ -122,11 +131,64 @@ function TransactionOptions(p: SubProps) {
       setCreatingFor(key);
       return;
     }
-    // A changed match has to be checked again.
-    save(
-      { account_map: { [key]: accountId || null }, mapping_confirmed: false },
-      (o) => ({ ...o, account_map: { ...((o.account_map as Record<string, string>) ?? {}), ...(accountId ? { [key]: accountId } : {}) }, mapping_confirmed: false }),
-    );
+    const plan = accountId === "__later__" ? "later" : accountId === "__skip__" ? "skip" : null;
+    save({ account_map: { [key]: plan ? null : accountId || null }, plan_map: { [key]: plan } });
+  };
+
+  const categoryRow = (c: CategoryRow) => {
+              const mappedId = accountMap[c.key] ?? "";
+              const choice = mappedId || (planMap[c.key] === "later" ? "__later__" : planMap[c.key] === "skip" ? "__skip__" : "");
+              const account = byId.get(mappedId);
+              return (
+                <div key={c.key} className="space-y-2 px-4 py-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="text-[13px] font-medium text-ink">
+                      {c.sample} <span className="font-normal text-mute">({c.count} {c.count === 1 ? "row" : "rows"})</span>
+                    </p>
+                    <p className="figures text-[12px] text-mute">
+                      In {money(c.totalIn)} · Out {money(c.totalOut)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label={`Account for ${c.sample}`}
+                      value={choice}
+                      onChange={(e) => mapCategory(c.key, e.target.value)}
+                      className={`${INPUT} !w-full sm:!w-80`}
+                    >
+                      <option value="">Choose an account</option>
+                      {canSortLater || choice === "__later__" ? <option value="__later__">Sort these later on the Bank page</option> : null}
+                      <option value="__skip__">Leave these out</option>
+                      {GROUPS.map((g) => {
+                        const list = mappable.filter((a) => a.type === g.type);
+                        if (list.length === 0) return null;
+                        return (
+                          <optgroup key={g.type} label={g.label}>
+                            {list.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.code} {a.name}
+                              </option>
+                            ))}
+                          </optgroup>
+                        );
+                      })}
+                      <option value="__new__">Create a new category...</option>
+                    </select>
+                    {account && auto[c.key] === account.id ? <Pill tone="good">Matched by name</Pill> : null}
+                  </div>
+                  {creatingFor === c.key ? (
+                    <NewCategory
+                      initialName={c.sample}
+                      initialType={Number(c.totalIn) > 0 && Number(c.totalOut) === 0 ? "income" : Number(c.totalOut) > 0 && Number(c.totalIn) === 0 ? "expense" : null}
+                      onCancel={() => setCreatingFor(null)}
+                      onCreated={(accountId) => {
+                        setCreatingFor(null);
+                        mapCategory(c.key, accountId);
+                      }}
+                    />
+                  ) : null}
+                </div>
+              );
   };
 
   return (
@@ -205,77 +267,20 @@ function TransactionOptions(p: SubProps) {
         <div>
           <h3 className="text-[14px] font-bold text-ink">Categories</h3>
           <p className={HELP}>
-            Match each category in your file to one of your accounts. Walkup does not guess what counts toward your tax-exempt activity.
+            {ask.length > 0 ? "Choose where these belong. Walkup matched the rest by name." : "Every category in your file has a place."}
           </p>
         </div>
-        {categories.length === 0 ? (
-          <p className="text-[13px] text-mute">No categories found in the rows that are left.</p>
-        ) : (
-          <div className="divide-y divide-line rounded-xl border border-line bg-paper">
-            {categories.map((c) => {
-              const mappedId = accountMap[c.key] ?? "";
-              const account = byId.get(mappedId);
-              return (
-                <div key={c.key} className="space-y-2 px-4 py-3">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-[13px] font-medium text-ink">
-                      {c.sample} <span className="font-normal text-mute">({c.count} {c.count === 1 ? "row" : "rows"})</span>
-                    </p>
-                    <p className="figures text-[12px] text-mute">
-                      In {money(c.totalIn)} · Out {money(c.totalOut)}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      aria-label={`Account for ${c.sample}`}
-                      value={mappedId}
-                      onChange={(e) => mapCategory(c.key, e.target.value)}
-                      className={`${INPUT} !w-full sm:!w-80`}
-                    >
-                      <option value="">Choose an account</option>
-                      {GROUPS.map((g) => {
-                        const list = mappable.filter((a) => a.type === g.type);
-                        if (list.length === 0) return null;
-                        return (
-                          <optgroup key={g.type} label={g.label}>
-                            {list.map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.code} {a.name}
-                              </option>
-                            ))}
-                          </optgroup>
-                        );
-                      })}
-                      <option value="__new__">Create a new category...</option>
-                    </select>
-                    {account ? <Pill tone="info">{taxEffect(account)}</Pill> : null}
-                    {account && auto[c.key] === account.id ? <Pill tone="good">Matched by name</Pill> : null}
-                  </div>
-                  {creatingFor === c.key ? (
-                    <NewCategory
-                      initialName={c.sample}
-                      onCancel={() => setCreatingFor(null)}
-                      onCreated={(accountId) => {
-                        setCreatingFor(null);
-                        mapCategory(c.key, accountId);
-                      }}
-                    />
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        )}
-        <label className="flex items-start gap-3 max-sm:min-h-[44px] text-[13px] text-ink">
-          <input
-            type="checkbox"
-            checked={options.mapping_confirmed === true}
-            onChange={(e) => save({ mapping_confirmed: e.target.checked }, (o) => ({ ...o, mapping_confirmed: e.target.checked }))}
-            disabled={pending}
-            className="mt-0.5 h-5 w-5 shrink-0"
-          />
-          <span>I&rsquo;ve checked that each category is matched to the right account.</span>
-        </label>
+        {categories.length === 0 ? <p className="text-[13px] text-mute">No categories found in the rows that are left.</p> : null}
+        {ask.length > 0 ? <div className="divide-y divide-line rounded-xl border border-line bg-paper">{ask.map(categoryRow)}</div> : null}
+        {matched.length > 0 ? (
+          <details className="group rounded-xl border border-line bg-paper" open={ask.length === 0}>
+            <summary className="flex min-h-[44px] cursor-pointer items-center px-4 text-[13px] font-medium text-ink">
+              {matched.length} already matched. Check or change them
+            </summary>
+            <div className="divide-y divide-line border-t border-line">{matched.map(categoryRow)}</div>
+          </details>
+        ) : null}
+        {canSortLater ? <p className={HELP}>Rows with no category wait on the Bank page, where you can sort them any time.</p> : null}
       </section>
 
       {p.payeeValues.length > 0 ? (
@@ -326,14 +331,13 @@ function TransactionOptions(p: SubProps) {
   );
 }
 
-function NewCategory({ initialName, onCancel, onCreated }: { initialName: string; onCancel: () => void; onCreated: (accountId: string) => void }) {
+function NewCategory({ initialName, initialType, onCancel, onCreated }: { initialName: string; initialType: "income" | "expense" | null; onCancel: () => void; onCreated: (accountId: string) => void }) {
   const router = useRouter();
   const [name, setName] = useState(initialName.slice(0, 80));
-  const [type, setType] = useState<"income" | "expense" | null>(null);
-  const [exempt, setExempt] = useState<boolean | null>(null);
+  const [type, setType] = useState<"income" | "expense" | null>(initialType);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const ready = name.trim() !== "" && type !== null && exempt !== null;
+  const ready = name.trim() !== "" && type !== null;
 
   return (
     <fieldset className="space-y-3 rounded-lg border border-line-strong bg-fill px-4 py-3">
@@ -355,23 +359,7 @@ function NewCategory({ initialName, onCancel, onCreated }: { initialName: string
           ))}
         </div>
       </fieldset>
-      <fieldset>
-        <legend className={LABEL}>Does this count toward your association&rsquo;s tax-exempt activity?</legend>
-        <div className="mt-1 flex flex-wrap gap-x-4 text-[13px]">
-          <label className="flex items-center gap-2 max-sm:min-h-[44px]">
-            <input type="radio" name="new-cat-exempt" checked={exempt === true} onChange={() => setExempt(true)} />
-            Yes
-          </label>
-          <label className="flex items-center gap-2 max-sm:min-h-[44px]">
-            <input type="radio" name="new-cat-exempt" checked={exempt === false} onChange={() => setExempt(false)} />
-            No
-          </label>
-        </div>
-        <p className={HELP}>
-          For example, assessments from owners and spending to maintain the building count. Laundry or parking income does not. If you&rsquo;re not sure, ask your
-          accountant; you can change this later on the Budget page.
-        </p>
-      </fieldset>
+      <p className={HELP}>Taxes will ask you to confirm how new income counts. Nothing to decide now.</p>
       {error ? <ErrorNote>{error}</ErrorNote> : null}
       <div className="flex gap-2">
         <button
@@ -381,7 +369,7 @@ function NewCategory({ initialName, onCancel, onCreated }: { initialName: string
           onClick={() =>
             start(async () => {
               setError(null);
-              const r = await createImportCategory({ name, type: type as "income" | "expense", isExempt: exempt });
+              const r = await createImportCategory({ name, type: type as "income" | "expense" });
               if ("error" in r) {
                 setError(r.error);
                 return;
@@ -407,10 +395,7 @@ function NewCategory({ initialName, onCancel, onCreated }: { initialName: string
 
 function OpeningOptions(p: SubProps) {
   const { kind, accounts, funds, fiscalYears, get, save } = p;
-  const router = useRouter();
   const asOf = get<string>("as_of") ?? "";
-  const [yearError, setYearError] = useState<string | null>(null);
-  const [pendingYear, startYear] = useTransition();
   const year = yearOf(asOf);
   const fy = asOf ? fiscalYears.find((f) => f.starts_on <= asOf && f.ends_on >= asOf) : undefined;
   const incomeAccounts = accounts.filter((a) => a.type === "income" && a.is_active);
@@ -431,7 +416,7 @@ function OpeningOptions(p: SubProps) {
           onChange={(e) => save({ as_of: e.target.value || null }, (o) => ({ ...o, as_of: e.target.value || undefined }))}
           className={INPUT}
         />
-        <p className={HELP}>The last day before your Walkup books begin. Everything in this file is as of the end of that day.</p>
+        <p className={HELP}>The last day before your Walkup books begin. It has to be before the first entry already in your books, so nothing is counted twice.</p>
         {asOf ? (
           fy ? (
             <p className="text-[13px] text-ink">
@@ -439,28 +424,7 @@ function OpeningOptions(p: SubProps) {
               {fy.status !== "open" ? <span className="text-bad-text"> ({fy.label} is closed, so nothing can be added to it.)</span> : null}
             </p>
           ) : year ? (
-            <div className="space-y-2">
-              <p className="text-[13px] text-warning-text">No fiscal year covers {asOf}. Add {year} to import it.</p>
-              <button
-                type="button"
-                disabled={pendingYear}
-                className={BTN_SECONDARY}
-                onClick={() =>
-                  startYear(async () => {
-                    setYearError(null);
-                    const r = await ensureFiscalYear(year);
-                    if ("error" in r) setYearError(r.error);
-                    else {
-                      save({});
-                      router.refresh();
-                    }
-                  })
-                }
-              >
-                {pendingYear ? "Adding..." : `Add ${year}`}
-              </button>
-              {yearError ? <ErrorNote>{yearError}</ErrorNote> : null}
-            </div>
+            <p className="text-[13px] text-mute">Walkup sets up {year} for you when you import.</p>
           ) : null
         ) : null}
       </section>
@@ -547,33 +511,34 @@ function UnitsOptions(p: SubProps) {
 
   return (
     <div className="space-y-6">
-      <section className="max-w-md">
-        <label htmlFor="effective-from" className={LABEL}>
-          Owners took ownership on
-        </label>
-        <input
-          id="effective-from"
-          type="date"
-          value={get<string>("effective_from") ?? ""}
-          onChange={(e) => save({ effective_from: e.target.value || null }, (o) => ({ ...o, effective_from: e.target.value || undefined }))}
-          className={`${INPUT} mt-1`}
-        />
-        <p className={HELP}>Use the earliest date you are sure of. It is when each owner&rsquo;s record starts.</p>
-      </section>
-
       <fieldset className="max-w-xl space-y-2">
         <legend className={LABEL}>If a unit already has a different owner</legend>
         <label className="flex items-start gap-3 max-sm:min-h-[44px] text-[13px] text-ink">
-          <input type="radio" name="replace" checked={!replace} onChange={() => save({ replace_owners: false }, (o) => ({ ...o, replace_owners: false }))} className="mt-1" />
+          <input type="radio" name="replace" checked={!replace} onChange={() => save({ replace_owners: false, effective_from: null }, (o) => ({ ...o, replace_owners: false, effective_from: undefined }))} className="mt-1" />
           <span>Stop and show me</span>
         </label>
         <label className="flex items-start gap-3 max-sm:min-h-[44px] text-[13px] text-ink">
-          <input type="radio" name="replace" checked={replace} onChange={() => save({ replace_owners: true }, (o) => ({ ...o, replace_owners: true }))} className="mt-1" />
+          <input type="radio" name="replace" checked={replace} onChange={() => save({ replace_owners: true, effective_from: todayIso() }, (o) => ({ ...o, replace_owners: true, effective_from: todayIso() }))} className="mt-1" />
           <span>
             Replace the current owner
-            <span className={`${HELP} block`}>The old owner&rsquo;s record ends the day before the date above. Their history stays.</span>
+            <span className={`${HELP} block`}>The old owner&rsquo;s record ends the day before the new one starts. Their history stays.</span>
           </span>
         </label>
+        {replace ? (
+          <div className="max-w-xs pl-7">
+            <label htmlFor="effective-from" className={LABEL}>
+              New owners started on
+            </label>
+            <input
+              id="effective-from"
+              type="date"
+              value={get<string>("effective_from") ?? ""}
+              onChange={(e) => save({ effective_from: e.target.value || null }, (o) => ({ ...o, effective_from: e.target.value || undefined }))}
+              className={`${INPUT} mt-1`}
+            />
+            <p className={HELP}>Blank means today.</p>
+          </div>
+        ) : null}
       </fieldset>
 
       {hasDues ? (
@@ -612,7 +577,7 @@ function UnitsOptions(p: SubProps) {
       {hasPercent ? (
         <section className="max-w-xl space-y-3">
           <h3 className="text-[14px] font-bold text-ink">Ownership percentages</h3>
-          <p className={HELP}>Every unit gets a share and they add up to 100, or none is recorded.</p>
+          <p className={HELP}>Every unit gets a share and they add up to 100. If some units have none, they are all left out and the rest still imports.</p>
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"

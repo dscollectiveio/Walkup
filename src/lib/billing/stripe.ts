@@ -1,5 +1,5 @@
 import "server-only";
-import { planForPriceId, stripeConfigProblem, type BillingInterval, type PlanKey } from "./config";
+import { extraUnitPriceId, planForPriceId, stripeConfigProblem, type BillingInterval, type PlanKey } from "./config";
 
 /**
  * A minimal Stripe REST client over fetch (no stripe package): hosted
@@ -73,6 +73,8 @@ export async function stripeRequest<T>(
 
 export async function createCheckoutSession(input: {
   priceId: string;
+  /** Units above 20: their own price, one per unit. */
+  extra?: { priceId: string; quantity: number } | null;
   associationId: string;
   customerId: string | null;
   customerEmail: string | null;
@@ -89,7 +91,10 @@ export async function createCheckoutSession(input: {
   const trialEnd = checkoutTrialEnd(input.freeUntil);
   const s = await stripeRequest<{ id: string; url: string }>("POST", "/checkout/sessions", {
     mode: "subscription",
-    line_items: [{ price: input.priceId, quantity: 1 }],
+    line_items: [
+      { price: input.priceId, quantity: 1 },
+      ...(input.extra && input.extra.quantity > 0 ? [{ price: input.extra.priceId, quantity: input.extra.quantity }] : []),
+    ],
     client_reference_id: input.associationId,
     customer: input.customerId ?? undefined,
     customer_email: input.customerId ? undefined : (input.customerEmail ?? undefined),
@@ -147,8 +152,17 @@ interface RawSubscription {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const isExtraUnitPrice = (id: string | undefined, env: NodeJS.ProcessEnv) =>
+  !!id && (id === extraUnitPriceId("month", env) || id === extraUnitPriceId("year", env));
+
+/** The line that is the plan itself: a building above 20 units has a second line for its extra units, in either order. */
+function planItem(sub: RawSubscription, env: NodeJS.ProcessEnv = process.env) {
+  const items = sub.items?.data ?? [];
+  return items.find((i) => planForPriceId(i.price?.id, env)) ?? items.find((i) => !isExtraUnitPrice(i.price?.id, env)) ?? items[0];
+}
+
 export function snapshotSubscription(sub: RawSubscription, env: NodeJS.ProcessEnv = process.env): SubscriptionSnapshot {
-  const item = sub.items?.data?.[0];
+  const item = planItem(sub, env);
   const priceId = item?.price?.id ?? null;
   const mapped = planForPriceId(priceId, env);
   const rawInterval = item?.price?.recurring?.interval;
@@ -175,16 +189,17 @@ export async function retrieveSubscription(id: string): Promise<SubscriptionSnap
 }
 
 /** The customer's one live subscription, or null. Used to change its billing interval. */
-export async function findLiveSubscription(customerId: string): Promise<(SubscriptionSnapshot & { itemId: string | null }) | null> {
+export async function findLiveSubscription(customerId: string): Promise<(SubscriptionSnapshot & { itemId: string | null; extra: { itemId: string } | null }) | null> {
   if (!/^cus_[A-Za-z0-9]+$/.test(customerId)) throw new StripeError("Not a customer id.", 400);
-  const list = await stripeRequest<{ data?: (RawSubscription & { items?: { data?: { id?: string }[] } })[] }>("GET", "/subscriptions", {
+  const list = await stripeRequest<{ data?: RawSubscription[] }>("GET", "/subscriptions", {
     customer: customerId,
     status: "active",
     limit: 1,
   });
   const sub = list.data?.[0];
   if (!sub) return null;
-  return { ...snapshotSubscription(sub), itemId: sub.items?.data?.[0]?.id ?? null };
+  const extraId = sub.items?.data?.find((i) => isExtraUnitPrice(i.price?.id, process.env))?.id;
+  return { ...snapshotSubscription(sub), itemId: planItem(sub)?.id ?? null, extra: extraId ? { itemId: extraId } : null };
 }
 
 /**
@@ -193,13 +208,18 @@ export async function findLiveSubscription(customerId: string): Promise<(Subscri
  * price now, in one invoice, and the new period starts today. If the card
  * fails the switch is refused and nothing changes (error_if_incomplete).
  */
-export async function switchSubscriptionPrice(subscriptionId: string, itemId: string, priceId: string): Promise<SubscriptionSnapshot> {
+export async function switchSubscriptionPrice(
+  subscriptionId: string,
+  itemId: string,
+  priceId: string,
+  extra: { itemId: string; priceId: string } | null = null,
+): Promise<SubscriptionSnapshot> {
   if (!/^sub_[A-Za-z0-9]+$/.test(subscriptionId) || !/^si_[A-Za-z0-9]+$/.test(itemId)) throw new StripeError("Not a subscription.", 400);
   const sub = await stripeRequest<RawSubscription>(
     "POST",
     `/subscriptions/${subscriptionId}`,
     {
-      items: [{ id: itemId, price: priceId }],
+      items: [{ id: itemId, price: priceId }, ...(extra ? [{ id: extra.itemId, price: extra.priceId }] : [])],
       proration_behavior: "always_invoice",
       billing_cycle_anchor: "now",
       payment_behavior: "error_if_incomplete",
@@ -245,7 +265,7 @@ export async function setSubscriptionAutoRenew(subscriptionId: string, renew: bo
 export async function moveSubscriptionPriceAtRenewal(subscriptionId: string, priceId: string): Promise<SubscriptionSnapshot> {
   if (!/^sub_[A-Za-z0-9]+$/.test(subscriptionId) || !/^price_[A-Za-z0-9_]+$/.test(priceId)) throw new StripeError("Not a subscription or price.", 400);
   const current = await stripeRequest<RawSubscription>("GET", `/subscriptions/${subscriptionId}`);
-  const itemId = current.items?.data?.[0]?.id;
+  const itemId = planItem(current)?.id;
   if (!itemId) throw new StripeError("The subscription has no item to change.", 400);
   const sub = await stripeRequest<RawSubscription>(
     "POST",

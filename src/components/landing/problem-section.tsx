@@ -66,9 +66,9 @@ const CARDS: {
 /** The "before" picture: the scattered alerts a volunteer treasurer lives with, one per app. Decoration only. */
 const CHIPS: { app: string; when: string; text: string; Icon: typeof Bell; tile: string; indent: string }[] = [
   { app: "Zelle", when: "now", text: "$475 received from Unit 3", Icon: Banknote, tile: "bg-[#6d4fb3]", indent: "ml-0" },
-  { app: "Group chat", when: "4 new", text: "Water in the garage again?", Icon: MessageCircle, tile: "bg-[#3f8f6b]", indent: "ml-8" },
-  { app: "Email", when: "Mon", text: "Master policy premium up 18%", Icon: Mail, tile: "bg-[#c0693f]", indent: "ml-3" },
-  { app: "Reminder", when: "Apr 15", text: "Form 1120-H due", Icon: Bell, tile: "bg-[#5b6b8c]", indent: "ml-11" },
+  { app: "Group chat", when: "4 new", text: "Water in the garage again?", Icon: MessageCircle, tile: "bg-[#3f8f6b]", indent: "lg:ml-8" },
+  { app: "Email", when: "Mon", text: "Master policy premium up 18%", Icon: Mail, tile: "bg-[#c0693f]", indent: "lg:ml-3" },
+  { app: "Reminder", when: "Apr 15", text: "Form 1120-H due", Icon: Bell, tile: "bg-[#5b6b8c]", indent: "lg:ml-11" },
 ];
 
 export function ProblemSection() {

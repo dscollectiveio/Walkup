@@ -25,6 +25,7 @@ export function RecoveryCodesPanel({
     try {
       await navigator.clipboard.writeText(codes.join("\n"));
       setCopied(true);
+      setSaved(true);
     } catch {
       setCopied(false);
     }
@@ -37,6 +38,7 @@ export function RecoveryCodesPanel({
     a.download = "walkup-recovery-codes.txt";
     a.click();
     URL.revokeObjectURL(url);
+    setSaved(true);
   }
 
   const small =
@@ -70,15 +72,15 @@ export function RecoveryCodesPanel({
         </button>
       </div>
 
-      <label className="flex items-start gap-2.5 text-[13px] text-ink">
-        <input
-          type="checkbox"
-          checked={saved}
-          onChange={(e) => setSaved(e.target.checked)}
-          className="mt-0.5 h-5 w-5 shrink-0"
-        />
-        <span>I have saved these codes somewhere safe.</span>
-      </label>
+      {saved ? null : (
+        <p className="text-[13px] text-mute">
+          Copy or download the codes to continue.{" "}
+          <button type="button" onClick={() => setSaved(true)} className="font-semibold text-ink underline underline-offset-2">
+            I saved them another way
+          </button>
+          .
+        </p>
+      )}
 
       <button type="button" disabled={!saved} onClick={onDone} className={authButton}>
         {doneLabel}

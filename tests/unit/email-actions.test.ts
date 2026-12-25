@@ -79,7 +79,7 @@ describe("mapDbError", () => {
   it("maps each code to its sentence", () => {
     expect(mapDbError({ code: "42501" })).toBe("Only a board admin can do that.");
     expect(mapDbError({ code: "22023", hint: "sending_off" })).toBe("Turn on sending first.");
-    expect(mapDbError({ code: "22023", hint: "no_reply_to" })).toBe("Add the board contact email on Building & Owners first. Replies go there.");
+    expect(mapDbError({ code: "22023", hint: "no_reply_to" })).toBe("Add the email owners' replies go to first. It's on HOA Dues, under Settings.");
     expect(mapDbError({ code: "53400", hint: "weekly_cap" })).toBe("This person already got this kind of email this week.");
     expect(mapDbError({ code: "22023", message: "that late fee is not charged or is already settled" })).toBe("that late fee is not charged or is already settled");
   });
@@ -96,6 +96,13 @@ describe("validators", () => {
     expect(validateNote("  Call me on Tuesday.  ")).toEqual({ ok: true, value: "Call me on Tuesday." });
     expect(validateNote("   ")).toEqual({ ok: true, value: null });
     expect(validateNote("x".repeat(500)).ok).toBe(true);
+  });
+  it("allows a link to Walkup and the building's own contact address, and nothing that only looks like them", () => {
+    const ok = (note: string) => validateNote(note, "Board@damen.test").ok;
+    for (const good of ["Pay at https://www.walkuphoa.com/owner/pay.", "See www.walkuphoa.com/owner", "Write to board@damen.test, please"]) expect(ok(good), good).toBe(true);
+    for (const bad of ["https://walkuphoa.com.evil.test", "https://walkuphoa.com@evil.test", "https://www.walkuphoa.com/x?next=https://evil.test", "x@evil.test", "http://walkuphoa.com", "board@damen.test.evil.test"]) {
+      expect(ok(bad), bad).toBe(false);
+    }
   });
   it("checks unit ids", () => {
     expect(validateUnitIds([])).toMatchObject({ ok: false });
@@ -228,7 +235,7 @@ describe("prepare", () => {
 
 describe("review, settings and rules", () => {
   it("rejects a note with a link before calling the database", async () => {
-    expect(await saveDraftNote(UUID, "see http://x.test")).toEqual({ error: "Leave out links and email addresses." });
+    expect(await saveDraftNote(UUID, "see http://x.test")).toEqual({ error: "Links can only go to Walkup, and the only email address you can include is your board contact, once it's added." });
     expect(await saveDraftNote(UUID, "x".repeat(501))).toEqual({ error: "Keep the note to 500 characters." });
     expect(rpc).not.toHaveBeenCalled();
   });

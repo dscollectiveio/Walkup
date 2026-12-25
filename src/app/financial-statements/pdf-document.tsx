@@ -1,7 +1,7 @@
 import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { money } from "@/components/ui";
 import type { MergedRow } from "./summary";
-import { lastColumn, lastColumnLabel, shownAmount, type Report } from "./report";
+import { STARTING_BALANCE_NOTE, lastColumn, lastColumnLabel, shownAmount, type Report } from "./report";
 
 // Walkup's palette.
 const NAVY = "#1F2B45";
@@ -161,6 +161,7 @@ export function FinancialStatementPdf({ report, view }: { report: Report; view: 
                 <Text style={styles.kicker}>{title}</Text>
                 <Text style={styles.title}>{report.associationName}</Text>
                 <Text style={styles.subtitle}>{report.rangeLabel}</Text>
+                {report.startingBalanceOpen ? <Text style={styles.subtitle}>{STARTING_BALANCE_NOTE}</Text> : null}
               </View>
               <Text style={styles.prepared}>Prepared {generated}</Text>
             </View>

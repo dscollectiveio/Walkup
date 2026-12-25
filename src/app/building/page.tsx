@@ -18,7 +18,7 @@ import { AmendmentHistory, type AmendmentHistoryEntry } from "./amendment-histor
 import { OwnerRecordsHistory, type OwnershipRecord } from "./owner-records";
 import { GenerateInviteForm } from "./generate-invite-form";
 import { InviteRow, type InviteRecord } from "./invite-row";
-import { AccessReviewCard, type AccessReviewRecord } from "./access-review-card";
+import { AccessReviewHistory, type AccessReviewRecord } from "./access-review-history";
 import { OwnerFinancesCard } from "./owner-finances-card";
 import Link from "next/link";
 import { aiConfigured } from "@/lib/ai/client";
@@ -28,8 +28,8 @@ import { btnPrimary } from "@/components/repairs/styles";
 
 export const dynamic = "force-dynamic";
 
-export default async function BuildingPage({ searchParams }: { searchParams: Promise<{ unit?: string }> }) {
-  const { unit: unitParam } = await searchParams;
+export default async function BuildingPage({ searchParams }: { searchParams: Promise<{ unit?: string; edit?: string }> }) {
+  const { unit: unitParam, edit: editParam } = await searchParams;
   const supabase = await createClient();
 
   const { data: associations } = await supabase
@@ -138,12 +138,14 @@ export default async function BuildingPage({ searchParams }: { searchParams: Pro
       .select(
         "id, effective_from, reason, ownership_amendment_lines(unit_id, percentage, units(label))",
       )
-      .order("effective_from", { ascending: false }),
+      .order("effective_from", { ascending: false })
+      // Two changes can share a date (0113): the newer one counts.
+      .order("created_at", { ascending: false }),
     supabase
       .from("invites")
       .select("id, token, role, email, expires_at, redeemed_at")
       .order("created_at", { ascending: false }),
-    // RLS returns nothing to a non-admin; the card only renders for admins.
+    // RLS returns nothing to a non-admin; past reviews only show to admins.
     supabase
       .from("access_reviews")
       .select("id, reviewed_at, reviewed_by, notes, active_grants, revoked_count")
@@ -204,6 +206,7 @@ export default async function BuildingPage({ searchParams }: { searchParams: Pro
   };
 
   const unitList: UnitRecord[] = units ?? [];
+  const noOwner = unitList.filter((u) => !(unitOwnerRows ?? []).some((o) => o.unit_id === u.id));
   const personOptions = (persons ?? []).map((p) => ({ id: p.id, full_name: p.full_name }));
 
   const rolesByPerson = new Map<string, string[]>();
@@ -243,11 +246,6 @@ export default async function BuildingPage({ searchParams }: { searchParams: Pro
     grantCount: Array.isArray(r.active_grants) ? r.active_grants.length : 0,
     revokedCount: r.revoked_count,
   }));
-  const daysSinceReview = accessReviews[0]
-    ? Math.floor((Date.parse(`${todayIso}T00:00:00Z`) - Date.parse(accessReviews[0].reviewedAt)) / 86400000)
-    : null;
-  const activeGrantCount = [...rolesByPerson.values()].reduce((n, roles) => n + roles.length, 0);
-
   const ownersByUnit = new Map<string, { rowId: string; personId: string; personName: string; effectiveFrom: string }[]>();
   for (const row of unitOwnerRows ?? []) {
     const person = row.persons as unknown as { full_name: string } | null;
@@ -303,7 +301,7 @@ export default async function BuildingPage({ searchParams }: { searchParams: Pro
       id: p.id as string,
       coverage: p.coverage as string,
       carrier_name: p.carrier_name as string,
-      effective_from: p.effective_from as string,
+      effective_from: p.effective_from as string | null,
       effective_to: p.effective_to as string,
       renewal_reminder_days: (p.renewal_reminder_days as number | null) ?? 60,
       archived_at: (p.archived_at as string | null) ?? null,
@@ -347,6 +345,7 @@ export default async function BuildingPage({ searchParams }: { searchParams: Pro
           ? { associationName: association.display_name, boardContactName: association.board_contact_name ?? null }
           : null
       }
+      canMoveOut={isBoardAdmin && p.auth_user_id !== authData.user?.id && currentOwnerIds.has(p.id)}
       canRedact={
         isBoardAdmin &&
         (rolesByPerson.get(p.id) ?? []).length === 0 &&
@@ -381,10 +380,11 @@ export default async function BuildingPage({ searchParams }: { searchParams: Pro
                         isBoard && !p.auth_user_id
                           ? { associationName: association.display_name, boardContactName: association.board_contact_name ?? null }
                           : null,
+                      canMoveOut: isBoardAdmin && p.auth_user_id !== authData.user?.id,
                     },
                   ];
                 });
-    return { unit: u, residents, share: currentPercentages[u.id] ?? null };
+    return { unit: u, residents, changedHands: (historyByUnit.get(u.id) ?? []).some((h) => h.to !== null), share: currentPercentages[u.id] ?? null };
   });
 
   return (
@@ -450,7 +450,25 @@ export default async function BuildingPage({ searchParams }: { searchParams: Pro
           tax={taxSummary}
           canEditProfile={isBoardAdmin}
           canEditFacts={isBoard}
+          editField={isBoardAdmin && editParam ? editParam : null}
         />
+
+      {isBoard && unitList.length > 0 && noOwner.length > 0 ? (
+        <p className="flex flex-wrap items-center gap-x-2 rounded-xl border border-line bg-paper px-5 py-3 text-[13px] text-mute">
+          <span>
+            <strong className="font-semibold text-ink">
+              {unitList.length} {unitList.length === 1 ? "unit" : "units"}, {noOwner.length} {noOwner.length === 1 ? "owner" : "owners"} missing:
+            </strong>{" "}
+            {noOwner.slice(0, 12).map((u) => u.label).join(", ")}
+            {noOwner.length > 12 ? ` and ${noOwner.length - 12} more` : ""}.
+          </span>
+          {noOwner.some((u) => !historyByUnit.has(u.id)) ? (
+            <Link href="/setup/owners" className="font-medium text-ink underline underline-offset-2 max-sm:inline-flex max-sm:min-h-[44px] max-sm:items-center">
+              Add owner names
+            </Link>
+          ) : null}
+        </p>
+      ) : null}
 
       <UnitsCard
         initialOpenId={unitList.some((u) => u.id === unitParam) ? (unitParam ?? null) : null}
@@ -520,7 +538,7 @@ export default async function BuildingPage({ searchParams }: { searchParams: Pro
                 summary="Send a link; the person sets their own password and joins at the role you pick."
                 badge={pendingInvites > 0 ? `${pendingInvites} waiting` : null}
               >
-                <GenerateInviteForm canGiveAnyRole={isBoardAdmin} people={(persons ?? []).filter((p) => !p.auth_user_id).map((p) => ({ id: p.id, full_name: p.full_name }))} />
+                <GenerateInviteForm canGiveAnyRole={isBoardAdmin} people={(persons ?? []).filter((p) => !p.auth_user_id).map((p) => ({ id: p.id, full_name: p.full_name, email: p.email }))} units={unitList.map((u) => ({ id: u.id, label: u.label }))} />
                 {invites.length === 0 ? (
                   <Empty>No invites yet.</Empty>
                 ) : (
@@ -536,17 +554,10 @@ export default async function BuildingPage({ searchParams }: { searchParams: Pro
         </div>
       </UnitsCard>
 
-      {isBoardAdmin ? (
-        <Card navy
-          title="Access review"
-          hint="Every 90 days, confirm everyone who can see the books still should."
-        >
-          <AccessReviewCard
-            reviews={accessReviews}
-            activeGrantCount={activeGrantCount}
-            daysSince={daysSinceReview === null ? null : Math.max(0, daysSinceReview)}
-          />
-        </Card>
+      {isBoardAdmin && accessReviews.length > 0 ? (
+        <DetailsPanel title="Past access reviews" summary="Kept for your records. Access now ends by itself when a sale closes or a helper's time is up.">
+          <AccessReviewHistory reviews={accessReviews} />
+        </DetailsPanel>
       ) : null}
 
       {isBoardAdmin ? (

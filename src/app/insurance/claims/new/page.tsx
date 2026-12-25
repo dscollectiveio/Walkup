@@ -1,3 +1,4 @@
+import { byNewestStart } from "@/lib/insurance/status";
 import { createClient } from "@/lib/supabase/server";
 import { Empty, Restricted } from "@/components/ui";
 import { coverageShort } from "@/lib/insurance/coverage";
@@ -33,7 +34,7 @@ export default async function NewClaimPage({ searchParams }: { searchParams: Pro
       (a, b) =>
         Number(b.status === "active") - Number(a.status === "active") ||
         Number(b.coverage === "property") - Number(a.coverage === "property") ||
-        b.effective_from.localeCompare(a.effective_from),
+        byNewestStart(a, b),
     );
   const t = (ticket.data ?? null) as { id: string; reference: number; title: string } | null;
   const ticketList = ((tickets.data ?? []) as { id: string; reference: number; title: string }[]).map((x) => ({

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { btnPrimary } from "@/components/repairs/styles";
 import { readableSize } from "@/lib/documents/format";
-import { MAX_DOCUMENTS_PER_BATCH, MAX_PHOTOS_PER_BATCH } from "@/lib/documents/upload-paths";
+import { MAX_PHOTOS_PER_BATCH } from "@/lib/documents/upload-paths";
 import type { LinkableTable } from "@/app/documents/upload/link-targets";
 import { uploadFile, type UploadOutcome, type UploadStage } from "./upload-file";
 import {
@@ -44,7 +44,7 @@ export interface DirectUploadProps {
   groupAsOne?: boolean;
   accept?: string;
   multiple?: boolean;
-  /** Default 10 documents / 6 photos. Checked after prepareFiles. */
+  /** Default 6 photos; documents have no limit and wait their turn, one at a time. Checked after prepareFiles. */
   maxFiles?: number;
   label?: string;
   /** Default per purpose (6.9); null hides it. */
@@ -146,7 +146,7 @@ export function DirectUpload(props: DirectUploadProps) {
   } = props;
   const isPhoto = purpose === "ticket_photo";
   const accept = props.accept ?? (isPhoto ? PHOTO_ACCEPT : DOCUMENT_ACCEPT);
-  const maxFiles = props.maxFiles ?? (isPhoto ? MAX_PHOTOS_PER_BATCH : MAX_DOCUMENTS_PER_BATCH);
+  const maxFiles = props.maxFiles ?? (isPhoto ? MAX_PHOTOS_PER_BATCH : Infinity);
   const label = props.label ?? (isPhoto ? "Add photos" : "Add documents");
   const help = props.help === undefined ? defaultHelp(purpose) : props.help;
   const wantsDropZone = props.dropZone ?? !isPhoto;

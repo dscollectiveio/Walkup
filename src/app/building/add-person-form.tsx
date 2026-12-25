@@ -1,5 +1,6 @@
 "use client";
 
+import { keepForm } from "@/lib/keep-form";
 import { useActionState, useState } from "react";
 import { AddressInput } from "@/components/address-input";
 import { addPerson } from "./actions";
@@ -13,23 +14,21 @@ const label = "block text-[12px] font-medium text-ink";
 const optional = <span className="ml-1 font-normal text-mute-soft">optional</span>;
 
 /**
- * Adds a person: their details, their role in the HOA (board admins), and
- * optionally the unit they are in. Opened from the Add bar above the roster.
+ * Adds a person: their details and their role in the HOA (board admins). Opened
+ * from a unit (they become an owner of it) or from Others on file.
  */
 export function AddPersonForm({
-  units,
   fixedUnit,
   canEditRoles,
   onClose,
 }: {
-  units: { id: string; label: string }[];
-  /** Adds the person to this unit: no unit picker, just the date they became the owner. */
-  fixedUnit?: { id: string; label: string };
+  /** Adds the person to this unit. A date is asked only when the unit had an earlier owner. */
+  fixedUnit?: { id: string; label: string; changedHands: boolean };
   canEditRoles: boolean;
   onClose: () => void;
 }) {
   const [state, action, pending] = useActionState(addPerson, null);
-  const [unitId, setUnitId] = useState("");
+  const [dated, setDated] = useState(fixedUnit?.changedHands ?? false);
 
   // Close only on a *new* successful submission: compare during render (see add-unit-form.tsx).
   const [prevState, setPrevState] = useState(state);
@@ -39,7 +38,7 @@ export function AddPersonForm({
   }
 
   return (
-    <form action={action} className="space-y-4 rounded-xl border border-line bg-paper p-5">
+    <form onSubmit={keepForm(action)} className="space-y-4 rounded-xl border border-line bg-paper p-5">
       <h4 className="text-[13px] font-bold text-ink">Add a person</h4>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
@@ -75,7 +74,7 @@ export function AddPersonForm({
           <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
             {ROLE_OPTIONS.map((r) => (
               <label key={r.value} className="flex items-center gap-1.5 text-[12px] text-ink max-sm:min-h-[44px]">
-                <input type="checkbox" name="roles" value={r.value} className="rounded border-line-strong" />
+                <input type="checkbox" name="roles" value={r.value} defaultChecked={r.value === "owner"} className="rounded border-line-strong" />
                 {r.label}
                 <span className="text-mute-soft">({r.hint})</span>
               </label>
@@ -89,36 +88,21 @@ export function AddPersonForm({
       {fixedUnit ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <input type="hidden" name="unit_id" value={fixedUnit.id} />
-          <div>
-            <label htmlFor="ap-since" className={label}>
-              Owner of {fixedUnit.label} since
-            </label>
-            <input id="ap-since" name="effective_from" type="date" defaultValue={todayIso()} className={input} />
-          </div>
-        </div>
-      ) : units.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="ap-unit" className={label}>
-              Owner of a unit{optional}
-            </label>
-            <select id="ap-unit" name="unit_id" value={unitId} onChange={(e) => setUnitId(e.target.value)} className={input}>
-              <option value="">Not an owner of a unit</option>
-              {units.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          {unitId ? (
+          {dated ? (
             <div>
               <label htmlFor="ap-since" className={label}>
-                Owner since
+                Became an owner of {fixedUnit.label} on
               </label>
               <input id="ap-since" name="effective_from" type="date" defaultValue={todayIso()} className={input} />
             </div>
-          ) : null}
+          ) : (
+            <p className="flex flex-wrap items-center gap-x-2 text-[12px] text-mute">
+              Saved as &ldquo;Owner before Walkup&rdquo;.
+              <button type="button" onClick={() => setDated(true)} className="text-ink underline underline-offset-2 max-sm:inline-flex max-sm:min-h-[44px] max-sm:items-center">
+                Add a date
+              </button>
+            </p>
+          )}
         </div>
       ) : null}
 

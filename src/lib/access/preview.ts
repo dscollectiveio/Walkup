@@ -38,10 +38,10 @@ export const PREVIEW_NOTES: Record<string, string[]> = {
     "No financial statements, bank feed, taxes, budget actuals, or email. Access ends after 90 days.",
   ],
   attorney: [
-    "Reads only the legal documents the board has shared with them, for the units shared. Access ends after 90 days.",
+    "Reads only the legal documents the board has shared with them, for the units shared. A board admin can end access any time.",
   ],
   observer: [
-    "Reads what owners read plus the building's finances summary. Read only. Access ends after 90 days.",
+    "Reads what owners read plus the building's finances summary. Read only. A board admin can end access any time.",
   ],
 };
 

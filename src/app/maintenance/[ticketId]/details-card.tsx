@@ -58,7 +58,7 @@ function EditDetails(props: {
     emergency_kind: (d.emergency_kind ?? "") as EmergencyKind | "",
   });
   const [reason, setReason] = useState("");
-  const [notesChoice, setNotesChoice] = useState<"keep" | "clear" | null>(null);
+  const [notesChoice, setNotesChoice] = useState<"keep" | "clear">("clear");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -129,7 +129,7 @@ function EditDetails(props: {
         {becomingShared ? (
           <fieldset>
             <legend className={labelClass}>The access notes</legend>
-            <p className={hintClass}>Every owner can read a shared-area problem. Decide what happens to the access notes.</p>
+            <p className={hintClass}>Every owner can read a shared-area problem, so these are removed unless you keep them.</p>
             <div className="mt-2 space-y-2">
               <label className={choiceRow}>
                 <input type="radio" name={`${ids.access}-share`} checked={notesChoice === "keep"} onChange={() => setNotesChoice("keep")} />

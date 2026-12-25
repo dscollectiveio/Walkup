@@ -3,7 +3,7 @@
 import { UnitTimeline } from "./unit-timeline";
 import type { UnitStatus } from "@/lib/dues/unit-status";
 import { useActionState, useCallback, useEffect, useState, useTransition } from "react";
-import { recordReserveContribution, removePropertyManager, saveDuesPlan, savePropertyManager, setMainContact } from "./actions";
+import { removePropertyManager, saveDuesPlan, savePropertyManager, setMainContact } from "./actions";
 import { FREQUENCY_WORDS, PLAN_FREQUENCIES, perPeriodCents } from "@/lib/dues/plan";
 import { moneyToCents } from "@/lib/format/money-input";
 import { MoneyInput } from "@/components/money-input";
@@ -154,7 +154,6 @@ export function UnitCard({
       const r = await setMainContact(unitId, main);
       if ("error" in r) setContactError(r.error);
     });
-  const [recording, setRecording] = useState(false);
   const [annual, setAnnual] = useState(plan ? String(plan.annualCents / 100) : "");
   const [frequency, setFrequency] = useState<UnitPlan["frequency"]>(plan?.frequency ?? "monthly");
 
@@ -163,12 +162,6 @@ export function UnitCard({
   if (planState !== prevPlan) {
     setPrevPlan(planState);
     if (planState && "ok" in planState) setEditingPlan(false);
-  }
-  const [giveState, giveAction, givePending] = useActionState(recordReserveContribution, null);
-  const [prevGive, setPrevGive] = useState(giveState);
-  if (giveState !== prevGive) {
-    setPrevGive(giveState);
-    if (giveState && "ok" in giveState) setRecording(false);
   }
 
   const annualCents = editingPlan ? moneyToCents(annual) : (plan?.annualCents ?? 0);
@@ -182,7 +175,6 @@ export function UnitCard({
     setEditingPlan(next.plan);
     setShowManager(next.manager);
     setEditingManager(false);
-    setRecording(false);
   };
   const textLink = "inline-flex min-h-[44px] items-center text-[13px] font-medium text-ink underline underline-offset-2 hover:text-ink-mid sm:min-h-0";
   /** Open the row with the dues plan editor showing: the "Set up" link and the summary line's link. */
@@ -369,7 +361,7 @@ export function UnitCard({
                 <fieldset className="space-y-3 border-t border-line pt-4">
                   <legend className="text-[12px] font-bold text-ink">Extra reserve contribution</legend>
                   <p className="text-[12px] text-mute">
-                    An extra amount this unit puts toward the reserve each year, on top of dues. Voluntary means nothing is owed. Required is charged to the unit on the due date below, never before. Leave the amount blank for none.
+                    An extra amount this unit puts toward the reserve each year, on top of dues. Voluntary means nothing is owed. Required is charged to the unit on the due date below, never before. Leave the amount blank for none. When the money arrives, use Record a payment.
                   </p>
                   <div className="flex flex-wrap items-end gap-3">
                     <label className="block min-w-[9rem] flex-1 text-[11px] text-mute">
@@ -419,44 +411,6 @@ export function UnitCard({
               {planState && "error" in planState ? <p className="text-[12px] text-bad-text">{planState.error}</p> : null}
             </form>
 
-            {!additional.required ? (
-              <div className="mt-4 border-t border-line pt-4">
-                {recording ? (
-                  <form action={giveAction} className="flex flex-wrap items-end gap-3">
-                    <input type="hidden" name="unit_id" value={unitId} />
-                    <label className="block min-w-[9rem] flex-1 text-[11px] text-mute">
-                      Amount given
-                      <MoneyInput name="contribution_amount" placeholder="$250" required autoFocus className={`${field} mt-0.5 block`} />
-                    </label>
-                    <label className="block text-[11px] text-mute">
-                      Date received
-                      <input
-                        type="date"
-                        name="received_on"
-                        defaultValue={todayKey}
-                        required
-                        className="mt-0.5 block h-11 rounded-md border border-line-strong bg-paper px-2 text-[16px] text-ink sm:h-9 sm:text-[13px]"
-                      />
-                    </label>
-                    <button type="submit" disabled={givePending} className={primary}>
-                      {givePending ? "Recording…" : "Record"}
-                    </button>
-                    <button type="button" onClick={() => setRecording(false)} className="h-11 px-2 text-[12px] text-mute hover:underline sm:h-8 sm:px-0">
-                      Cancel
-                    </button>
-                    <p className="w-full text-[11px] text-mute-soft">
-                      Goes to the reserve fund as extra reserve contribution income for this unit. For a check, cash, or money already in the reserve
-                      account. If the bank feed already shows this deposit, don&rsquo;t record it here too.
-                    </p>
-                    {giveState && "error" in giveState ? <p className="w-full text-[11px] text-bad-text">{giveState.error}</p> : null}
-                  </form>
-                ) : (
-                  <button type="button" onClick={() => setRecording(true)} className={quiet}>
-                    Record a contribution
-                  </button>
-                )}
-              </div>
-            ) : null}
         </div>
         ) : null}
 

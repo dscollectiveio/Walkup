@@ -12,7 +12,7 @@ import type { StripePayoutView } from "@/lib/payments/payouts-load";
  */
 export function StripePayoutsCard({ payouts, canPost }: { payouts: StripePayoutView[]; canPost: boolean }) {
   return (
-    <Card navy title="Online dues to confirm" hint="Stripe pays online dues into the bank in batches. Confirm each deposit once it shows up below.">
+    <Card navy title="Online dues to confirm" hint="Walkup records a payout by itself when it matches a deposit exactly, once a day. These are waiting, or need a look.">
       <ul className="divide-y divide-line">
         {payouts.map((p) => (
           <PayoutLine key={p.payoutId} p={p} canPost={canPost} />

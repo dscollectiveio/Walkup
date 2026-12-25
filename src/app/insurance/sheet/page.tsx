@@ -5,7 +5,7 @@ import { COVERAGE_TYPES, coverageLabel, type SectionKey } from "@/lib/insurance/
 import { FIELD_BY_KEY, rowText } from "@/lib/insurance/fields";
 import { formatPhone, periodLabel } from "@/lib/insurance/format";
 import { loadInsuranceContext, loadPolicies, type PolicyWithStatus } from "@/lib/insurance/queries";
-import { displayValue, effectiveSections } from "@/lib/insurance/status";
+import { displayValue, effectiveSections, byNewestStart } from "@/lib/insurance/status";
 import { BackLink } from "../components/page-header";
 import { PrintButton } from "./print-button";
 
@@ -97,7 +97,7 @@ export default async function InsuranceSheetPage() {
   const order = COVERAGE_TYPES.map((c) => c.value as string);
   const inForce = policies
     .filter((p) => p.status === "active")
-    .sort((x, y) => order.indexOf(x.coverage) - order.indexOf(y.coverage) || x.effective_from.localeCompare(y.effective_from));
+    .sort((x, y) => order.indexOf(x.coverage) - order.indexOf(y.coverage) || byNewestStart(y, x));
 
   const agentIds = [...new Set(inForce.map((p) => rowText(p, "agent_contact_id")).filter((x): x is string => !!x))];
   const { data: contactRows } = agentIds.length

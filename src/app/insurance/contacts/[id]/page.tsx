@@ -46,7 +46,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
   ]);
   const agentOf = policies.filter((p) => p.agent_contact_id === id && p.status !== "archived");
   const nowPremium: Record<string, string> = {};
-  for (const [cov, p] of inForceByCoverage(policies)) nowPremium[cov] = p.annual_premium;
+  for (const [cov, p] of inForceByCoverage(policies)) if (p.annual_premium) nowPremium[cov] = p.annual_premium;
   const tel = contact.phone ? telHref(contact.phone) : null;
   const archived = contact.archived_at !== null;
 

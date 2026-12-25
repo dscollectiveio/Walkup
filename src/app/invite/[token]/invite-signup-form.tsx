@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { signUp } from "@/app/login/actions";
+import { ResendLink } from "@/components/auth/resend-link";
 import { PasswordInput } from "@/components/auth/password-input";
+import { MIN_PASSWORD } from "@/lib/security/password";
 import { btnPrimary } from "@/components/repairs/styles";
 
 export function InviteSignupForm({ token }: { token: string }) {
@@ -11,10 +13,15 @@ export function InviteSignupForm({ token }: { token: string }) {
 
   if (state?.checkEmail) {
     return (
-      <p className="mt-8 border-l-[3px] border-good bg-good-tint px-3 py-2 text-[13px] text-good-text">
-        Check your email for a confirmation link. It&rsquo;ll bring you right
-        back here to finish joining.
-      </p>
+      <div className="mt-8 rounded-lg border border-good-line bg-good-tint px-4 py-3 text-[14px] text-good-text">
+        <p className="font-semibold">Check your email</p>
+        <p className="mt-1">
+          We sent a link to <strong>{state.email}</strong> to check the address is yours. Tap it and you&rsquo;ll come back here to finish joining.
+        </p>
+        <p className="mt-2 text-[13px]">
+          Nothing after a few minutes? Check spam, or <ResendLink email={state.email} />
+        </p>
+      </div>
     );
   }
 
@@ -32,8 +39,10 @@ export function InviteSignupForm({ token }: { token: string }) {
           type="email"
           autoComplete="email"
           required
+          aria-describedby="email-hint"
           className="mt-1 w-full rounded-lg border border-line-strong bg-paper px-3 py-2 text-[16px] sm:text-[13px] text-ink"
         />
+        <p id="email-hint" className="mt-1.5 text-[12px] text-mute">Use the email address the board sent this link to. It only works for that one.</p>
       </div>
 
       <div>
@@ -45,23 +54,10 @@ export function InviteSignupForm({ token }: { token: string }) {
           name="password"
           autoComplete="new-password"
           required
-          minLength={8}
+          minLength={MIN_PASSWORD}
           className="mt-1 w-full rounded-lg border border-line-strong bg-paper px-3 py-2 text-[16px] sm:text-[13px] text-ink"
         />
-      </div>
-
-      <div>
-        <label htmlFor="confirm_password" className="block text-[12px] font-medium text-ink">
-          Confirm password
-        </label>
-        <PasswordInput
-          id="confirm_password"
-          name="confirm_password"
-          autoComplete="new-password"
-          required
-          minLength={8}
-          className="mt-1 w-full rounded-lg border border-line-strong bg-paper px-3 py-2 text-[16px] sm:text-[13px] text-ink"
-        />
+        <p className="mt-1.5 text-[12px] text-mute">At least {MIN_PASSWORD} characters. A few random words works well.</p>
       </div>
 
       <div className="flex items-start gap-2">

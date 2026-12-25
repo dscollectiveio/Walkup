@@ -4,13 +4,19 @@ import { useActionState } from "react";
 import { redeemInvite } from "./actions";
 import { btnPrimary } from "@/components/repairs/styles";
 
-export function RedeemInviteForm({ token }: { token: string }) {
+export function RedeemInviteForm({ token, knownName }: { token: string; knownName: string | null }) {
   const [state, action, pending] = useActionState(redeemInvite, null);
 
   return (
     <form action={action} className="mt-8 space-y-4">
       <input type="hidden" name="token" value={token} />
 
+      {knownName ? (
+        <p className="rounded-lg border border-line bg-bone px-4 py-3 text-[14px] text-ink">
+          Joining as <strong>{knownName}</strong>
+          <input type="hidden" name="full_name" value={knownName} />
+        </p>
+      ) : (
       <div>
         <label htmlFor="full_name" className="block text-[12px] font-medium text-ink">
           Your name
@@ -21,8 +27,8 @@ export function RedeemInviteForm({ token }: { token: string }) {
           required
           className="mt-1 w-full rounded-lg border border-line-strong bg-paper px-3 py-2 text-[16px] sm:text-[13px] text-ink"
         />
-        <p className="mt-1 text-[12px] text-mute">If the board already entered you, your name comes from their records.</p>
       </div>
+      )}
 
       {state?.error ? (
         <p className="border-l-[3px] border-bad bg-bad-tint px-3 py-2 text-[13px] text-bad-text">

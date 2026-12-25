@@ -73,14 +73,20 @@ function TransactionsPreview({
   const links = payeeLinkCounts(rows, options, vendorNames);
   const entries = sample.map((r) => ({ row: r, e: entryPreview(r.mapped, options, accountsForPreview) })).filter((x) => x.e);
   const by = Object.values(summary.by_account);
+  const unsorted = summary.unsorted ?? 0;
   const unitDeposits = rows.some((r) => r.mapped.unit_label && /^\d/.test(r.mapped.amount ?? ""));
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Money in" value={amt(summary.money_in)} />
         <Stat label="Money out" value={amt(summary.money_out)} />
-        <Stat label="Entries" value={num(summary.counts.ok)} note="Each one balanced: debits equal credits" />
+        <Stat label="Entries" value={num(summary.counts.ok - unsorted)} note="Each one balanced: debits equal credits" />
       </div>
+      {unsorted > 0 ? (
+        <p className="border-l-[3px] border-info bg-info-tint px-3 py-2 text-[13px] text-info-text">
+          {num(unsorted)} {unsorted === 1 ? "row has" : "rows have"} no category yet. {unsorted === 1 ? "It" : "They"} will wait on the Bank page, and {unsorted === 1 ? "isn\u2019t" : "aren\u2019t"} counted in your books until sorted.
+        </p>
+      ) : null}
       <Card navy title="By account">
         {by.length === 0 ? (
           <p className="text-[13px] text-mute">Nothing yet.</p>
@@ -213,7 +219,7 @@ function UnitsPreview({ summary, rows, options, funds }: { summary: ImportSummar
       if (!shares.has(k)) shares.set(k, r.mapped.ownership_percent);
     }
   }
-  const skipped = options.skip_percentages === true;
+  const skipped = options.skip_percentages === true || summary.percent_left_out === true;
   const noEmail = rows.filter((r) => r.status === "ok" && r.mapped.owner_name && !r.mapped.email).length;
   const leftOut = rows.filter((r) => r.status === "skipped" || r.status === "error");
   const total = summary.percent_total;
@@ -252,7 +258,11 @@ function UnitsPreview({ summary, rows, options, funds }: { summary: ImportSummar
           </p>
         </Card>
       ) : skipped ? (
-        <p className="text-[13px] text-mute">Ownership percentages are being left out.</p>
+        <p className="text-[13px] text-mute">
+          {summary.percent_left_out
+            ? "Ownership percentages are left out, because some units don't have one. Everything else is imported. You can add them later on Building & Owners."
+            : "Ownership percentages are being left out."}
+        </p>
       ) : null}
       {leftOut.length > 0 ? (
         <Card navy title="Left out">

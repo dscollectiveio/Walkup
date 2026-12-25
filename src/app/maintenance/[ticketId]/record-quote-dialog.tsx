@@ -20,7 +20,7 @@ import type { AmountKind, BidView } from "./types";
 
 /**
  * "Record a quote" (repairs-spec §8.4): type it in, upload the PDF, or paste
- * a quote that came by text. "Read it for me" fills only the empty fields
+ * a quote that came by text. An uploaded PDF is read right away: it fills only the empty fields
  * and marks what it filled; the board checks every figure before saving.
  * Scans and photos are entered by hand (brief decision 7 covers insurance
  * documents only).
@@ -57,7 +57,7 @@ const PREFILL_KEYS: Record<keyof Fields, keyof BidPrefill | null> = {
 function fieldsFrom(bid: BidView | null): Fields {
   return {
     amount: bid?.amount ?? "",
-    amountKind: bid?.amountKind ?? "fixed",
+    amountKind: bid?.amountKind ?? "estimate",
     paymentTerms: bid?.paymentTermsText ?? "",
     receivedOn: bid?.receivedOn ?? "",
     validUntil: bid?.validUntil ?? "",
@@ -118,7 +118,7 @@ export function RecordQuoteDialog(props: {
       const value = p[src];
       if (value === null || value === undefined || value === "") continue;
       if (key === "amountKind") {
-        if (!props.bid && f.amountKind === "fixed") {
+        if (!props.bid && f.amountKind === "estimate") {
           next.amountKind = value as AmountKind;
           marked.add(key);
         }
@@ -133,10 +133,10 @@ export function RecordQuoteDialog(props: {
     setFilled(marked);
   }
 
-  async function read(kind: "document" | "text") {
+  async function read(kind: "document" | "text", docId = documentId) {
     setReading(true);
     setReadNote(null);
-    const r = kind === "document" && documentId ? await readBidDocument(documentId) : await readBidText(paste);
+    const r = kind === "document" && docId ? await readBidDocument(docId) : await readBidText(paste);
     setReading(false);
     if ("error" in r) {
       const text = r.quota
@@ -261,14 +261,17 @@ export function RecordQuoteDialog(props: {
               const d = docs[0];
               if (d?.documentId) {
                 setDocumentId(d.documentId);
-                setUploadedPdf(/\.pdf$/i.test(d.filename));
+                const pdf = /\.pdf$/i.test(d.filename);
+                setUploadedPdf(pdf);
+                // Uploading is the ask: the figures fill in on their own, and nothing is saved until the board does.
+                if (pdf && props.aiConfigured) void read("document", d.documentId);
               }
             }}
           />
           {props.aiConfigured && documentId && uploadedPdf ? (
             <div className="space-y-1">
               <button type="button" onClick={() => read("document")} disabled={reading} className={btnSecondary}>
-                {reading ? "Reading…" : "Read it for me"}
+                {reading ? "Reading…" : "Read it again"}
               </button>
               {reading ? <StillWorking /> : null}
             </div>

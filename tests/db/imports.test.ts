@@ -41,6 +41,7 @@ type Summary = {
   credits: string | null;
   unit_total: string | null;
   by_account: Record<string, { account: string; type: string; exempt: boolean | null; count: number; total: string }>;
+  percent_left_out?: boolean;
   new_units: number;
   existing_units: number;
   new_people: number;
@@ -208,7 +209,7 @@ describe("imports (0056)", () => {
       expect(fns.length).toBeGreaterThanOrEqual(19);
       expect(fns.filter((x) => x.anon).map((x) => x.fn)).toEqual([]);
       expect(fns.filter((x) => !(x.cfg ?? []).some((c) => c.startsWith("search_path="))).map((x) => x.fn)).toEqual([]);
-      const internal = ["import_fiscal_year", "import_err", "import_row_key", "import_uuid", "import_expire_stale"]; // the last is service_role only (REVIEW-1 #17)
+      const internal = ["import_fiscal_year", "import_err", "import_row_key", "import_uuid", "import_expire_stale", "import_feed_connection", "import_year_addable"]; // the last is service_role only (REVIEW-1 #17)
       expect(fns.filter((x) => internal.includes(x.name) && x.auth).map((x) => x.fn)).toEqual([]);
       const callable = fns.filter((x) => !internal.includes(x.name));
       expect(callable.filter((x) => !x.auth).map((x) => x.fn)).toEqual([]);
@@ -259,10 +260,16 @@ describe("imports (0056)", () => {
       await q(f.cyUser, `select public.import_cancel($1::uuid)`, [id]);
       expect((await pgError(q(f.cyUser, `select public.import_stage_rows($1::uuid, '[]'::jsonb)`, [id]))).message).toMatch(/closed/);
 
-      // Five open batches is the cap (one was just cancelled, so four are open here).
-      for (let i = 0; i < 5; i++) await start(f.cyUser, "contractors", 1);
-      const sixth = await pgError(start(f.cyUser, "contractors", 1));
-      expect(sixth).toMatchObject({ code: "53400", hint: "too_many_open" });
+      // Five open at most: a sixth cancels the oldest draft instead of being refused (0113). No other building's is touched.
+      const drafts: string[] = [];
+      for (let i = 0; i < 6; i++) {
+        const made = (await start(f.cyUser, "contractors", 1)).rows[0].id;
+        await db.exec(`update public.import_batches set created_at = now() - interval '1 day' + interval '${i} minutes' where id = '${made}'`);
+        drafts.push(made);
+      }
+      const open = await rows<{ id: string }>(null, `select id from public.import_batches where association_id = '${f.damen}' and status in ('uploaded', 'validated') order by created_at`);
+      expect(open.map((r) => r.id)).toEqual(drafts.slice(1));
+      expect((await one<{ status: string }>(null, `select status from public.import_batches where id = '${drafts[0]}'`)).status).toBe("cancelled");
 
       // A committed file cannot be started again; the hint names the earlier batch.
       await db.exec(`update public.import_batches set status = 'cancelled' where status = 'uploaded'`);
@@ -378,18 +385,67 @@ describe("imports (0056)", () => {
       expect(await codes(staged.id)).toEqual([["sign_expense"], ["sign_income"], ["transfer_not_supported"], ["ar_not_allowed"], ["ar_not_allowed"]]);
     });
 
-    it("13. a date without a fiscal year and a date in a closed year are refused; an open year passes", async () => {
+    it("13. a missing year is made at import; a date far from today and a closed year are refused", async () => {
       const staged = await stage(
         "transactions",
-        [tx({ date: "2019-05-01" }), tx({ date: "2024-06-01" }), tx({ date: "2025-06-01" }), tx({ date: "2026-02-30" }), tx({ amount: "12.345" })],
+        [tx({ date: "2009-05-01" }), tx({ date: "2024-06-01" }), tx({ date: "2025-06-01" }), tx({ date: "2026-02-30" }), tx({ amount: "12.345" })],
         txOptions(),
       );
       expect(await codes(staged.id)).toEqual([["fiscal_year_missing"], ["fiscal_year_closed"], [], ["date_bad"], ["amount_bad"]]);
+
+      const older = await stage("transactions", [tx({ date: "2023-05-01" })], txOptions());
+      expect(await codes(older.id)).toEqual([[]]);
+      const years = () => count(`select 1 from public.fiscal_years where association_id = '${f.damen}' and label = '2023'`);
+      expect(await years()).toBe(0);
+      await commit(older.id, older.summary.digest);
+      expect(await years()).toBe(1);
     });
 
-    it("14. the mapping must be confirmed, and the cash account must be a cash account of this association", async () => {
+    it("13b. a row with no category waits in the bank feed, and undo takes it back until it is sorted", async () => {
+      await db.exec(`insert into bank_connections (id, association_id, institution_name, plaid_item_id, status, created_by, cash_account_id, fund_id)
+        values ('bc000000-0000-0000-0000-000000000001', '${f.damen}', 'Bank', 'i1', 'active', '${f.cyUser}', '${CASH}', '${OPERATING}')`);
+      const staged = await stage(
+        "transactions",
+        [tx({ category_key: "" }), tx({ category_key: "Misc", amount: "-9.00" }), tx({ date: "2026-03-20" })],
+        txOptions({ plan_map: { misc: "later" } }),
+      );
+      expect(await codes(staged.id)).toEqual([[], [], []]);
+      expect(staged.summary).toMatchObject({ unsorted: 2, counts: { ok: 3 } });
+      await commit(staged.id, staged.summary.digest);
+      const waiting = () =>
+        rows<{ id: string; amount: string; posting_kind: string | null; journal_entry_id: string | null }>(
+          null,
+          `select id, amount::text, posting_kind, journal_entry_id from public.bank_transactions where plaid_transaction_id like 'import:%' order by amount`,
+        );
+      const feed = await waiting();
+      expect(feed.map((t) => [t.amount, t.posting_kind, t.journal_entry_id])).toEqual([["-450.00", null, null], ["-9.00", null, null]]);
+      // Sorting one of them in the feed blocks the undo; taking that posting back frees it.
+      await q(f.cyUser, `update public.bank_transactions set posting_kind = 'expense', account_id = '${REPAIRS}' where id = $1`, [feed[0].id]);
+      await q(f.cyUser, `select public.post_bank_transaction($1)`, [feed[0].id]);
+      expect(await pgError(undo(staged.id))).toMatchObject({ hint: "in_use" });
+      await q(f.cyUser, `select public.unpost_bank_transaction($1)`, [feed[0].id]);
+      await undo(staged.id);
+      expect(await waiting()).toEqual([]);
+      await trialBalanceOk();
+    });
+
+    it("13c. transfers are left out and counted, without being problems", async () => {
+      const staged = await stage("transactions", [tx({ category_key: "Transfer" }), tx({ category_key: "Transfer" }), tx()], txOptions({ plan_map: { transfer: "skip" } }));
+      expect(staged.summary).toMatchObject({ left_out: 2, counts: { ok: 1, errors: 0, skipped: 2 } });
+      expect((await commit(staged.id, staged.summary.digest)).created).toBe(1);
+    });
+
+    it("13d. a confirmed starting balance counts as the opening balance", async () => {
+      await db.exec(`insert into starting_balances (cash_account_id, association_id, starts_on, amounts) values ('${CASH}', '${f.damen}', '2026-01-01', '{}')`);
+      const staged = await stage("transactions", [tx({ date: "2025-12-31" }), tx({ date: "2026-01-01" })], txOptions());
+      expect(await codes(staged.id)).toEqual([["before_opening"], []]);
+      const open = await stage("opening_accounts", [{ account_key: "1000", fund_key: "Operating", debit: "1.00" }, { account_key: "3000", fund_key: "Operating", credit: "1.00" }], { as_of: "2025-12-31" });
+      expect(batchCodes(open.summary)).toEqual(["starting_balance_exists"]);
+    });
+
+    it("14. no confirmation tick is needed, and the cash account must be a cash account of this association", async () => {
       const unconfirmed = await stage("transactions", [tx()], txOptions({ mapping_confirmed: false }));
-      expect(batchCodes(unconfirmed.summary)).toEqual(["mapping_unconfirmed"]);
+      expect(batchCodes(unconfirmed.summary)).toEqual([]);
       await setOptions(unconfirmed.id, txOptions({ cash_account_id: AR }));
       expect(batchCodes(await validate(unconfirmed.id))).toEqual(["cash_account_missing"]);
       await setOptions(unconfirmed.id, txOptions({ cash_account_id: RESERVE_CASH }));
@@ -537,7 +593,7 @@ describe("imports (0056)", () => {
     });
 
     it("18b. batch problems and an empty import refuse at commit", async () => {
-      const unconfirmed = await stage("transactions", [tx()], txOptions({ mapping_confirmed: false }));
+      const unconfirmed = await stage("transactions", [tx()], txOptions({ cash_account_id: AR }));
       expect(await pgError(q(f.cyUser, `select public.import_commit($1::uuid, $2)`, [unconfirmed.id, unconfirmed.summary.digest]))).toMatchObject({ hint: "batch_errors" });
       const empty = await stage("transactions", [tx({ category_key: "Unknown" })], txOptions());
       expect(await pgError(q(f.cyUser, `select public.import_commit($1::uuid, $2)`, [empty.id, empty.summary.digest]))).toMatchObject({ hint: "nothing" });
@@ -769,7 +825,7 @@ describe("imports (0056)", () => {
       await undo(second.id);
       const late = await stage("opening_accounts", accountRows(), { as_of: "2026-06-30" });
       expect(batchCodes(late.summary)).toContain("entries_exist");
-      const none = await stage("opening_accounts", accountRows(), { as_of: "2019-12-31" });
+      const none = await stage("opening_accounts", accountRows(), { as_of: "2009-12-31" });
       expect(batchCodes(none.summary)).toContain("fiscal_year_missing");
       const closed = await stage("opening_accounts", accountRows(), { as_of: "2024-12-31" });
       expect(batchCodes(closed.summary)).toContain("fiscal_year_closed");
@@ -917,6 +973,38 @@ describe("imports (0056)", () => {
       expect(back).toEqual([{ full_name: "Bo Lindqvist", effective_to: null }]);
     });
 
+    it("28b. no date is asked: a new owner is saved as an owner from before Walkup, and a real date only when the unit changed hands", async () => {
+      const staged = await stage("units_owners", [{ unit_label: "Unit 77", owner_name: "Nia Park" }], {});
+      expect(staged.summary.batch_errors).toEqual([]);
+      await commit(staged.id, staged.summary.digest);
+      const since = (label: string) =>
+        one<{ d: string }>(null, `select uo.effective_from::text as d from public.unit_owners uo join public.units u on u.id = uo.unit_id where u.label = '${label}' and uo.effective_to is null`);
+      expect((await since("Unit 77")).d).toBe("1900-01-01");
+      // Replacing without a date uses today, and the stand-in owner's record closes the day before.
+      const replace = await stage("units_owners", [{ unit_label: "Unit 77", owner_name: "Omar Reyes" }], { replace_owners: true });
+      expect(replace.summary.batch_errors).toEqual([]);
+      await commit(replace.id, replace.summary.digest);
+      const today = (await one<{ d: string }>(null, `select public.email_today()::text as d`)).d;
+      expect((await since("Unit 77")).d).toBe(today);
+      await undo(replace.id);
+      await undo(staged.id);
+    });
+
+    it("28c. two ownership changes may share a date, and both stay", async () => {
+      const unit = (await one<{ id: string }>(null, `select id from public.units where association_id = '${f.damen}' limit 1`)).id;
+      const before = await count(`select 1 from public.ownership_amendments where association_id = '${f.damen}'`);
+      await db.exec("begin");
+      try {
+        for (const reason of ["First", "Second"]) {
+          await db.exec(`insert into public.ownership_amendments (association_id, effective_from, reason) values ('${f.damen}', '2026-02-01', '${reason}')`);
+        }
+        expect(await count(`select 1 from public.ownership_amendments where association_id = '${f.damen}'`)).toBe(before + 2);
+      } finally {
+        await db.exec("rollback");
+      }
+      expect(unit).toBeTruthy();
+    });
+
     it("29. percentages are all or nothing, must sum to 100, and record one amendment with a line per unit", async () => {
       const all = [
         { unit_label: "Unit 1", ownership_percent: "33.333333" },
@@ -925,8 +1013,12 @@ describe("imports (0056)", () => {
       ];
       const drop = (id: string) => q(f.cyUser, `select public.import_cancel($1::uuid)`, [id]);
       const partial = await stage("units_owners", [all[0], all[1]], opts());
-      expect(batchCodes(partial.summary)).toEqual(["percent_incomplete"]);
-      await drop(partial.id);
+      // Partly filled in is not a problem to fix: the percentages are left out, and the preview says so.
+      expect(partial.summary.batch_errors).toEqual([]);
+      expect(partial.summary).toMatchObject({ percent_left_out: true, percent_total: null });
+      const amendments = await count(`select 1 from public.ownership_amendments`);
+      await commit(partial.id, partial.summary.digest);
+      expect(await count(`select 1 from public.ownership_amendments`)).toBe(amendments);
       const sum = await stage("units_owners", [{ ...all[0], ownership_percent: "33.3" }, all[1], all[2]], opts());
       expect(batchCodes(sum.summary)).toEqual(["percent_sum"]);
       await drop(sum.id);
@@ -946,7 +1038,8 @@ describe("imports (0056)", () => {
       expect(newUnit.summary.batch_errors).toEqual([]);
       await drop(newUnit.id);
       const missingNew = await stage("units_owners", [{ unit_label: "Unit 4" }, ...all.map((r) => ({ ...r, ownership_percent: "33.333333" }))], opts());
-      expect(batchCodes(missingNew.summary)).toEqual(["percent_incomplete"]);
+      expect(missingNew.summary.batch_errors).toEqual([]);
+      expect(missingNew.summary.percent_left_out).toBe(true);
       await drop(missingNew.id);
 
       // "Leave percentages out" records none.
@@ -1126,10 +1219,9 @@ describe("imports (0056)", () => {
       expect(await pgError(ensure(f.cyUser, 2021))).toMatchObject({ hint: "fy_overlap" });
     });
 
-    it("35. import_create_account demands an exempt answer, sets the flag exactly, avoids code collisions and is board admin only", async () => {
+    it("35. import_create_account needs no exempt answer, sets the flag exactly, avoids code collisions and is board admin only", async () => {
       const make = (user: string, name: string, type: string, exempt: boolean | null) =>
         q<{ id: string }>(user, `select public.import_create_account($1::uuid, $2, $3, $4::boolean) as id`, [f.damen, name, type, exempt]);
-      expect(await pgError(make(f.cyUser, "Pool", "expense", null))).toMatchObject({ code: "22023", hint: "exempt_required" });
       const e1 = (await make(f.cyUser, "Pool Maintenance", "expense", false)).rows[0].id;
       const e2 = (await make(f.cyUser, "Snow", "expense", true)).rows[0].id;
       const i1 = (await make(f.cyUser, "Parking", "income", false)).rows[0].id;
@@ -1145,6 +1237,14 @@ describe("imports (0056)", () => {
       expect(by[i1]).toMatchObject({ type: "income", exempt_i: false, exempt_e: null, confirmed: true, code: "4110" });
       expect(by[i2]).toMatchObject({ exempt_i: true, code: "4120" });
       expect(new Set(accts.map((a) => a.code)).size).toBe(4);
+      // No answer: a suggestion, left for Taxes to ask about.
+      const guess = async (name: string, type: string) => {
+        const id = (await make(f.cyUser, name, type, null)).rows[0].id;
+        return one<{ e: boolean; c: boolean }>(null, `select coalesce(is_exempt_function_income, is_exempt_expenditure) e, tax_classification_confirmed_at is not null c from public.accounts where id = '${id}'`);
+      };
+      expect(await guess("Special assessment 2025", "income")).toEqual({ e: true, c: false });
+      expect(await guess("Laundry", "income")).toEqual({ e: false, c: false });
+      expect(await guess("Window washing", "expense")).toEqual({ e: true, c: false });
       expect((await pgError(make(f.cyUser, "A bank", "asset", true))).message).toMatch(/expense or income/);
       expect((await pgError(make(f.cyUser, "   ", "expense", true))).message).toMatch(/1 to 80/);
       expect((await pgError(make(f.boUser, "Pool 2", "expense", true))).code).toBe("42501");

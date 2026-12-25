@@ -1,3 +1,4 @@
+import { ownerSince } from "@/lib/building/owner-since";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { BoardOnly } from "@/components/board-only";
@@ -128,7 +129,7 @@ export default async function CollectionsPage() {
                         {here.map((o, i) => (
                           <li key={`${o.full_name}-${i}`} className="text-[13px]">
                             <span className="font-medium text-ink">{o.full_name}</span>
-                            {o.owner_since ? <span className="text-mute"> · since {shortDate(o.owner_since, today)}</span> : null}
+                            {o.owner_since ? <span className="text-mute"> · {ownerSince(o.owner_since, (d) => shortDate(d, today)).replace(/^Owner since/, "since")}</span> : null}
                             <span className="block text-mute">
                               {o.email ? (
                                 <a href={mailtoLink(o.email)} className="mr-3 inline-flex min-h-[44px] items-center break-all text-ink sm:min-h-[32px] underline underline-offset-2">

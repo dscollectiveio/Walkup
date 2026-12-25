@@ -103,7 +103,7 @@ PASSWORD RESET: /forgot-password always answers "sent". The link leads to
 
 INVITES (Building Info, "Sign-in invites")
   - Board admin can invite any role. A board member can invite owners only.
-  - An invite is a link, valid 7 days, usable once. Walkup does NOT email it;
+  - An invite is a link, usable once, valid 14 days for owners and 7 for others. Walkup does NOT email it;
     the board copies the link or uses a prepared email draft.
   - A new person: types their name and gets the invited role. Accountants get
     90 days (new in 0065).
@@ -113,7 +113,7 @@ INVITES (Building Info, "Sign-in invites")
 
 ONBOARDING (/onboarding): legal name, display name, state, your name, address,
 ZIP. Creates the association, you as board admin, funds (operating, reserve),
-the chart of accounts, a calendar fiscal year, and a 14-day trial record.
+the chart of accounts, a calendar fiscal year, and a 30-day trial record.
 Units and owners are added afterwards (Building Info, or import).
 
 SESSIONS: refreshed on every request. "Sign out of other devices" and "Sign
@@ -137,8 +137,7 @@ PART 3. THE DASHBOARD  (board and accountant; owners go to /owner)
     progress bar to a target the admin sets; a banner if books and bank differ;
     four tiles (Bank, Insurance, Next filing, Contractor paperwork).
   - Coming up: next 120 days, top 6 (bills, insurance renewals, upkeep,
-    visits, certificate expiries, assessments, tax deadlines, W-9 time, the
-    90-day access review).
+    visits, certificate expiries, assessments, tax deadlines, W-9 time).
   - The building: a cross-section drawing (2 to 6 units) with each unit's
     standing; dues run-rate line.
   - Setup checklist (board admin) of 26 steps that tick themselves from real
@@ -361,11 +360,11 @@ PART 9. BUILDING INFO, PEOPLE AND ACCESS  (/building, board only)
     history (admin). Ownership over time; percentage amendments must total
     exactly 100 and feed the 1120-H.
   - People and roles: board members edit contact details; only admins see the
-    role checkboxes. Accountant grants end in 90 days, with an "Extend 90
+    role checkboxes. Accountant and property manager grants end in 90 days, with an "Extend 90
     days" button (new). A building can never lose its last board admin who can
     sign in (new, 0065).
-  - Access review (admin): every 90 days; revokes expired and sold-unit access,
-    saves an append-only snapshot.
+  - Move out (admin): ends an owner's units, board position and access in one
+    step. Expired and sold-unit access also ends by itself, checked daily.
   - Remove personal data (admin): for people with no access and no unit; name
     becomes "Former member"; audit log scrubbed of those fields.
 
@@ -400,7 +399,7 @@ BILLING
   Prices: Starter 2-6 units $19/mo or $190/yr; Building 7-12 $39/$390;
   Association 13-20 $59/$590. All features on every plan. Over 20 units: email
   sales. Yearly = 10 months.
-  Trial: 14 days, no card, set when a building is created (a trial already
+  Trial: 30 days, no card, once per account email, set when a building is created (a trial already
   running keeps its old date). Choosing a plan during the trial keeps the free
   days: Stripe takes the first payment when the trial ends.
   Comps: a platform admin can give free access with a reason and optional end;

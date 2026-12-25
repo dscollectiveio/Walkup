@@ -6,10 +6,13 @@ import {
   billingEnabled,
   billingEnforced,
   planForPriceId,
+  extraUnits,
+  planMoney,
   priceIdFor,
   stripeConfigProblem,
   stripeIsLive,
   tierForUnits,
+  totalCents,
 } from "@/lib/billing/config";
 import { billingCopy } from "@/lib/billing/copy";
 import { PLANS } from "@/lib/site-config";
@@ -95,7 +98,15 @@ describe("tiers and prices", () => {
     expect(tierForUnits(12)?.key).toBe("building");
     expect(tierForUnits(13)?.key).toBe("association");
     expect(tierForUnits(20)?.key).toBe("association");
-    expect(tierForUnits(21)).toBeNull();
+    expect(tierForUnits(21).key).toBe("association");
+  });
+
+  it("adds a price for each unit above 20 (1.041)", () => {
+    expect(planMoney(totalCents(20, "month"))).toBe("$59");
+    expect(planMoney(totalCents(25, "month"))).toBe("$71.50");
+    expect(planMoney(totalCents(25, "year"))).toBe("$715");
+    expect(planMoney(totalCents(4, "year"))).toBe("$190");
+    expect(extraUnits(20)).toBe(0);
   });
   it("follows the landing page's PLANS list", () => {
     expect(PLAN_TIERS.map((t) => [t.name, t.month, t.year])).toEqual(PLANS.map((p) => [p.name, p.month, p.year]));

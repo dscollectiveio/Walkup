@@ -60,6 +60,8 @@ export interface Statement {
   totalExpenses: number;
   netIncome: number;
   unpostedCount: number;
+  /** A bank is connected and no one has confirmed what the books started with (0115). */
+  startingBalanceOpen: boolean;
   canGoNewer: boolean;
   canGoOlder: boolean;
   prior: PriorTotals | null;
@@ -159,6 +161,7 @@ export async function loadStatement(
     totalExpenses: 0,
     netIncome: 0,
     unpostedCount: 0,
+    startingBalanceOpen: false,
     canGoNewer: offset > 0,
     canGoOlder: period !== "annual" || offset + 1 < fiscalYears.length,
     prior: null,
@@ -178,6 +181,7 @@ export async function loadStatement(
     current,
     prior,
     { count: unpostedCount },
+    { data: startingBalanceOpen },
     { data: funds },
     { data: balanceLines },
     { data: openCharges },
@@ -199,6 +203,7 @@ export async function loadStatement(
       .is("excluded_at", null)
       .is("removed_at", null)
       .eq("pending", false),
+    supabase.rpc("starting_balance_open", { p_association_id: association.id }),
     supabase.from("funds").select("id, kind").eq("association_id", association.id),
     // Every posted line on a cash or liability account up to the period's
     // end — the balances "where the money sits" is built from.
@@ -355,6 +360,7 @@ export async function loadStatement(
     totalExpenses: current.totalExpenses,
     netIncome: current.totalIncome - current.totalExpenses,
     unpostedCount: unpostedCount ?? 0,
+    startingBalanceOpen: startingBalanceOpen === true,
     prior:
       prior && priorBounds
         ? {

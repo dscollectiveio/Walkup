@@ -123,7 +123,7 @@ export async function loadSavedCandidates(
   const { data: vendors } = await supabase
     .from("vendors")
     .select(
-      "id, name, trades, status, phone, email, website_url, google_rating, google_review_count, board_rating, last_used_on, emergency_service, job_tags, insured_until, license_number, w9_on_file, rate_hourly::text, rate_trip_fee::text, rate_after_hours::text, rates_as_of",
+      "id, name, trades, status, phone, email, website_url, google_rating, google_review_count, last_used_on, emergency_service, job_tags, insured_until, license_number, w9_on_file, rate_hourly::text, rate_trip_fee::text, rate_after_hours::text, rates_as_of",
     )
     .is("archived_at", null)
     .neq("status", "do_not_use")
@@ -189,7 +189,6 @@ export async function loadSavedCandidates(
         average: r && r.count ? r.sum / r.count : null,
         tags: (r?.tags ?? {}) as SavedCandidate["boardReviews"]["tags"],
       },
-      boardRating: (v.board_rating as number | null) ?? null,
       jobs: jobs.get(id) ?? 0,
       lastUsedOn: latest(last.get(id), v.last_used_on as string | null),
       emergencyService: v.emergency_service === true,

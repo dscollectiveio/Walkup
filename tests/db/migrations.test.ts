@@ -63,7 +63,8 @@ describe("migrations", () => {
     // platform_admins, insurance_partners (0041), tax_form_templates (0042)
     // and tax_form_links (0048) are global by design and writable only by a
     // platform admin. billing_webhook_events (0062) is Stripe's event-id log:
-    // mfa_recovery_codes and mfa_recovery_lockouts (0078) belong to a login, not an association.
+    // mfa_recovery_codes and mfa_recovery_lockouts (0078) belong to a login, not an association; so do trusted_devices,
+    // trusted_sessions, terms_acceptances and trial_emails (0118).
     // global because an event can arrive before its association is known; it
     // carries a nullable association_id, so it passes without an entry here.
     const { rows } = await db.query<{ table_name: string }>(
@@ -71,7 +72,7 @@ describe("migrations", () => {
          from information_schema.tables t
         where t.table_schema = 'public'
           and t.table_type = 'BASE TABLE'
-          and t.table_name not in ('associations', 'tax_parameters', 'platform_admins', 'insurance_partners', 'tax_form_templates', 'tax_form_links', 'state_waitlist', 'mfa_recovery_codes', 'mfa_recovery_lockouts')
+          and t.table_name not in ('associations', 'tax_parameters', 'platform_admins', 'insurance_partners', 'tax_form_templates', 'tax_form_links', 'state_waitlist', 'mfa_recovery_codes', 'mfa_recovery_lockouts', 'trusted_devices', 'trusted_sessions', 'terms_acceptances', 'trial_emails')
           and not exists (
             select 1 from information_schema.columns c
              where c.table_schema = 'public'
@@ -179,20 +180,18 @@ describe("migrations", () => {
           and has_function_privilege('anon', p.oid, 'execute')
         order by 1`,
     );
-    // The one deliberate exception (0049, DECISIONS #34): the landing page's
-    // other-states waitlist, written by signed-out visitors through a single
-    // narrow function. 0055 (DECISIONS #36) adds the signed-out unsubscribe
-    // page, behind a 48-byte token: email_preference_for_token and
-    // email_unsubscribe. Anything else here is a forgotten revoke.
+    // The only signed-out functions: 0055 (DECISIONS #36) added the signed-out
+    // unsubscribe page, behind a 48-byte token: email_preference_for_token and
+    // email_unsubscribe. The landing waitlist function (0049, DECISIONS #34)
+    // was dropped by 0111 (DECISIONS #59). Anything else here is a forgotten revoke.
     expect(rows.map((r) => r.fn)).toEqual([
       "email_preference_for_token(text)",
       "email_unsubscribe(text,text,boolean)",
-      "join_state_waitlist(text,text,text)",
     ]);
     await db.close();
   });
 
-  it("never let anon execute ANY public function except the three signed-out ones", async () => {
+  it("never let anon execute ANY public function except the two signed-out ones", async () => {
     // Widened from SECURITY DEFINER only (REVIEW-1 #12): a pure helper or a
     // trigger function that nobody revoked is still callable at /rest/v1/rpc.
     const db = await freshDb();
@@ -208,7 +207,6 @@ describe("migrations", () => {
     expect(rows.map((r) => r.fn)).toEqual([
       "email_preference_for_token(text)",
       "email_unsubscribe(text,text,boolean)",
-      "join_state_waitlist(text,text,text)",
     ]);
     await db.close();
   });

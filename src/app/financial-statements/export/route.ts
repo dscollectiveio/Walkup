@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
       2,
       netCells.map((v, i) => (v === null ? "plain" : report.compare && i === netCells.length - 1 ? "plain" : v < 0 ? "bad" : "good")),
     );
-    footnote(ws, lastCol, preparedNote());
+    footnote(ws, lastCol, preparedNote(report.startingBalanceOpen));
     const fname = `${report.associationName} - Profit & Loss - ${report.rangeLabel}.xlsx`.replace(/[/\\?%*:|"<>]/g, "-");
     return new NextResponse((await wb.xlsx.writeBuffer()) as unknown as BodyInit, {
       headers: {
@@ -109,7 +109,7 @@ export async function GET(request: NextRequest) {
   } else {
     addSection("Expenses", expenseRows, totalExpenses, "Total expenses");
   }
-  footnote(sheet, 2, preparedNote());
+  footnote(sheet, 2, preparedNote(statement.startingBalanceOpen));
 
   // Year-end package: the statement plus what an accountant asks for —
   // a trial balance and the general ledger for the fiscal year. Same RLS-
@@ -160,7 +160,7 @@ export async function GET(request: NextRequest) {
         { debit: 0, credit: 0 },
       );
       totalRow(tbSheet.addRow(["", "Totals", "", totals.debit, totals.credit, totals.debit - totals.credit]), 6, 4);
-      footnote(tbSheet, 6, preparedNote());
+      footnote(tbSheet, 6, preparedNote(statement.startingBalanceOpen));
 
       const glSheet = brandedSheet(workbook, "General ledger", { landscape: true, freezeRow: 5, tab: BRAND.gold });
       [14, 44, 10, 32, 15, 15, 12].forEach((w, i) => (glSheet.getColumn(i + 1).width = w));
@@ -197,7 +197,7 @@ export async function GET(request: NextRequest) {
         
       }
       glSheet.autoFilter = { from: { row: 5, column: 1 }, to: { row: 5, column: 7 } };
-      footnote(glSheet, 7, preparedNote());
+      footnote(glSheet, 7, preparedNote(statement.startingBalanceOpen));
     }
   }
 

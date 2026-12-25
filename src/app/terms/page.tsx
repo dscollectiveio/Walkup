@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PolicyList, PolicyPage, PolicySection } from "@/components/policy-page";
-import { CONTACT_EMAIL, DUES_PAYMENTS_ENABLED, FOUNDING, PLANS, SALES_EMAIL, SUPPORT_EMAIL, operatorName } from "@/lib/site-config";
-import { GRACE_DAYS, MAX_SELF_SERVE_UNITS, TRIAL_DAYS } from "@/lib/billing/config";
+import { CONTACT_EMAIL, DUES_PAYMENTS_ENABLED, FOUNDING, PLANS, SUPPORT_EMAIL, operatorName } from "@/lib/site-config";
+import { EXTRA_UNIT_CENTS, GRACE_DAYS, MAX_SELF_SERVE_UNITS, planMoney, TRIAL_DAYS } from "@/lib/billing/config";
 
 export const metadata = { title: "Terms of Service | Walkup" };
 
@@ -217,7 +217,7 @@ export default function TermsPage() {
             "Who pays. Our customer is the association. Each association has one subscription. Only a board administrator can choose, pay for, or cancel it, and by doing so they confirm they are authorized to act for the association. Owners never pay Walkup.",
             "How you pay. Payment happens on pages run by Stripe, our payment processor. The board administrator enters the payment details there, with Stripe. Walkup never sees or stores card or bank account numbers.",
             "Walkup's fee is separate from the association's own money. Section 3 still applies: Walkup never holds or moves the association's funds, and paying for Walkup gives it no access to them.",
-            `Prices. ${PLANS.map((p) => `${p.name} (${p.units}): $${p.month} a month or $${p.year} a year`).join("; ")}. Prices are in US dollars and every plan includes every feature. They are the prices shown on our website, and Stripe's checkout page shows the price before you pay. For more than ${MAX_SELF_SERVE_UNITS} units, email ${SALES_EMAIL}.`,
+            `Prices. ${PLANS.map((p) => `${p.name} (${p.units}): $${p.month} a month or $${p.year} a year`).join("; ")}. Prices are in US dollars and every plan includes every feature. They are the prices shown on our website, and Stripe's checkout page shows the price before you pay. For more than ${MAX_SELF_SERVE_UNITS} units, the price is the Association plan plus ${planMoney(EXTRA_UNIT_CENTS.month)} a month, or ${planMoney(EXTRA_UNIT_CENTS.year)} a year, for each unit above ${MAX_SELF_SERVE_UNITS}.`,
             // DECISIONS #44: 30 days' email notice before a renewal moves to a different tier.
             "Your plan's tier follows the number of units your association has in Walkup. If that number moves you into a different tier, we will email the board administrators at least 30 days before the renewal, and the new tier's price applies from that renewal. It never changes in the middle of a period you have already paid for.",
             `Free trial. A new association gets a ${TRIAL_DAYS}-day free trial, starting when it is created in Walkup. No card is needed. If the trial ends without a plan, nothing is charged.`,

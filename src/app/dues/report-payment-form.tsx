@@ -17,17 +17,23 @@ function todayIso(): string {
  */
 export function ReportPaymentForm({
   units,
-  defaultAmount,
 }: {
-  units: { id: string; label: string }[];
-  defaultAmount?: number;
+  /** Each unit with what it owes now, in dollars. Null when unknown. */
+  units: { id: string; label: string; owed: number | null }[];
 }) {
   const [open, setOpen] = useState(false);
+  const [unitId, setUnitId] = useState(units[0]?.id ?? "");
+  // Null until typed: the amount then follows the chosen unit's balance.
+  const [typed, setTyped] = useState<string | null>(null);
+  const owed = units.find((u) => u.id === unitId)?.owed ?? 0;
   const [state, action, pending] = useActionState(reportOutsidePayment, null);
   const [prev, setPrev] = useState(state);
   if (state !== prev) {
     setPrev(state);
-    if (state?.ok) setOpen(false);
+    if (state?.ok) {
+      setOpen(false);
+      setTyped(null);
+    }
   }
 
   if (!open) {
@@ -60,7 +66,7 @@ export function ReportPaymentForm({
             <label htmlFor="rp-unit" className="block text-[12px] font-medium text-ink">
               Unit
             </label>
-            <select id="rp-unit" name="unit_id" required defaultValue={units[0]?.id ?? ""} className={inputClass}>
+            <select id="rp-unit" name="unit_id" required value={unitId} onChange={(e) => setUnitId(e.target.value)} className={inputClass}>
               {units.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.label}
@@ -80,7 +86,8 @@ export function ReportPaymentForm({
             min="0.01"
             step="0.01"
             required
-            defaultValue={defaultAmount && defaultAmount > 0 ? defaultAmount.toFixed(2) : ""}
+            value={typed ?? (owed > 0 ? owed.toFixed(2) : "")}
+            onChange={(e) => setTyped(e.target.value)}
             className={inputClass}
           />
         </div>

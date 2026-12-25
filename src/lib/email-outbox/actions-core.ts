@@ -35,11 +35,20 @@ export function parseRuleInput(raw: unknown): { ok: true; value: RuleInput } | {
   return { ok: false, fieldErrors };
 }
 
-/** Same limits the database enforces on email_outbox.board_note, with sentences for people. */
-export function validateNote(note: string): { ok: true; value: string | null } | { ok: false; error: string } {
+const WALKUP_LINK = /^(https:\/\/)?(www\.)?walkuphoa\.com(\/[a-z0-9/_-]*)?$/i;
+
+/**
+ * Same limits the database enforces on email_outbox.board_note (board_note_allowed, 0117), with sentences for people. A word
+ * with a link or an address in it must be exactly a Walkup page or the building's own contact address.
+ */
+export function validateNote(note: string, contactEmail: string | null = null): { ok: true; value: string | null } | { ok: false; error: string } {
   const value = (note ?? "").replace(/\r\n?/g, "\n").trim();
   if (value.length > NOTE_MAX) return { ok: false, error: `Keep the note to ${NOTE_MAX} characters.` };
-  if (/(:\/\/|www\.|@)/i.test(value)) return { ok: false, error: "Leave out links and email addresses." };
+  const contact = contactEmail?.trim().toLowerCase() || null;
+  const words = value.split(/\s+/).map((w) => w.replace(/^[.,;:!?()"']+|[.,;:!?()"']+$/g, ""));
+  if (words.some((w) => /(:\/\/|www\.|@)/i.test(w) && !WALKUP_LINK.test(w) && w.toLowerCase() !== contact)) {
+    return { ok: false, error: `Links can only go to Walkup, and the only email address you can include is ${contact ?? "your board contact, once it's added"}.` };
+  }
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) return { ok: false, error: "That note has characters that can't be sent." };
   return { ok: true, value: value === "" ? null : value };
 }
@@ -56,7 +65,7 @@ export function mapDbError(error: DbError, where = "email"): string {
   const hint = error.hint ?? "";
   if (code === "42501") return ADMIN_ONLY;
   if (code === "22023" && hint === "sending_off") return "Turn on sending first.";
-  if (code === "22023" && hint === "no_reply_to") return "Add the board contact email on Building & Owners first. Replies go there.";
+  if (code === "22023" && hint === "no_reply_to") return "Add the email owners' replies go to first. It's on HOA Dues, under Settings.";
   if (code === "53400" && hint === "weekly_cap") return "This person already got this kind of email this week.";
   if (code === "22023" && error.message) return error.message;
   console.error(`[walkup-email] ${where}`, code || "-", hint || "-");

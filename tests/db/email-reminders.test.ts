@@ -383,7 +383,7 @@ describe("email reminders and statements (0055)", () => {
 
       for (const bad of ["see http://x.test", "visit www.x.test", "mail me@x.test", "x".repeat(501)]) {
         const e = await fail(asCy(() => db.query(`select public.email_edit_draft($1::uuid, $2, false)`, [ada.id, bad])));
-        expect(e.code, bad).toBe("23514");
+        expect(e.code, bad).toBe(bad.length > 500 ? "23514" : "22023");
       }
 
       await asCy(() => db.query(`select public.email_edit_draft($1::uuid, null, true)`, [bo.id]));

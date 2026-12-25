@@ -8,6 +8,7 @@ vi.mock("@/app/bank-feed/actions", () => ({
   deleteCategorizationRule: vi.fn(),
   postBankTransaction: vi.fn(),
   unpostBankTransaction: vi.fn(),
+  changePostedTransaction: vi.fn(),
 }));
 
 import {
@@ -138,17 +139,35 @@ describe("TransactionRow", () => {
     expect(html).not.toContain(">Post<");
   });
 
-  it("a keyword guess looks the same as any other suggestion", () => {
+  it("a guess is shown with its reason and one Confirm button", () => {
     const html = render({
       suggestion: {
         ...utilities,
         source: "keyword",
+        trusted: false,
         reason: "a guess from the description",
       },
       onAcceptSuggestion: async () => ({}),
     });
-    expect(html).toContain(">Post<");
-    expect(html).not.toContain("a guess from the description");
+    expect(html).toContain("Utilities?");
+    expect(html).toContain("a guess from the description");
+    expect(html).toContain(">Confirm<");
+    expect(html).not.toContain(">Post<");
+    expect(html).not.toContain(">Categorize<");
+  });
+
+  it("every kind of posted row can change category in one step, except one the bank took back", () => {
+    for (const row of [
+      { posting_kind: "expense" as const, account_id: "a1" },
+      { posting_kind: "dues" as const, matched_unit_id: "u1", amount: "450" },
+      { posting_kind: "transfer" as const, account_id: "c1" },
+    ]) {
+      const html = render({ transaction: { ...base, ...row, journal_entry_id: "j1" } });
+      expect(html).toContain(">Change category<");
+      expect(html).toContain(">Undo posting<");
+    }
+    const retracted = render({ transaction: { ...base, posting_kind: "expense", account_id: "a1", journal_entry_id: "j1", removed_at: "2026-09-20" } });
+    expect(retracted).not.toContain(">Change category<");
   });
 
   it("a likely duplicate says so in plain words and asks to be confirmed", () => {

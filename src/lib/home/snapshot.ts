@@ -44,6 +44,8 @@ export interface SnapshotInput {
   contractors: {
     w9OnFile: boolean;
     is1099Exempt: boolean;
+    /** Paid enough that a 1099 is likely (lib/contractors/w9-due). */
+    w9Due?: boolean;
     insuredUntil: string | null;
     licenseExpiresOn?: string | null;
     archived?: boolean;
@@ -167,7 +169,7 @@ export function buildSnapshot(input: SnapshotInput): SnapshotTile[] {
     tiles.push({ key: "contractors", label: "Contractors on file", value: null, note: "None added yet", href: "/repairs?view=contractors", tone: "neutral" });
   } else {
     const used = saved.filter((c) => c.inUse !== false);
-    const missingW9 = used.filter((c) => !c.w9OnFile && !c.is1099Exempt).length;
+    const missingW9 = used.filter((c) => !c.w9OnFile && !c.is1099Exempt && c.w9Due !== false).length;
     const lapsed = used.filter((c) => c.insuredUntil !== null && c.insuredUntil < todayIso).length;
     const lapsedLicense = used.filter((c) => (c.licenseExpiresOn ?? null) !== null && c.licenseExpiresOn! < todayIso).length;
     const parts = [

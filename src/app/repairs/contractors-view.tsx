@@ -10,6 +10,7 @@ import { AddVendorButton } from "@/app/contractors/vendor-form";
 import { DraftList, type DraftRow } from "@/app/contractors/emails-card";
 import { WriteToContractor } from "@/app/contractors/write-dialog";
 import { complianceFor, isUtility, usedRecently, type ComplianceItem } from "@/lib/contractors/compliance";
+import { loadW9Due } from "@/lib/contractors/w9-due";
 import {
   DRAFT_KIND_LABEL,
   directoryHref,
@@ -137,6 +138,7 @@ export async function ContractorsView({
     reviews.set(r.vendor_id as string, cur);
   }
 
+  const w9Due = await loadW9Due(supabase, today);
   const all: Row[] = vendorRows(vendorsRes.data).map((v) => {
     const id = v.id as string;
     const trades = (v.trades as string[] | null) ?? [];
@@ -151,6 +153,7 @@ export async function ContractorsView({
         // Not shown to a property manager, so never read as "missing".
         w9_on_file: taxFlag(v.w9_on_file, fin),
         is_1099_exempt: taxFlag(v.is_1099_exempt, fin),
+        w9Due: w9Due.has(id),
         status: v.status as string,
         archived_at: (v.archived_at as string | null) ?? null,
         inUse,

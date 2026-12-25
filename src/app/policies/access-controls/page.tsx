@@ -42,6 +42,8 @@ export default function AccessControlsPolicyPage() {
             ["Board admin", "Full read and write, including granting and revoking roles"],
             ["Board member", "Full read, limited write; cannot change roles"],
             ["Accountant", "Read access to financial records; expires automatically after 90 days unless renewed"],
+            ["Property manager", "Repairs, units and owners; no changes to the books; expires automatically after 90 days unless renewed"],
+            ["Attorney or observer", "View only, limited to what the board shares or what owners see; ends when a board admin removes it"],
             ["Owner", "Read-only access to their own unit's records and the association's governance documents"],
           ]}
         />
@@ -54,18 +56,25 @@ export default function AccessControlsPolicyPage() {
       <PolicySection title="Authentication">
         <p>
           Every user must complete authenticator-app multi-factor authentication before reaching
-          any page, including before a bank account can be connected through Plaid Link. This is
-          enforced both in the application and independently in the database, which refuses any
-          session that has not completed MFA. One documented exception: a user may view or edit
-          their own name and contact details before completing MFA, so account setup remains
-          possible, so no financial or association data is reachable that way.
+          any association&rsquo;s financial data, bank details, documents or people, and before a bank
+          account can be connected through Plaid Link. This is enforced both in the application and
+          independently in the database, which refuses any session that has not completed MFA. Two
+          documented exceptions: a user may view or edit their own name and contact details, and a
+          new account may enter the address and unit names of the empty building it just created,
+          until that building has any bank, transaction or second person.
+        </p>
+        <p>
+          A user may choose to remember their own device for 30 days. On that device, a correct
+          password is enough to sign in. The database checks the device each time, and changing the
+          password or authenticator ends it. Bank connection, access changes and password changes
+          require a code entered within the last 15 minutes, even on a remembered device.
         </p>
       </PolicySection>
 
       <PolicySection title="Periodic access reviews">
         <PolicyList
           items={[
-            "Application: every 90 days a board admin reviews everyone with access to their association and records the review. Each recorded review stores an immutable snapshot of every active grant at that moment, and the application reminds admins when a review is due.",
+            "Application: a board admin can see everyone with access to their association, and a log of every change to it, at any time. Access that should have ended is checked for and removed every day, as described under Deprovisioning.",
             "Infrastructure: every 6 months the operator confirms no account other than his own exists on each platform, confirms each account's second factors, and removes anything no longer needed.",
           ]}
         />
@@ -80,8 +89,9 @@ export default function AccessControlsPolicyPage() {
         <PolicyList
           items={[
             "When a unit's sale or transfer closes and the former owner owns no other unit, their access is revoked automatically.",
-            "Accountant access expires on its end date; the database refuses an expired grant immediately and the revocation is recorded.",
-            "These checks run daily and at the start of every access review. System revocations are recorded in the audit log and distinguishable from manual ones.",
+            "Accountant and property manager access expires on its end date, 90 days out unless renewed; the database refuses an expired grant immediately and the revocation is recorded.",
+            "Helpers who can only view (an attorney or an observer) have no end date. A board admin can remove them at any time.",
+            "These checks run daily. System revocations are recorded in the audit log and distinguishable from manual ones.",
             "A board admin can revoke any role immediately at any time.",
             "Once a person has no access and no ownership, their personal details can be removed entirely. See the Data Retention and Deletion Policy.",
           ]}

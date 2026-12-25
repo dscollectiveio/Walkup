@@ -1,19 +1,13 @@
+import { hasWayToPay } from "@/lib/dues/payment-details";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { Empty, money, moneyRounded } from "@/components/ui";
 import { btnSecondary } from "@/components/repairs/styles";
 import { toCents } from "@/lib/tax/form1120h";
 import { assembleReminders, daysUntil, formatDueDate, homeTaxDeadlines, nextOccurrence } from "@/lib/home/reminders";
 import { urgentItems } from "@/lib/home/urgent-items";
-import {
-  applySetupOverrides,
-  buildSetupGuide,
-  countSteps,
-  isSetupComplete,
-  nextStep,
-  openSteps,
-} from "@/lib/home/setup-guide";
 import { Greeting } from "@/components/home/greeting";
-import { SetupGuidePanel } from "@/components/home/setup-guide-panel";
+import { AreaCards } from "@/components/setup/area-cards";
+import { areasDone, setupAreas, suggestedArea } from "@/lib/setup/areas";
 import { cashByMonth } from "@/lib/money/cash";
 import { buildingTodayIso, todayIso as localIso } from "@/lib/dates";
 import { defaultContractorYear, parametersAsOf } from "@/app/tax/data";
@@ -44,8 +38,8 @@ import { ComingUp } from "@/components/home/coming-up";
 import { Building, type BuildingUnit } from "@/components/home/building";
 import { Landing } from "@/components/landing/landing";
 import { Card } from "@/components/ui";
-import { aiConfigured } from "@/lib/ai/client";
-import { complianceFor, isUtility, usedRecently } from "@/lib/contractors/compliance";
+import { complianceFor, usedRecently } from "@/lib/contractors/compliance";
+import { loadW9Due } from "@/lib/contractors/w9-due";
 import { tradeBySlug } from "@/lib/contractors/trades";
 import { finishedRuns } from "@/lib/home/finished-runs";
 import { renewalFor, withStatus } from "@/lib/insurance/status";
@@ -128,12 +122,9 @@ export default async function HomePage() {
     { data: setupDocuments },
     { data: unitRows },
     { data: roleGrants },
-    { count: inviteCount },
-    { data: budgetLines },
     { count: scheduleCount },
     { data: taxFilings },
     { count: uncategorizedCount },
-    { count: postedEntryCount },
     { data: bills },
     { data: futureCharges },
     { data: aging },
@@ -147,14 +138,11 @@ export default async function HomePage() {
     { data: taxForms },
     { data: thresholdRows },
     { data: contractorTotals },
-    { count: announcementCount },
-    { data: importBatches },
-    { data: emailSettings },
   ] = await Promise.all([
     supabase
       .from("associations")
       .select(
-        "id, display_name, state_code, fiscal_year_end_month, incorporated_on, reserve_target, city, county, dues_payee_name, dues_account_number, dues_zelle_handle, dues_zelle_phone, setup_dismissed_at, setup_overrides, information_returns_filing, accountant_person_id, board_contact_name, board_contact_email",
+        "id, display_name, legal_name, state_code, fiscal_year_end_month, incorporated_on, reserve_target, city, county, dues_payee_name, dues_routing_number, dues_account_number, dues_zelle_handle, dues_zelle_phone, dues_mailing_address, setup_dismissed_at, information_returns_filing, accountant_person_id, board_contact_name, board_contact_email",
       ),
     // Every year, newest first: [0] is the latest, and the tax deadlines pick
     // the one whose return is next to file from the whole list.
@@ -171,7 +159,7 @@ export default async function HomePage() {
       .from("association_totals")
       .select("visible_tb_rows, total_debits, total_credits, total_owed, units_behind"),
     supabase.from("unit_owners").select("unit_id, effective_from, effective_to, persons(full_name)"),
-    supabase.from("bank_connections").select("id, status, institution_name, created_at, last_synced_at"),
+    supabase.from("bank_connections").select("id, status, institution_name, created_at, last_synced_at, history_complete_at"),
     // Every policy that isn't archived: status is computed (lib/insurance/status),
     // so a legacy replaced row is handled there, not filtered here.
     supabase
@@ -185,13 +173,11 @@ export default async function HomePage() {
       ),
     supabase
       .from("documents")
-      .select("uploaded_at, document_categories(slug)")
+      .select("id")
       .is("deleted_at", null)
       .eq("is_current_version", true),
     supabase.from("units").select("id"),
     supabase.from("role_grants").select("person_id, role, granted_on, revoked_at, expires_on"),
-    supabase.from("invites").select("id", { count: "exact", head: true }),
-    supabase.from("budget_lines").select("id, budgets(fiscal_year_id)"),
     supabase.from("assessment_schedules").select("id", { count: "exact", head: true }).eq("is_special", false),
     supabase.from("tax_filings").select("fiscal_year_id, computed_at, locked_at").eq("form", "1120-H"),
     supabase
@@ -202,7 +188,6 @@ export default async function HomePage() {
       .is("excluded_at", null)
       .is("removed_at", null)
       .eq("pending", false),
-    supabase.from("journal_entries").select("id", { count: "exact", head: true }).eq("is_posted", true),
     // The table rather than the 0013 view, which has no paused_at (0053).
     supabase.from("recurring_bills").select("name, next_due_on, autopay_arranged, paused_at").eq("is_active", true),
     supabase
@@ -222,7 +207,7 @@ export default async function HomePage() {
       .order("created_at"),
     supabase
       .from("monthly_cash_activity")
-      .select("month, fund_kind, inflow, outflow, transfer_inflow, transfer_outflow")
+      .select("month, fund_kind, inflow, outflow, transfer_inflow, transfer_outflow, opening_inflow, opening_outflow")
       .order("month"),
     supabase
       .from("monthly_dues_collection")
@@ -250,11 +235,6 @@ export default async function HomePage() {
       .from("vendor_1099_calendar_totals")
       .select("vendor_id, name, total_paid, w9_on_file")
       .eq("calendar_year", contractorYear),
-    // Owner portal and imports: RLS shows the board only what is theirs, and
-    // owners never reach this page (they are redirected above).
-    supabase.from("announcements").select("id", { count: "exact", head: true }).neq("status", "draft"),
-    supabase.from("import_batches").select("kind, status"),
-    supabase.from("email_settings").select("sending_enabled").limit(1),
   ]);
 
   const association = associations?.[0];
@@ -330,7 +310,7 @@ export default async function HomePage() {
   const policyRows = (policies ?? []).map((p) => ({
     id: p.id as string,
     coverage: p.coverage as string,
-    effective_from: p.effective_from as string,
+    effective_from: p.effective_from as string | null,
     effective_to: p.effective_to as string,
     renewal_reminder_days: (p.renewal_reminder_days as number | null) ?? 60,
     replaced_by_policy_id: (p.replaced_by_policy_id as string | null) ?? null,
@@ -449,6 +429,7 @@ export default async function HomePage() {
 
   // Contractors: in use = on an open problem, the usual contractor on an
   // active upkeep job, or paid in the last year (lib/contractors/compliance).
+  const w9Due = await loadW9Due(supabase, todayLocal);
   const inUseIds = new Set<string>(finance?.inUseIds ?? []);
   const lastUsed = new Map<string, string>(finance?.lastPaid ?? []);
   const contractorRows = (vendors ?? [])
@@ -465,6 +446,7 @@ export default async function HomePage() {
           license_expires_on: (v.license_expires_on as string | null) ?? null,
           w9_on_file: v.w9_on_file === true,
           is_1099_exempt: v.is_1099_exempt === true,
+          w9Due: w9Due.has(id),
           status: v.status as string,
           archived_at: (v.archived_at as string | null) ?? null,
           inUse,
@@ -594,57 +576,31 @@ export default async function HomePage() {
   // available regardless of whether anything's been posted yet.
   const canSetTarget = isAdmin === true;
 
-  // None of these inputs require any posted activity either.
-  const currentFyId = currentFy?.id ?? null;
-  const setupSections = applySetupOverrides(buildSetupGuide({
-    today,
-    association: { ...association, ein },
-    units: unitRows ?? [],
-    unitOwners: unitOwners ?? [],
-    persons: persons ?? [],
-    roleGrants: (roleGrants ?? []).filter((g) => ["board_admin", "board_member", "accountant"].includes(g.role as string)),
-    myPersonId: me?.id ?? null,
-    inviteCount: inviteCount ?? 0,
-    announcementCount: announcementCount ?? 0,
-    importBatches: (importBatches ?? []).map((b) => ({ kind: b.kind as string, status: b.status as string })),
-    emailSendingEnabled: emailSettings?.[0]?.sending_enabled === true,
-    bankConnections: bankConnections ?? [],
-    uncategorizedCount: uncategorizedCount ?? 0,
-    postedEntryCount: postedEntryCount ?? 0,
-    budgetLineCount: (budgetLines ?? []).filter(
-      (l) => (l.budgets as unknown as { fiscal_year_id: string } | null)?.fiscal_year_id === currentFyId,
-    ).length,
-    assessmentScheduleCount: scheduleCount ?? 0,
-    taxFilingComputedAt:
-      (taxFilings ?? []).find((f) => f.fiscal_year_id === currentFyId && f.computed_at)?.computed_at ?? null,
-    // The return by its fiscal year; 1099s carry no fiscal_year_id, so by their payment year.
-    taxFormsStarted: (taxForms ?? []).filter((f) =>
-      f.fiscal_year_id ? f.fiscal_year_id === taxHome.filingYear?.id : f.tax_year === contractorYear,
-    ).length,
-    policies: statuses.map((s) => ({ effective_from: s.policy.effective_from, status: s.status })),
-    aiConfigured: aiConfigured(),
-    ownerSummaryPublishedAt: board?.ownerSummaryPublishedAt ?? null,
-    vendors: contractorRows.map((c) => ({
-      w9_on_file: c.v.w9_on_file === true,
-      w9_received_on: (c.v.w9_received_on as string | null) ?? null,
-      // A utility owes no W-9, so it never counts as missing.
-      is_1099_exempt: c.v.is_1099_exempt === true || isUtility(c.v.trades as string[] | null),
-      archived_at: (c.v.archived_at as string | null) ?? null,
-      inUse: c.inUse,
-    })),
-    upkeepTasks: (finance?.upkeep ?? []).map((t) => ({ id: t.id })),
-    emergencyInfo: { filled: board?.emergencyFilled ?? 0 },
-    documents: (setupDocuments ?? []).map((d) => ({
-      uploaded_at: d.uploaded_at,
-      category_slug: (d.document_categories as unknown as { slug: string } | null)?.slug ?? null,
-    })),
-  }), association.setup_overrides);
-  const setupCounts = countSteps(setupSections);
-  const showSetupGuide =
-    isBoard && !isSetupComplete(setupSections) && association.setup_dismissed_at === null;
-  // Setup steps are the board's to do; an accountant can neither act on them
-  // nor see the invites, imports and email settings they're judged from.
-  const derived = isBoard ? openSteps(setupSections) : [];
+  // Setup on Home is one card per area, judged from the same rows. Missing extras never count as unfinished.
+  const ownedUnits = new Set(
+    (unitOwners ?? [])
+      .filter((o) => o.effective_from <= buildingToday && (!o.effective_to || o.effective_to >= buildingToday))
+      .map((o) => o.unit_id as string),
+  );
+  const unitsWithoutOwner = (unitRows ?? []).filter((u) => !ownedUnits.has(u.id as string)).length;
+  const areas = setupAreas({
+    isAdmin: isAdmin === true,
+    unitCount: (unitRows ?? []).length,
+    unitsWithoutOwner,
+    bank: (bankConnections ?? []).map((c) => ({ status: c.status as string, last_synced_at: (c.last_synced_at as string | null) ?? null, history_complete_at: (c.history_complete_at as string | null) ?? null })),
+    duesSchedules: scheduleCount ?? 0,
+    duesPaymentInfo: hasWayToPay(association),
+    documentCount: (setupDocuments ?? []).length,
+    legalName: association.legal_name,
+    ein,
+    policyStatuses: statuses.map((s) => s.status),
+    upkeepTasks: (finance?.upkeep ?? []).length,
+    emergencyFilled: board?.emergencyFilled ?? 0,
+  });
+  const duesReady = areas.find((a) => a.key === "dues")?.status === "done";
+  const setupOpen = isBoard && !areasDone(areas);
+  const setupHidden = association.setup_dismissed_at !== null;
+  const showSetup = setupOpen && !setupHidden;
 
   const manual: ManualTask[] = (boardTasks ?? []).map((task) => ({
     id: task.id,
@@ -735,16 +691,6 @@ export default async function HomePage() {
   // Coming up + the building
   // --------------------------------------------------------------------------
   // Compliance/bill deadlines don't depend on any activity having been posted.
-  let lastAccessReviewAt: string | null | undefined;
-  if (canSetTarget) {
-    const { data: lastReview } = await supabase
-      .from("access_reviews")
-      .select("reviewed_at")
-      .order("reviewed_at", { ascending: false })
-      .limit(1);
-    lastAccessReviewAt = lastReview?.[0]?.reviewed_at ?? null;
-  }
-
   const reminders = assembleReminders({
     bills: bills ?? [],
     policies: statuses
@@ -773,16 +719,9 @@ export default async function HomePage() {
       : {}),
     upcomingChargeDates: (futureCharges ?? []).map((c) => c.due_on as string),
     today,
-    lastAccessReviewAt,
     taxDeadlines: taxHome.deadlines,
     contractorsMissingW9: taxHome.contractorsMissingW9,
   });
-
-  // What the data says about a setup step, ignoring any manual tick on the setup guide.
-  const stepAuto = (key: string) => {
-    const step = setupSections.flatMap((sec) => sec.steps).find((st) => st.key === key);
-    return step ? (step.autoDone ?? step.done) : false;
-  };
 
   const buildingUnits: BuildingUnit[] = (units ?? []).map((u) => {
     const name = ownerName.get(u.unit_id) ?? null;
@@ -835,12 +774,10 @@ export default async function HomePage() {
         w9Missing: taxHome.contractorsMissingW9,
         upkeepOverdue: overdueUpkeep.length,
         datesHref: reminders.length > 0 ? "#coming-up" : "/repairs?view=upkeep&show=overdue",
-        insuranceSummaryUnpublished: stepAuto("insurance") && !stepAuto("insurance_owner_summary"),
+        insuranceSummaryUnpublished: statuses.some((x) => x.status === "active") && !board?.ownerSummaryPublishedAt,
       })
     : [];
   const subline = isBoard ? needsYouSubline(needs.length) : statusLine;
-  // Setup stays reachable from "Continue setup" until it is finished, even if the card was once hidden.
-  const showSetupFooter = isBoard && !isSetupComplete(setupSections);
 
   // --------------------------------------------------------------------------
   return (
@@ -852,7 +789,10 @@ export default async function HomePage() {
 
       <Greeting firstName={firstName} subline={subline} hour={hour} />
 
-      {isBoard ? (
+      {setupOpen ? <AreaCards areas={areas} suggested={suggestedArea(areas)} hidden={setupHidden} canHide={isAdmin === true} ownersMissing={duesReady ? unitsWithoutOwner : 0} /> : null}
+
+      {/* A new building has no jobs yet; "nothing needs you" would contradict the setup cards above. */}
+      {isBoard && !(showSetup && needs.length === 0) ? (
         <StartHere
           items={needs}
           lastSyncedAt={lastBankSyncAt}
@@ -869,18 +809,6 @@ export default async function HomePage() {
                   }.`
               : null
           }
-          setup={showSetupFooter ? { done: setupCounts.done, total: setupCounts.total } : null}
-          setupGuide={
-            showSetupFooter ? (
-              <SetupGuidePanel
-                sections={setupSections}
-                activeStepKey={nextStep(setupSections)?.key ?? null}
-                done={setupCounts.done}
-                total={setupCounts.total}
-                readOnly={!canSetTarget}
-              />
-            ) : null
-          }
         />
       ) : null}
 
@@ -894,7 +822,7 @@ export default async function HomePage() {
       ) : null}
 
       {/* Where the association stands, beside the board's own list once setup is done or hidden. */}
-      <div className={`grid items-start gap-4 ${showSetupGuide ? "" : "lg:grid-cols-[3fr_2fr]"}`}>
+      <div className={`grid items-start gap-4 ${showSetup ? "" : "lg:grid-cols-[3fr_2fr]"}`}>
         <Standing
           totalCents={totalCents}
           operatingCents={operatingCents}
@@ -903,10 +831,8 @@ export default async function HomePage() {
           canSetTarget={canSetTarget}
           source={bankCash ? "bank" : "books"}
         />
-        {showSetupGuide ? null : (
+        {showSetup ? null : (
           <YourList
-            derived={derived}
-            derivedDoneCount={setupCounts.done}
             manual={manual}
             persons={(persons ?? []).map((p) => ({ id: p.id, full_name: p.full_name }))}
             canAdd={isBoard}

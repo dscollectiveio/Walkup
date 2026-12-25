@@ -63,7 +63,9 @@ export function ApproveBar({
           Cancel
         </button>
       </div>
-      {isAdmin && blockedReason ? <p className="mt-2 text-[12px] text-mute">{blockedReason}</p> : null}
+      {isAdmin && (blockedReason || ready === 0) ? (
+        <p className="mt-2 text-[12px] text-mute">{blockedReason ?? "Send is off because nobody is left to email. Left out, below, says why for each person."}</p>
+      ) : null}
     </div>
   );
 }

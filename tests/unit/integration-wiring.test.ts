@@ -115,9 +115,9 @@ describe("BoardOnly guards (owner-portal-spec 2.4)", () => {
 
 describe("reportOutsidePayment", () => {
   const src = read("src/app/dues/actions.ts");
-  it("maps the ten-report cap and refuses a future date", () => {
+  it("maps the waiting-report cap and refuses a future date", () => {
     expect(src).toContain('error.code === "53400"');
-    expect(src).toContain("There are already ten reports waiting for this unit. The board will answer them first.");
+    expect(src).toContain("There are already 50 reports waiting for this unit. The board needs to answer some first.");
     expect(src).toContain("Enter the date you paid, not a future date.");
   });
   it("refreshes the owner pages", () => {

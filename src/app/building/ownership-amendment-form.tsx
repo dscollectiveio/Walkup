@@ -1,8 +1,11 @@
 "use client";
 
+import { keepForm } from "@/lib/keep-form";
 import { useActionState, useMemo, useState } from "react";
 import { recordOwnershipAmendment } from "./actions";
-import { btnPrimary } from "@/components/repairs/styles";
+import { btnPrimary, btnSecondary } from "@/components/repairs/styles";
+import { todayIso } from "@/lib/dates";
+import { equalShares } from "@/lib/import/split";
 
 export function OwnershipAmendmentForm({
   units,
@@ -43,7 +46,7 @@ export function OwnershipAmendmentForm({
   }
 
   return (
-    <form action={action} className="space-y-4 rounded-xl border border-line bg-paper p-5">
+    <form onSubmit={keepForm(action)} className="space-y-4 rounded-xl border border-line bg-paper p-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="effective_from" className="block text-[12px] font-medium text-ink">
@@ -54,6 +57,7 @@ export function OwnershipAmendmentForm({
             name="effective_from"
             type="date"
             required
+            defaultValue={todayIso()}
             className="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-[16px] sm:text-[13px] text-ink"
           />
         </div>
@@ -93,6 +97,17 @@ export function OwnershipAmendmentForm({
             {total.toFixed(4)}%
           </span>
         </div>
+        <p className="text-[12px] text-mute">Copy these from the declaration (the document that created the association). Leave them for later if you don&rsquo;t have it.</p>
+        <button
+          type="button"
+          onClick={() => {
+            const shares = equalShares(units.length);
+            setValues(Object.fromEntries(units.map((u, i) => [u.id, shares[i]])));
+          }}
+          className={btnSecondary}
+        >
+          Split equally
+        </button>
         {units.map((u) => (
           <div key={u.id} className="flex items-center justify-between gap-3">
             <label htmlFor={`pct-${u.id}`} className="text-[13px] text-ink">

@@ -3,6 +3,7 @@ import { vendorNames } from "@/lib/contractors/vendor-names";
 import Link from "next/link";
 import { Card } from "@/components/ui";
 import { complianceFor } from "@/lib/contractors/compliance";
+import { loadW9Due } from "@/lib/contractors/w9-due";
 import { tradeBySlug } from "@/lib/contractors/trades";
 import { moneyText, whereLabel } from "@/lib/repairs/format";
 import type { RepairsViewer } from "@/lib/repairs/page-data";
@@ -140,6 +141,7 @@ export async function TodayView({ supabase, viewer, since }: { supabase: Supabas
   }
   const upkeepUse = new Set((tasksRes.data ?? []).map((t) => t.vendor_id as string | null).filter(Boolean) as string[]);
   const yearAgo = addDays(today, -365);
+  const w9Due = await loadW9Due(supabase, today);
   const contractors = vendorRows(vendorsRes.data)
     .map((v) => {
       const id = v.id as string;
@@ -158,6 +160,7 @@ export async function TodayView({ supabase, viewer, since }: { supabase: Supabas
             // Not shown to a property manager, so never read as "missing".
             w9_on_file: taxFlag(v.w9_on_file, viewer.canReadFinancials),
             is_1099_exempt: taxFlag(v.is_1099_exempt, viewer.canReadFinancials),
+            w9Due: w9Due.has(id),
             status: v.status as string,
             archived_at: null,
             inUse,

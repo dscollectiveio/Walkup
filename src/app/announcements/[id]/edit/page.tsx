@@ -50,7 +50,7 @@ export default async function EditAnnouncementPage({ params }: { params: Promise
           <p className="mt-1 text-mute">This is a draft. Owners can&rsquo;t see it yet.</p>
         )}
       </div>
-      <Composer initial={data.initial} units={data.units} ownersByUnit={data.ownersByUnit} documents={data.documents} />
+      <Composer initial={data.initial} units={data.units} ownersByUnit={data.ownersByUnit} documents={data.documents} pinsFull={data.pinsFull} todayIso={data.todayIso} />
     </div>
   );
 }

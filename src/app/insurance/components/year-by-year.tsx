@@ -10,9 +10,9 @@ export interface YearRow {
   policy_id: string;
   coverage: string;
   carrier_name: string;
-  effective_from: string;
+  effective_from: string | null;
   effective_to: string;
-  annual_premium: string;
+  annual_premium: string | null;
   previous_premium: string | null;
   change_amount: string | null;
   change_percent: string | null;
@@ -59,11 +59,14 @@ const gridWithout = "grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 sm:grid-cols-[7
 export function YearByYear({
   rows,
   splitIds,
+  unstatedIds,
   showCoverage = true,
 }: {
   rows: YearRow[];
   /** Policies that were split off a property policy that already carried liability. */
   splitIds?: ReadonlySet<string>;
+  /** Policies whose kind nobody has said yet. */
+  unstatedIds?: ReadonlySet<string>;
   /** False on one policy's own page, where every row is the same coverage. */
   showCoverage?: boolean;
   /** Not used any more; kept so older callers still compile. */
@@ -83,13 +86,13 @@ export function YearByYear({
       <ul className="divide-y divide-line">
         {rows.map((h) => (
           <li key={h.policy_id} className={`${grid} py-3`}>
-            <span className="figures order-2 text-[12px] text-mute sm:order-none sm:text-[13px] sm:text-ink">{shortDay(h.effective_from)}</span>
+            <span className="figures order-2 text-[12px] text-mute sm:order-none sm:text-[13px] sm:text-ink">{h.effective_from ? shortDay(h.effective_from) : "Not added yet"}</span>
             {showCoverage ? (
               <Link
                 href={`/insurance/policies/${h.policy_id}`}
                 className="order-1 min-w-0 font-medium text-ink underline-offset-2 hover:underline sm:order-none sm:font-normal"
               >
-                {coverageShort(h.coverage)}
+                {unstatedIds?.has(h.policy_id) ? "Kind not added yet" : coverageShort(h.coverage)}
               </Link>
             ) : (
               <span className="order-1 sm:hidden" />
@@ -100,7 +103,7 @@ export function YearByYear({
                 <span className="ml-2 text-[12px] text-mute-soft">switched from {h.previous_carrier}</span>
               ) : null}
             </span>
-            <span className="figures order-4 text-ink sm:order-none sm:text-right">{formatMoney(h.annual_premium)}</span>
+            <span className="figures order-4 text-ink sm:order-none sm:text-right">{formatMoney(h.annual_premium) ?? "Not added yet"}</span>
             <span className="figures order-5 sm:order-none sm:text-right">
               <Change row={h} splitIds={splitIds} />
             </span>

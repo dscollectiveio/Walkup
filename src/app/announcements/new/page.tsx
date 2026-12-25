@@ -31,7 +31,7 @@ export default async function NewAnnouncementPage() {
         <h1 className="text-[20px] font-bold tracking-tight text-ink">New announcement</h1>
         <p className="mt-1 text-mute">Owners see this on their home page. No comments, no replies.</p>
       </div>
-      <Composer initial={null} units={data.units} ownersByUnit={data.ownersByUnit} documents={data.documents} />
+      <Composer initial={null} units={data.units} ownersByUnit={data.ownersByUnit} documents={data.documents} pinsFull={data.pinsFull} todayIso={data.todayIso} />
     </div>
   );
 }

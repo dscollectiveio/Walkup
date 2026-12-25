@@ -47,6 +47,7 @@ export default function BankFeedOAuthPage() {
     <ResumeLink
       linkToken={stash.linkToken}
       reconnectConnectionId={stash.reconnectConnectionId}
+      home={stash.fromSetup ? "/setup/bank" : "/bank-feed"}
       error={error}
       onError={setError}
     />
@@ -56,12 +57,15 @@ export default function BankFeedOAuthPage() {
 function ResumeLink({
   linkToken,
   reconnectConnectionId,
+  home,
   error,
   onError,
 }: {
   linkToken: string;
   /** Set when this round trip was Link's update mode for an existing connection. */
   reconnectConnectionId: string | null;
+  /** Where to go afterwards: the Bank wizard if the trip began there. */
+  home: "/setup/bank" | "/bank-feed";
   error: string | null;
   onError: (message: string) => void;
 }) {
@@ -76,9 +80,9 @@ function ResumeLink({
         ? await reconnectBank(reconnectConnectionId)
         : await connectBank(publicToken, metadata.institution?.name ?? "Connected account");
       if (result.error) onError(result.error);
-      else router.replace("/bank-feed");
+      else router.replace(home);
     },
-    [router, onError, reconnectConnectionId],
+    [router, onError, reconnectConnectionId, home],
   );
 
   const { open, ready } = usePlaidLink({
@@ -87,7 +91,7 @@ function ResumeLink({
     onSuccess,
     onExit: (plaidError) => {
       if (plaidError) onError(plaidError.display_message ?? plaidError.error_message ?? "");
-      router.replace("/bank-feed");
+      router.replace(home);
     },
   });
 

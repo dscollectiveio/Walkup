@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Card, Restricted } from "@/components/ui";
 import { BillMetrics } from "./bill-metrics";
 import { billTotals, monthIndex } from "@/lib/upkeep/bill-totals";
-import { AddBill, BillsList, type BillRowView } from "@/app/bills/bill-form";
+import { AddBill, BillsList, SuggestedBills, type BillRowView } from "@/app/bills/bill-form";
 import { BILL_COLUMNS, BILL_LINES } from "@/app/bills/table";
 import { BillFilters, type BillParams } from "./bill-filters";
 import { DismissibleOnceAnswer } from "./dismissible-answer";
@@ -11,6 +11,7 @@ import { periodLabel } from "@/lib/insurance/format";
 import { humanDate, moneyText } from "@/lib/repairs/format";
 import type { RepairsViewer } from "@/lib/repairs/page-data";
 import type { Supabase } from "@/lib/repairs/server";
+import { suggestBills } from "@/lib/upkeep/bill-match";
 import type { BillFrequency } from "@/lib/upkeep/bills";
 import { billsAnswer, billShowFilter, FREQUENCY_WORDS, nextDueText, parseBillShow, type BillLike, type BillShow } from "@/lib/upkeep/bills-view";
 
@@ -51,7 +52,7 @@ export async function BillsView({
   const filtered = Boolean(params.q || params.pay || params.freq || params.sort !== "next" || show !== "active");
   const isBoard = viewer.isBoard;
 
-  const [{ data: bills, error }, { data: accounts }, { data: vendors }, { data: persons }] = await Promise.all([
+  const [{ data: bills, error }, { data: accounts }, { data: vendors }, { data: persons }, { data: paid }] = await Promise.all([
     supabase
       .from("recurring_bills")
       .select(
@@ -65,6 +66,15 @@ export async function BillsView({
       ? supabase.from("vendors").select("id, name").is("archived_at", null).neq("status", "do_not_use").order("name")
       : Promise.resolve({ data: [] as { id: string; name: string }[] }),
     supabase.from("persons").select("full_name, auth_user_id"),
+    // Two years, so a once-a-year payment can be seen twice.
+    isBoard
+      ? supabase
+          .from("expenses")
+          .select("id, paid_on, amount::text, memo, vendor_id, account_id, is_capitalized, vendors(name)")
+          .gte("paid_on", `${Number(today.slice(0, 4)) - 2}${today.slice(4, 8)}01`)
+          .order("paid_on", { ascending: false })
+          .limit(1000)
+      : Promise.resolve({ data: [] }),
   ]);
   if (error || !bills) return <Restricted what="the bills list" />;
 
@@ -184,6 +194,21 @@ export async function BillsView({
   const monthLabel = new Date(Date.UTC(ty, tm - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
   const categories = (accounts ?? []).map((a) => ({ id: a.id as string, name: a.name as string }));
   const contractors = (vendors ?? []).map((v) => ({ id: v.id as string, name: v.name as string }));
+  const suggestions = suggestBills(
+    (paid ?? [])
+      .filter((e) => e.is_capitalized !== true && categories.some((c) => c.id === e.account_id))
+      .map((e) => ({
+        id: e.id as string,
+        paid_on: e.paid_on as string,
+        amount: e.amount as string,
+        memo: (e.memo as string | null) ?? null,
+        vendor_id: (e.vendor_id as string | null) ?? null,
+        vendor_name: one(e.vendors as { name: string } | { name: string }[] | null)?.name ?? null,
+        account_id: e.account_id as string,
+      })),
+    all.map((b) => ({ name: b.name as string, vendor_id: (b.vendor_id as string | null) ?? null })),
+    today,
+  ).slice(0, 5);
   const counts: Record<BillShow, number> = {
     active: all.filter((b) => billShowFilter(b, "active")).length,
     paused: all.filter((b) => billShowFilter(b, "paused")).length,
@@ -242,6 +267,8 @@ export async function BillsView({
             </div>
           ) : null}
         </div>
+
+        {isBoard && !filtered ? <SuggestedBills suggestions={suggestions} categories={categories} contractors={contractors} todayIso={today} /> : null}
 
         <div className="px-5 pb-3 pt-1">
           {all.length === 0 ? (

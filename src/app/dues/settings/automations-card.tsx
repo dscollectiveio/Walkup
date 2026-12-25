@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveReminderRule } from "../email-actions";
 import { setAutoCharge, setAutoMatch, setAutoStatements, undoAutoCharge, undoAutoMatch } from "../actions";
-import type { RuleView } from "./settings-client";
+import { RulesCard, type RuleView } from "./settings-client";
+import { btnPrimary, btnSecondary } from "@/components/repairs/styles";
 
 function Switch({
   checked,
@@ -49,11 +50,9 @@ function Row({ sentence, note, children }: { sentence: React.ReactNode; note?: R
 }
 
 /**
- * The standing things Walkup does by itself. Two of the five run on an engine that exists today (the daily
- * reminder rules). The other three have no engine yet, so their switches are off and cannot be flipped: a saved
- * "on" would start charging or matching by itself the day the engine ships.
+ * The standing things Walkup does by itself, each off until a board admin turns it on.
  */
-export interface TodaysAutoCharge {
+export interface RecentAutoCharge {
   id: string;
   unit: string;
   amount: string;
@@ -75,7 +74,7 @@ export function AutomationsCard({
   canAdmin,
   autoCharge,
   autoChargeSince,
-  todays,
+  charges,
   autoMatch,
   autoMatchSince,
   matches,
@@ -88,7 +87,7 @@ export function AutomationsCard({
   canAdmin: boolean;
   autoCharge: boolean;
   autoChargeSince: string | null;
-  todays: TodaysAutoCharge[];
+  charges: RecentAutoCharge[];
   autoMatch: boolean;
   autoMatchSince: string | null;
   matches: RecentAutoMatch[];
@@ -99,19 +98,31 @@ export function AutomationsCard({
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  const flip = (rule: RuleView, enabled: boolean) => {
+  const [confirming, setConfirming] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const rules = [upcoming, overdue];
+  const remindersOn = rules.some((r) => r.enabled);
+  const bothOn = rules.every((r) => r.enabled);
+  /** One switch for both rules. Off turns off only what is on; each keeps its own days. */
+  const flipReminders = (enabled: boolean) => {
     setError(null);
     start(async () => {
-      const res = await saveReminderRule({
-        kind: rule.kind,
-        days: rule.days,
-        minAmount: rule.minAmount,
-        repeatEveryDays: rule.repeatEveryDays,
-        maxReminders: rule.maxReminders,
-        enabled,
-      });
-      if ("error" in res) setError(res.error);
-      else router.refresh();
+      for (const rule of rules.filter((r) => r.enabled !== enabled)) {
+        const res = await saveReminderRule({
+          kind: rule.kind,
+          days: rule.days,
+          minAmount: rule.minAmount,
+          repeatEveryDays: rule.repeatEveryDays,
+          maxReminders: rule.maxReminders,
+          enabled,
+        });
+        if ("error" in res) {
+          setError(res.error);
+          break;
+        }
+      }
+      setConfirming(false);
+      router.refresh();
     });
   };
 
@@ -156,13 +167,14 @@ export function AutomationsCard({
     });
   };
 
-  const reminderNote = sendingOn ? null : "Emails open as drafts in your email app. Set up sending to let Walkup send them after you approve.";
+  const before = `${upcoming.days} day${upcoming.days === 1 ? "" : "s"} before dues are due`;
+  const late = `when they are ${overdue.days} day${overdue.days === 1 ? "" : "s"} late, then every ${overdue.repeatEveryDays} days, ${times(overdue.maxReminders)}`;
 
   return (
     <div>
       <ul className="divide-y divide-line">
         <Row
-          sentence="Charge dues automatically on the due day. Each charge is logged on the unit and can be undone the same day."
+          sentence="Charge dues automatically on the due day. Each charge is logged on the unit and can be undone until something is paid toward it."
           note={
             autoCharge
               ? `On since ${autoChargeSince ?? "today"}. Charges for earlier dates stay in Needs you for you to catch up.`
@@ -179,25 +191,55 @@ export function AutomationsCard({
         >
           <Switch checked={autoMatch} disabled={!canAdmin || pending} label="Match deposits from payers you've matched before" onChange={flipMatch} />
         </Row>
-        <Row sentence={`Remind owners ${upcoming.days} day${upcoming.days === 1 ? "" : "s"} before dues are due.`} note={reminderNote}>
-          <Switch
-            checked={upcoming.enabled}
-            disabled={!canAdmin || pending}
-            label="Remind owners before dues are due"
-            onChange={(next) => flip(upcoming, next)}
-          />
-        </Row>
         <Row
-          sentence={`Remind owners when dues are ${overdue.days} days late, then every ${overdue.repeatEveryDays} days, ${times(overdue.maxReminders)}.`}
-          note={reminderNote}
+          sentence="Email owners reminders about dues."
+          note={
+            <>
+              {remindersOn && !bothOn ? `On for one of the two: ${upcoming.enabled ? before : late}.` : `Recommended: ${before}, and again ${late}.`}{" "}
+              <button type="button" onClick={() => setChanging(!changing)} aria-expanded={changing} className="inline-flex min-h-[44px] items-center font-medium text-ink underline underline-offset-2 sm:min-h-0">
+                {changing ? "Done" : "Change"}
+              </button>
+            </>
+          }
         >
-          <Switch
-            checked={overdue.enabled}
-            disabled={!canAdmin || pending}
-            label="Remind owners when dues are late"
-            onChange={(next) => flip(overdue, next)}
-          />
+          {remindersOn || sendingOn ? (
+            <Switch
+              checked={remindersOn}
+              disabled={!canAdmin || pending}
+              label="Email owners reminders about dues"
+              onChange={(next) => (next ? setConfirming(true) : flipReminders(false))}
+            />
+          ) : (
+            <a href="#email-status" className="inline-flex min-h-[44px] shrink-0 items-center rounded-md bg-ink px-3 text-[12px] font-medium text-paper hover:bg-ink-mid sm:h-8 sm:min-h-0">
+              Set up email sending
+            </a>
+          )}
         </Row>
+        {confirming ? (
+          <li className="py-3">
+            <div className="rounded-lg border border-line bg-fill p-3 text-[13px] text-ink">
+              <p>Walkup will email owners on its own under these two rules, once a day at about 9 a.m., without asking each time. You can turn it off any time. Turn it on?</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-mute">
+                <li>Never more than one email per owner per week.</li>
+                <li>Never to anyone who unsubscribed.</li>
+                <li>Never for a balance the ledger doesn&apos;t show.</li>
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" className={btnPrimary} disabled={pending} onClick={() => flipReminders(true)}>
+                  Turn on reminders
+                </button>
+                <button type="button" className={btnSecondary} disabled={pending} onClick={() => setConfirming(false)}>
+                  Not now
+                </button>
+              </div>
+            </div>
+          </li>
+        ) : null}
+        {changing ? (
+          <li className="py-3">
+            <RulesCard rules={rules} sendingOn={sendingOn} canAdmin={canAdmin} canBoard />
+          </li>
+        ) : null}
         <Row
           sentence="Email each owner a statement on the 1st."
           note={
@@ -219,14 +261,14 @@ export function AutomationsCard({
           )}
         </Row>
       </ul>
-      {todays.length > 0 ? (
+      {charges.length > 0 ? (
         <div className="mt-3 rounded-md border border-line bg-fill px-3 py-2">
-          <p className="text-[12px] font-medium text-ink">Charged automatically today</p>
+          <p className="text-[12px] font-medium text-ink">Charged automatically, last 14 days</p>
           <ul className="mt-1 divide-y divide-line">
-            {todays.map((t) => (
+            {charges.map((t) => (
               <li key={t.id} className="flex items-center justify-between gap-3 py-1.5 text-[12px] text-ink">
                 <span>
-                  {t.unit} · {t.label} · {t.amount}
+                  {t.unit} · {t.amount} · {t.label}
                 </span>
                 <button type="button" disabled={pending || !canAdmin} onClick={() => undo(t.id)} className="text-[12px] font-medium text-ink underline underline-offset-2 disabled:opacity-50">
                   Undo

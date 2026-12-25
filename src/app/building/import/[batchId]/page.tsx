@@ -84,7 +84,8 @@ export default async function ImportBatchPage({ params, searchParams }: { params
   }
 
   // ---- open imports: make sure the summary is fresh ----
-  if (batch.status === "uploaded") {
+  // The preview is always worked out again when it opens, so what it shows is what importing would do now.
+  if (batch.status === "uploaded" || wanted === "preview") {
     await supabase.rpc("import_validate", { p_batch_id: batchId });
     batch = (await read()) ?? batch;
   }
@@ -92,6 +93,9 @@ export default async function ImportBatchPage({ params, searchParams }: { params
   const summary = batch.summary;
   const counts = summary.counts ?? { rows: batch.row_count, ok: 0, errors: 0, duplicates: 0, skipped: 0 };
   const batchErrors = summary.batch_errors ?? [];
+  // On the first step an empty answer is a question still to come, not a mistake.
+  const unanswered = (e: { field: string }) => step === "options" && ["cash_account_id", "default_fund_id"].includes(e.field) && !(batch?.options as Record<string, unknown>)?.[e.field];
+  const shownErrors = batchErrors.filter((e) => !unanswered(e));
   const notes = Array.isArray(batch.mapping?._notes) ? (batch.mapping._notes as string[]) : [];
 
   const [{ data: accountRows }, { data: fundRows }, { data: fyRows }] = await Promise.all([
@@ -111,10 +115,10 @@ export default async function ImportBatchPage({ params, searchParams }: { params
     <div className="space-y-6">
       <PageHeader title={KIND_LABEL[kind]} sub={`${batch.filename} · ${batch.row_count.toLocaleString("en-US")} ${batch.row_count === 1 ? "row" : "rows"}`} />
       <Steps batchId={batchId} current={step} canJump />
-      <SummaryStrip counts={counts} />
-      {batchErrors.length > 0 ? (
+      {shownErrors.length === batchErrors.length ? <SummaryStrip counts={counts} leftOut={summary.left_out ?? 0} unsorted={summary.unsorted ?? 0} /> : null}
+      {shownErrors.length > 0 ? (
         <div className="space-y-2">
-          {batchErrors.map((e) => (
+          {shownErrors.map((e) => (
             <Answer key={`${e.code}-${e.field}`} status="bad" headline={e.message} />
           ))}
         </div>
@@ -164,11 +168,17 @@ export default async function ImportBatchPage({ params, searchParams }: { params
   );
 }
 
-function SummaryStrip({ counts }: { counts: ImportSummary["counts"] }) {
+function SummaryStrip({ counts, leftOut, unsorted }: { counts: ImportSummary["counts"]; leftOut: number; unsorted: number }) {
   const n = (v: number) => v.toLocaleString("en-US");
   return (
     <p className="rounded-xl border border-line bg-paper px-4 py-3 text-[13px] text-ink" aria-live="polite">
       {n(counts.ok)} ready · {n(counts.errors)} need a fix · {n(counts.duplicates)} already imported · {n(counts.skipped)} skipped
+      {unsorted > 0 ? <span className="mt-1 block text-mute">{n(unsorted)} of the ready rows will wait on the Bank page to be sorted.</span> : null}
+      {leftOut > 0 ? (
+        <span className="mt-1 block text-mute">
+          {n(leftOut)} left out by category. Transfers between your own accounts, and what owners owe, would count the same money twice.
+        </span>
+      ) : null}
     </p>
   );
 }
@@ -194,6 +204,10 @@ async function OptionsStep({
     kind === "transactions"
       ? await supabase.from("vendors").select("id, name").eq("association_id", associationId).is("archived_at", null).order("name")
       : { data: [] };
+  const { data: feeds } =
+    kind === "transactions"
+      ? await supabase.from("bank_connections").select("cash_account_id").eq("association_id", associationId).not("fund_id", "is", null).not("cash_account_id", "is", null)
+      : { data: [] };
   const mapping = batch.mapping ?? {};
   const mapped = (key: string) => mapping[key] !== null && mapping[key] !== undefined;
   return (
@@ -211,6 +225,7 @@ async function OptionsStep({
         fiscalYears={fiscalYears}
         hasDues={mapped("dues_amount")}
         hasPercent={mapped("ownership_percent")}
+        feedAccountIds={(feeds ?? []).map((f) => String(f.cash_account_id))}
         hasUnitColumn={mapped("unit_label") && kind === "transactions"}
       />
     </Card>
@@ -351,6 +366,7 @@ async function DonePage({ batch, supabase, associationId }: { batch: Batch; supa
   const undone = batch.status === "undone";
   const created = (batch.summary as { created?: number }).created ?? 0;
   const things = KIND_THINGS[kind];
+  const unsorted = batch.summary.unsorted ?? 0;
 
   if (undone) {
     return (
@@ -386,7 +402,10 @@ async function DonePage({ batch, supabase, associationId }: { batch: Batch; supa
     contractors: "They are in your contractors list. Contractors that were already there were left alone.",
     opening_accounts: "One balanced entry now starts your books.",
     opening_units: "Each unit's carried-forward balance shows on its statement.",
-    transactions: "Each row became one balanced entry, and spending is in your budget actuals.",
+    transactions:
+      unsorted === 0
+        ? "Each row became one balanced entry, and spending is in your budget actuals."
+        : `${unsorted.toLocaleString("en-US")} ${unsorted === 1 ? "is" : "are"} waiting on the Bank page to be sorted. The rest are in your books.`,
   };
 
   return (
@@ -403,7 +422,7 @@ async function DonePage({ batch, supabase, associationId }: { batch: Batch; supa
           <InviteList people={invitees} associationName={associationName} boardContactName={boardContactName} />
         </Card>
       ) : null}
-      <DoneActions batchId={batch.id} canUndo links={DONE_LINKS[kind]} />
+      <DoneActions batchId={batch.id} canUndo links={unsorted > 0 ? [{ href: "/bank-feed?status=needs", label: "Sort them now" }, ...DONE_LINKS[kind]] : DONE_LINKS[kind]} />
     </div>
   );
 }

@@ -136,7 +136,7 @@ export function SummaryCard({
               setEditing(true);
             }}
           >
-            {text ? "Edit" : "Write one"}
+            {text ? "Edit" : "Write it myself"}
           </button>
           {aiOn ? (
             <button
@@ -153,7 +153,7 @@ export function SummaryCard({
                   });
               }}
             >
-              {pending ? "Writing…" : text ? "Rewrite with Walkup" : error ? "Try again" : "Write a summary"}
+              {pending ? "Writing…" : text ? "Rewrite with Walkup" : error ? "Try again" : "Have Walkup write it"}
             </button>
           ) : null}
         </div>

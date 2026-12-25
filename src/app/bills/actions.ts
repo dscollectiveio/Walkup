@@ -208,12 +208,12 @@ export async function restoreBill(billId: string): Promise<Ok | Err> {
 }
 
 /**
- * Payments in the books to tie a bill's payment to: the bill's contractor's from
- * the last 120 days when it has one, else the newest. Payments already tied to
+ * Payments in the books to tie a bill's payment to: the bill's contractor's, and any with
+ * no contractor on them, from the last 120 days when it has one, else the newest. Payments already tied to
  * a bill are left out, so one transaction can't pay two bills.
  */
 export async function recentExpensesForBill(billId: string): Promise<
-  Ok<{ expenses: { id: string; paid_on: string; amount: string; memo: string | null; vendor_name: string | null }[] }> | Err
+  Ok<{ expenses: { id: string; paid_on: string; amount: string; memo: string | null; vendor_id: string | null; vendor_name: string | null }[] }> | Err
 > {
   if (!isUuid(billId)) return { error: NOT_VISIBLE };
   const supabase = await createClient();
@@ -224,24 +224,25 @@ export async function recentExpensesForBill(billId: string): Promise<
   const { data: tied } = await supabase.from("recurring_bill_payments").select("expense_id").not("expense_id", "is", null);
   const used = new Set((tied ?? []).map((t) => t.expense_id as string));
 
-  let q = supabase.from("expenses").select("id, paid_on, amount::text, memo, vendors(name)").eq("association_id", bill.association_id);
+  let q = supabase.from("expenses").select("id, paid_on, amount::text, memo, vendor_id, vendors(name)").eq("association_id", bill.association_id);
   if (bill.vendor_id) {
     const [y, m, d] = buildingTodayIso().split("-").map(Number);
     const from = new Date(Date.UTC(y, m - 1, d - 120)).toISOString().slice(0, 10);
-    q = q.eq("vendor_id", bill.vendor_id).gte("paid_on", from);
+    q = q.or(`vendor_id.eq.${bill.vendor_id},vendor_id.is.null`).gte("paid_on", from);
   }
-  const { data, error } = await q.order("paid_on", { ascending: false }).limit(60);
+  const { data, error } = await q.order("paid_on", { ascending: false }).limit(100);
   if (error) return { error: dbError(error, { denied: "Only the board and the accountant can see payments.", context: "recentExpensesForBill" }) };
   return {
     ok: true,
     expenses: (data ?? [])
       .filter((e) => !used.has(e.id as string))
-      .slice(0, 25)
+      .slice(0, 40)
       .map((e) => ({
         id: e.id as string,
         paid_on: e.paid_on as string,
         amount: e.amount as string,
         memo: (e.memo as string | null) ?? null,
+        vendor_id: (e.vendor_id as string | null) ?? null,
         vendor_name: ((e.vendors as { name?: string } | null)?.name as string | undefined) ?? null,
       })),
   };

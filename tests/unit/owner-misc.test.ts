@@ -8,28 +8,34 @@ import { STATEMENT_PDF_ENABLED } from "@/lib/owner/flags";
 
 describe("parseProfile", () => {
   it("accepts a normal phone and address, and blanks", () => {
-    expect(parseProfile({ phone: " (312) 555-0100 ", mailingAddress: " 1 Main St\nChicago IL " })).toEqual({
+    expect(parseProfile({ name: "Ada Okonkwo", phone: " (312) 555-0100 ", mailingAddress: " 1 Main St\nChicago IL " })).toEqual({
       ok: true,
+      name: "Ada Okonkwo",
       phone: "(312) 555-0100",
       mailingAddress: "1 Main St\nChicago IL",
     });
-    expect(parseProfile({ phone: "", mailingAddress: "" })).toEqual({ ok: true, phone: "", mailingAddress: "" });
-    expect(parseProfile({ phone: "+1 312.555.0100 x22", mailingAddress: "" }).ok).toBe(true);
+    expect(parseProfile({ name: "Ada Okonkwo", phone: "", mailingAddress: "" })).toEqual({ ok: true, name: "Ada Okonkwo", phone: "", mailingAddress: "" });
+    expect(parseProfile({ name: "Ada Okonkwo", phone: "+1 312.555.0100 x22", mailingAddress: "" }).ok).toBe(true);
   });
   it("says what is wrong, per field", () => {
-    const r = parseProfile({ phone: "call me maybe", mailingAddress: "x".repeat(301) });
+    const r = parseProfile({ name: "Ada Okonkwo", phone: "call me maybe", mailingAddress: "x".repeat(301) });
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.fieldErrors.phone).toBe("Use digits, spaces and + ( ) - only.");
       expect(r.fieldErrors.mailingAddress).toBe("Keep the address under 300 characters.");
     }
-    expect(parseProfile({ phone: "1".repeat(41), mailingAddress: "" }).ok).toBe(false);
+    expect(parseProfile({ name: "Ada Okonkwo", phone: "1".repeat(41), mailingAddress: "" }).ok).toBe(false);
+  });
+  it("asks for a real name and tidies spaces", () => {
+    const name = (v: unknown) => parseProfile({ name: v, phone: "", mailingAddress: "" });
+    expect(name("  Ada   N. Okonkwo ")).toMatchObject({ ok: true, name: "Ada N. Okonkwo" });
+    for (const bad of ["  ", null, "x".repeat(121), "Ada <b>", "ada@example.test"]) expect(name(bad).ok, String(bad)).toBe(false);
   });
   it("strips control characters but keeps line breaks", () => {
     expect(stripControls("a\u0000b\u0007c\nd")).toBe("abc\nd");
   });
   it("treats a missing field as empty", () => {
-    expect(parseProfile({ phone: null, mailingAddress: undefined })).toEqual({ ok: true, phone: "", mailingAddress: "" });
+    expect(parseProfile({ name: "Ada Okonkwo", phone: null, mailingAddress: undefined })).toEqual({ ok: true, name: "Ada Okonkwo", phone: "", mailingAddress: "" });
   });
 });
 
@@ -116,7 +122,7 @@ describe("invite email (owner-portal-spec 5.3)", () => {
     const body = inviteEmailBody({ fullName: "Lou Nologin", associationName: "2158 N. Damen", inviteUrl: "https://www.walkuphoa.com/invite/abc", boardContactName: "Maria, treasurer" });
     expect(body.split("\n")[0]).toBe("Hi Lou,");
     expect(body).toContain("https://www.walkuphoa.com/invite/abc");
-    expect(body).toContain("The link works once and expires in 7 days. You'll set up two-step sign-in the first time.");
+    expect(body).toContain("The link works once and expires in 14 days. You'll set up two-step sign-in the first time.");
     expect(body.endsWith("Thanks,\nMaria, treasurer")).toBe(true);
     expect(body).not.toContain("—");
   });

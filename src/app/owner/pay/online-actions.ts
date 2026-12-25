@@ -12,8 +12,8 @@ import { reconcileOpenCheckouts } from "@/lib/payments/reconcile";
 
 /**
  * The owner's Pay button (DECISIONS #57, plan Phase 3). The amount is the
- * unit's full open balance, worked out by the database; the browser sends
- * only which unit. Stripe's hosted page collects the bank link.
+ * unit's full balance, or the part the owner typed; the database works out what
+ * is owed and refuses more than that. Stripe's hosted page collects the bank link.
  */
 
 export interface PayOnlineState {
@@ -33,12 +33,16 @@ const FRIENDLY: [RegExp, string][] = [
   [/already in progress/, "A payment for this unit is already in progress. It shows below once Stripe confirms it."],
   [/nothing is owed/, "Nothing is owed on this unit right now."],
   [/aren't turned on/, "Online payments aren't turned on for your building right now."],
+  [/more than this unit owes/, "That's more than this unit owes. Enter the balance or less."],
+  [/at least \$1/, "Enter at least $1."],
   [/unit you own/, "You can only pay for a unit you own."],
 ];
 
-export async function payDuesOnline(unitId: string): Promise<PayOnlineState> {
+export async function payDuesOnline(unitId: string, amount: string | null = null): Promise<PayOnlineState> {
   const viewer = await getViewer();
   if (!viewer) return { error: "Please sign in again." };
+  const typed = amount === null ? null : amount.replace(/[$,\s]/g, "");
+  if (typed !== null && !/^\d{1,8}(\.\d{1,2})?$/.test(typed)) return { error: "Enter an amount like 150 or 150.50." };
   if (connectConfigProblem()) return { error: "Online payments aren't available right now." };
   const supabase = await createClient();
 
@@ -49,6 +53,7 @@ export async function payDuesOnline(unitId: string): Promise<PayOnlineState> {
   const { data, error } = await supabase.rpc("start_online_dues_payment", {
     p_association_id: viewer.associationId,
     p_unit_id: unitId,
+    ...(typed === null ? {} : { p_amount: typed }),
   });
   if (error) {
     const hit = FRIENDLY.find(([re]) => re.test(error.message));

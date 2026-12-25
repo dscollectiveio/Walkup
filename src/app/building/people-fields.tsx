@@ -22,7 +22,7 @@ export interface ResidentValue {
   roles: string[];
 }
 
-type Added = { key: string; mode: "new" | "link" };
+type Added = { key: string; mode: "new" | "link"; dated?: boolean };
 
 function RoleBoxes({ prefix, selected }: { prefix: string; selected: string[] }) {
   return (
@@ -53,6 +53,7 @@ export function PeopleFields({
   people,
   canEditRoles,
   startWithNew = false,
+  changedHands = false,
   idPrefix,
 }: {
   residents?: ResidentValue[];
@@ -62,6 +63,8 @@ export function PeopleFields({
   canEditRoles: boolean;
   /** Start with one blank new person (adding a unit). */
   startWithNew?: boolean;
+  /** The unit has had an earlier owner, so a new one really did start on some date. */
+  changedHands?: boolean;
   idPrefix: string;
 }) {
   const counter = useRef(startWithNew ? 1 : 0);
@@ -82,6 +85,8 @@ export function PeopleFields({
   };
 
   const total = residents.length + added.length;
+  // Someone leaving in this same save is a sale: ask when. Otherwise nobody has to know the date.
+  const askDate = changedHands || removed.size > 0;
 
   return (
     <div className="space-y-3">
@@ -239,12 +244,25 @@ export function PeopleFields({
                 <input type="checkbox" name={`p.${k}.owns_unit`} defaultChecked className="h-4 w-4 rounded border-line-strong accent-ink" />
                 They own this unit
               </label>
-              <div>
-                <label htmlFor={id("since")} className={label}>
-                  Owner since
-                </label>
-                <input id={id("since")} name={`p.${k}.effective_from`} type="date" defaultValue={todayIso()} className={input} />
-              </div>
+              {askDate || a.dated ? (
+                <div>
+                  <label htmlFor={id("since")} className={label}>
+                    Became the owner on
+                  </label>
+                  <input id={id("since")} name={`p.${k}.effective_from`} type="date" defaultValue={todayIso()} className={input} />
+                </div>
+              ) : (
+                <p className="flex flex-wrap items-center gap-x-2 text-[12px] text-mute">
+                  Saved as &ldquo;Owner before Walkup&rdquo;.
+                  <button
+                    type="button"
+                    onClick={() => setAdded((x) => x.map((y) => (y.key === k ? { ...y, dated: true } : y)))}
+                    className="text-ink underline underline-offset-2 max-sm:inline-flex max-sm:min-h-[44px] max-sm:items-center"
+                  >
+                    Add a date
+                  </button>
+                </p>
+              )}
             </div>
           </div>
         );

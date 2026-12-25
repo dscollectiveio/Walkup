@@ -26,6 +26,7 @@ import {
   type Supabase,
 } from "@/lib/repairs/server";
 import { recordTriage, triageAndRecord, triageTicket } from "@/lib/repairs/triage";
+import { titleFromReport } from "@/lib/repairs/title";
 import {
   closeOutSchema,
   isoDate,
@@ -84,8 +85,8 @@ function noteDate(dateIso: string): string {
 // Report
 // ---------------------------------------------------------------------------
 
-/** Problems one person may report in 24 hours. */
-const TICKETS_PER_PERSON_PER_DAY = 25;
+/** A guard against scripts, set far above what a real person would report in 24 hours. */
+const TICKETS_PER_PERSON_PER_DAY = 100;
 
 export async function createTicket(input: TicketReportInput): Promise<
   Ok<{ ticketId: string; reference: number; emergency: EmergencyKind | null; alreadyExisted: boolean }> | Err
@@ -100,7 +101,8 @@ export async function createTicket(input: TicketReportInput): Promise<
 
   // The deterministic rules decide an emergency, and only when the reporter
   // says it is happening now (§7.1). The reporter never picks a trade.
-  const text = [v.title, v.description ?? "", v.location_detail ?? ""].join(" ");
+  const title = titleFromReport(v.description, v.where !== "shared");
+  const text = [v.description ?? "", v.location_detail ?? ""].join(" ");
   const rule = detectEmergency(text, new Date());
   let priority = v.priority;
   let emergencyKind: EmergencyKind | null = null;
@@ -150,7 +152,7 @@ export async function createTicket(input: TicketReportInput): Promise<
         .eq("reported_by", mine[0].id)
         .gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
       if ((count ?? 0) >= TICKETS_PER_PERSON_PER_DAY) {
-        return (await existingTicket()) ?? { error: "That's a lot of problems for one day. Ask the board to add more, or try again tomorrow." };
+        return (await existingTicket()) ?? { error: "That couldn't be saved right now. Try again tomorrow, or tell the board directly." };
       }
     }
   }
@@ -159,7 +161,7 @@ export async function createTicket(input: TicketReportInput): Promise<
     .from("tickets")
     .insert({
       association_id: associationId,
-      title: v.title,
+      title,
       description: v.description,
       unit_id: v.where === "shared" ? null : v.where,
       location_detail: v.location_detail,
@@ -213,10 +215,8 @@ export async function updateTicketDetails(ticketId: string, input: z.input<typeo
   const unitId = v.where === "shared" ? null : v.where;
   let accessNotes = v.access_notes;
   if (ticket.unit_id !== null && unitId === null && (accessNotes ?? "").trim()) {
-    if (!v.accessNotesWhenShared) {
-      return { error: "Decide what happens to the access notes before sharing this problem with every owner." };
-    }
-    if (v.accessNotesWhenShared === "clear") accessNotes = null;
+    // Every owner can read a shared problem: the notes go unless the board chose to keep them.
+    if (v.accessNotesWhenShared !== "keep") accessNotes = null;
   }
 
   // Urgency goes through its RPC: lowering an owner's report needs a reason they will read.
@@ -490,27 +490,6 @@ export async function addMeToo(ticketId: string, body: string | null): Promise<O
   if (error) {
     return { error: dbError(error, { denied: "You can't add to this problem.", duplicate: "You've already said you're seeing this.", context: "addMeToo" }) };
   }
-  revalidateRepairs({ ticketId });
-  return { ok: true };
-}
-
-/** The reporter's "How did the visit go?" on a fixed or closed problem. */
-export async function addVisitFeedback(ticketId: string, body: string): Promise<Ok | Err> {
-  const text = noteBody(body);
-  if (typeof text !== "string") return text;
-  const supabase = await createClient();
-  const ticket = await loadTicket(supabase, ticketId);
-  if (!ticket) return { error: NOT_VISIBLE };
-  const me = await currentPersonId(supabase, ticket.association_id);
-  if (!me || ticket.reported_by !== me) return { error: "Only the person who reported it can say how the visit went." };
-  const { error } = await supabase.from("ticket_comments").insert({
-    association_id: ticket.association_id,
-    ticket_id: ticketId,
-    body: text,
-    is_internal: false,
-    kind: "visit_feedback",
-  });
-  if (error) return { error: dbError(error, { denied: "You can't add to this problem.", context: "addVisitFeedback" }) };
   revalidateRepairs({ ticketId });
   return { ok: true };
 }

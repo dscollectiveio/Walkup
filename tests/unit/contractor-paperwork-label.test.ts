@@ -10,7 +10,7 @@ const base = {
   license_number: null,
   license_expires_on: null,
   w9_on_file: false,
-  is_1099_exempt: false,
+  is_1099_exempt: false, w9Due: true,
   status: "preferred",
   archived_at: null,
   inUse: true,

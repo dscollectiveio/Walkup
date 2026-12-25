@@ -95,6 +95,8 @@ describe("helpers", () => {
   it("says what is still to match", () => {
     expect(missingRequired("transactions", { date: 0, description: null, amount: null, category_key: 3 })).toEqual(["Description", "Amount"]);
     expect(missingRequired("transactions", { date: 0, description: 1, money_in: 2, category_key: 3 })).toEqual([]);
+    // A blank category is sorted later on the Bank page.
+    expect(missingRequired("transactions", { date: 0, description: 1, amount: 2 })).toEqual([]);
     expect(missingRequired("opening_accounts", { account_key: 0, fund_key: 1 })).toEqual(["Debit or Credit"]);
     expect(missingRequiredSentence(["Date", "Description", "Amount"])).toBe("Match Date, Description and Amount to continue.");
     expect(missingRequiredSentence(["Unit"])).toBe("Match Unit to continue.");

@@ -91,6 +91,22 @@ describe("syncOneConnection paging", () => {
     expect(order.indexOf("bank_transactions:upsert")).toBeLessThan(order.indexOf("bank_connections:update"));
   });
 
+  it("marks the history complete only when the bank has sent all of it", async () => {
+    const withStatus = (status: string) => {
+      const p = page(["t1"], "c-1", false);
+      return { data: { ...p.data, transactions_update_status: status } };
+    };
+    transactionsSync.mockResolvedValueOnce(withStatus("INITIAL_UPDATE_COMPLETE"));
+    const early = fakeSupabase();
+    await syncOneConnection(early.client, conn, "tok", { autoPost: false });
+    expect(cursors(early.calls).some((u) => "history_complete_at" in u)).toBe(false);
+
+    transactionsSync.mockResolvedValueOnce(withStatus("HISTORICAL_UPDATE_COMPLETE"));
+    const full = fakeSupabase();
+    await syncOneConnection(full.client, conn, "tok", { autoPost: false });
+    expect(cursors(full.calls).some((u) => "history_complete_at" in u)).toBe(true);
+  });
+
   it("stops at the page cap, keeps the cursor, and reports more to do", async () => {
     let n = 0;
     transactionsSync.mockImplementation(async () => page([`t${n}`], `c-${++n}`, true));

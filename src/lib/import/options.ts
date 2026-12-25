@@ -21,6 +21,7 @@ const transactions = z.object({
   account_map: idMap,
   fund_map: idMap,
   payee_map: idMap,
+  plan_map: z.record(mapKey, z.enum(["skip", "later"]).nullable()).refine((m) => Object.keys(m).length <= 200, "too many entries"),
 }).partial().strict();
 
 const opening = z.object({
@@ -53,9 +54,9 @@ export function optionsPatchSchema(kind: ImportKind) {
 
 export type Options = Record<string, unknown>;
 
-const MAP_KEYS = new Set(["account_map", "fund_map", "payee_map"]);
+const MAP_KEYS = new Set(["account_map", "fund_map", "payee_map", "plan_map"]);
 
-/** Merge a validated patch into stored options: a null value or empty string removes a key; the three maps merge by entry. */
+/** Merge a validated patch into stored options: a null value or empty string removes a key; the maps merge by entry. */
 export function mergeOptions(current: Options, patch: Options): Options {
   const out: Options = { ...current };
   for (const [key, value] of Object.entries(patch)) {
@@ -89,24 +90,99 @@ export function isMappableAccount(a: AccountLite): boolean {
   return a.is_active && !a.is_cash_account && a.code !== "1200" && a.code !== "1250";
 }
 
+/** What is known about a category in the file: its text, and which way its money went. */
+export interface CategoryLite {
+  sample: string;
+  totalIn?: string;
+  totalOut?: string;
+}
+
+/** Everyday words for the accounts every building starts with. Only wordings with one sensible answer. */
+const ALSO_CALLED: [RegExp, string][] = [
+  [/^((hoa|condo|monthly|owner|owners|unit|regular|association) )*(dues|assessments?|fees from owners)( income| received| collected| payments?)?$/, "regular assessments"],
+  [/^(electric|electricity|natural gas|gas|water|sewer|water (and |& )?sewer|gas (and |& )?electric)( bills?| service| expenses?)?$/, "utilities"],
+  [/^(property|building|liability|hoa|condo|master) insurance( premiums?)?$|^insurance premiums?$/, "insurance"],
+  [/^(cleaning|cleaner|cleaners|cleaning service)$/, "janitorial"],
+  [/^(lawn care|lawn|gardening|snow plowing|snow)$/, "landscaping / snow removal"],
+  [/^(legal|accounting|attorney|accountant|cpa|legal (and |& )?accounting)( fees?)?$/, "professional fees"],
+  [/^(bank (service )?charges?|service charges?)$/, "bank & merchant fees"],
+];
+
+const FILLER = new Set(["expense", "income", "cost", "payment", "fee", "and", "the", "of", "hoa", "condo", "association"]);
+/** Words that could mean several things on their own, so they never decide a match. */
+const VAGUE = new Set(["tax", "other", "misc", "miscellaneous", "general", "capital", "building", "state", "area", "common", "minor", "off", "written", "operating", "reserve", "fund", "assessment"]);
+
+function words(text: string): string[] {
+  return [
+    ...new Set(
+      normalizeKey(text)
+        .replace(/[^a-z0-9]+/g, " ")
+        .split(" ")
+        .map((w) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w))
+        .filter((w) => w && !FILLER.has(w)),
+    ),
+  ];
+}
+
+const moved = (text: string | undefined) => Number(text ?? 0) > 0;
+
+/** Money in cannot go to an expense account, or money out to income: the database refuses those rows. */
+function fits(c: CategoryLite, a: AccountLite): boolean {
+  if (a.type === "expense" && moved(c.totalIn) && !moved(c.totalOut)) return false;
+  if (a.type === "income" && moved(c.totalOut) && !moved(c.totalIn)) return false;
+  return true;
+}
+
 /**
- * Categories whose text is exactly an account's name or code (ignoring case and
- * spacing). Those are pre-selected with "Matched by name"; nothing else is ever
- * guessed (decision 3).
+ * Categories with one obvious account: the same name or code, an everyday name
+ * for it ("HOA dues"), or a shorter form of exactly one account's name
+ * ("Repairs"). Anything with two possible answers is left for the person.
  */
-export function autoMatchAccounts(categoryKeys: string[], accounts: AccountLite[]): Record<string, string> {
+export function autoMatchAccounts(categories: (string | CategoryLite)[], accounts: AccountLite[]): Record<string, string> {
+  const usable = accounts.filter(isMappableAccount);
   const byKey = new Map<string, AccountLite>();
-  for (const a of accounts.filter(isMappableAccount)) {
+  for (const a of usable) {
     byKey.set(normalizeKey(a.code), a);
     if (!byKey.has(normalizeKey(a.name))) byKey.set(normalizeKey(a.name), a);
   }
   const out: Record<string, string> = {};
-  for (const raw of categoryKeys) {
-    const key = normalizeKey(raw);
-    const hit = byKey.get(key);
-    if (key && hit) out[key] = hit.id;
+  for (const raw of categories) {
+    const c: CategoryLite = typeof raw === "string" ? { sample: raw } : raw;
+    const key = normalizeKey(c.sample);
+    if (!key) continue;
+    const exact = byKey.get(key);
+    if (exact) {
+      if (fits(c, exact)) out[key] = exact.id;
+      continue;
+    }
+    const known = ALSO_CALLED.find(([re]) => re.test(key));
+    const hit = known ? byKey.get(known[1]) : shorterForm(c, key, usable);
+    if (hit && fits(c, hit)) out[key] = hit.id;
   }
   return out;
+}
+
+function shorterForm(c: CategoryLite, key: string, accounts: AccountLite[]): AccountLite | undefined {
+  const mine = words(key);
+  if (mine.length === 0 || mine.every((w) => VAGUE.has(w))) return undefined;
+  const near = accounts
+    .filter((a) => (a.type === "income" || a.type === "expense") && fits(c, a))
+    .map((a) => ({ a, theirs: words(a.name) }))
+    .filter(({ theirs }) => mine.every((w) => theirs.includes(w)))
+    .map(({ a, theirs }) => ({ a, extra: theirs.length - mine.length }))
+    .sort((x, y) => x.extra - y.extra);
+  return near.length > 0 && (near.length === 1 || near[0].extra < near[1].extra) ? near[0].a : undefined;
+}
+
+/**
+ * Categories that would count the same money twice: moves between the
+ * building's own accounts, and what owners owe. Left out to start with, and
+ * the person can change that.
+ */
+export function leftOutCategories(categories: (string | CategoryLite)[]): string[] {
+  return categories
+    .map((c) => normalizeKey(typeof c === "string" ? c : c.sample))
+    .filter((k) => (/^((internal|bank|account|online|fund|reserve) )?transfers?\b/.test(k) && !/\bfees?\b/.test(k)) || /\breceivables?\b/.test(k));
 }
 
 export interface BooksLite {
@@ -116,20 +192,34 @@ export interface BooksLite {
 
 /**
  * Starting options for a new batch: the things that have one obvious answer
- * (the only cash account, the only fund, a receivable account called 1200) and
- * exact-name category matches. Never the tax answer for a category.
+ * (the only cash account, the only fund, a receivable account called 1200, the
+ * day before the books begin) and the obvious category matches. Never the tax
+ * answer for a category. Everything set here is shown and can be changed.
  */
 export function initialOptions(
   kind: ImportKind,
   books: BooksLite,
-  distinct: { categories?: string[]; funds?: string[] } = {},
+  distinct: {
+    categories?: (string | CategoryLite)[];
+    funds?: string[];
+    asOf?: string | null;
+    /** The connected banks' accounts in the books, with the fund each one posts to. */
+    feeds?: { cash_account_id: string; fund_id: string }[];
+  } = {},
 ): Options {
   const opts: Options = {};
   if (kind === "transactions") {
     const cash = books.accounts.filter((a) => a.is_cash_account && a.is_active);
-    if (cash.length === 1) opts.cash_account_id = cash[0].id;
-    if (books.funds.length === 1) opts.default_fund_id = books.funds[0].id;
+    const only = (ids: string[]) => (new Set(ids).size === 1 ? ids[0] : undefined);
+    // Several accounts, but one of them is the building's only connected bank: that is the one.
+    const account = only(cash.map((a) => a.id)) ?? only((distinct.feeds ?? []).map((f) => f.cash_account_id).filter((id) => cash.some((a) => a.id === id)));
+    if (account) opts.cash_account_id = account;
+    const fund = only(books.funds.map((f) => f.id)) ?? only((distinct.feeds ?? []).filter((f) => f.cash_account_id === account).map((f) => f.fund_id));
+    if (fund) opts.default_fund_id = fund;
+    const skip = leftOutCategories(distinct.categories ?? []);
+    if (skip.length) opts.plan_map = Object.fromEntries(skip.map((k) => [k, "skip"]));
     const accountMap = autoMatchAccounts(distinct.categories ?? [], books.accounts);
+    for (const k of skip) delete accountMap[k];
     if (Object.keys(accountMap).length) opts.account_map = accountMap;
     const fundMap: Record<string, string> = {};
     for (const raw of distinct.funds ?? []) {
@@ -137,13 +227,23 @@ export function initialOptions(
       if (hit) fundMap[normalizeKey(raw)] = hit.id;
     }
     if (Object.keys(fundMap).length) opts.fund_map = fundMap;
-  } else if (kind === "opening_units") {
+  } else if (kind === "opening_units" || kind === "opening_accounts") {
+    if (distinct.asOf) opts.as_of = distinct.asOf;
+    if (kind === "opening_accounts") return opts;
     const ar = books.accounts.find((a) => a.code === "1200" && a.is_active);
     if (ar) opts.ar_account_id = ar.id;
     const operating = books.funds.find((f) => f.kind === "operating") ?? (books.funds.length === 1 ? books.funds[0] : undefined);
     if (operating) opts.fund_id = operating.id;
   }
   return opts;
+}
+
+/** The latest day an opening balance can carry: the day before the books begin, or before their first entry if that is earlier. */
+export function dayBeforeBooks(booksStart: string | null, firstEntry: string | null): string | null {
+  const first = [booksStart, firstEntry].filter((d): d is string => /^\d{4}-\d{2}-\d{2}$/.test(d ?? "")).sort()[0];
+  if (!first) return null;
+  const [y, m, d] = first.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
 }
 
 /** Distinct normalised values of one staged field, with counts, for the category and fund tables. */

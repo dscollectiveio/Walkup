@@ -1,5 +1,6 @@
 "use server";
 
+import { isCopiedLine, type CopiedLineInput } from "@/lib/tax/copied-lines";
 import { scrubIdentifiers } from "@/lib/tax/copy";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -310,6 +311,10 @@ export async function startForm(formCode: string, taxYear: number, vendorId: str
   const { ctx } = loaded;
   const outcome = outcomeFor(ctx, formCode, taxYear, vendorId);
   if (!outcome) return { error: "This form isn't on this year's list." };
+  // Every federal and state tax form asks for it. The Secretary of State's annual report doesn't.
+  if (formCode !== "il_sos_annual_report" && !ctx.association.ein) {
+    return { error: "Add the association's EIN first. It's under Set up taxes." };
+  }
   // The date every reminder shows: a verified rule, else the labeled estimate, else none.
   const deadline = ctx.deadlines.find((d) => d.key === deadlineKey(formCode, taxYear, vendorId));
   const dueOn = deadline ? deadline.dueOn : (outcome.dueOn ?? null);
@@ -385,6 +390,32 @@ async function updateField(fieldId: string, patch: Record<string, unknown>) {
 export async function confirmField(fieldId: string) {
   const user = await getUser();
   return updateField(fieldId, { confirmed_at: new Date().toISOString(), confirmed_by: user?.id ?? null, leave_blank: false });
+}
+
+/** One yes for the lines copied straight from the building's own records. The server picks them; the page sends no list. */
+export async function confirmCopiedLines(formId: string) {
+  const user = await getUser();
+  const supabase = await createClient();
+  const { data: rows, error } = await supabase
+    .from("tax_form_fields")
+    .select("id, value, source, source_ref_json, confidence, proposed_value, confirmed_at")
+    .eq("tax_form_id", formId);
+  if (error) return { error: "That couldn't be saved. Try again." };
+  const ids = (rows ?? []).filter((r) => isCopiedLine(r as CopiedLineInput)).map((r) => r.id as string);
+  if (ids.length === 0) return { ok: true };
+  const now = new Date().toISOString();
+  const { data: saved, error: saveError } = await supabase
+    .from("tax_form_fields")
+    .update({ confirmed_at: now, confirmed_by: user?.id ?? null, leave_blank: false, updated_at: now })
+    .in("id", ids)
+    .is("confirmed_at", null)
+    .is("proposed_value", null)
+    .select("id");
+  if (saveError) return { error: "That couldn't be saved. Try again." };
+  if (!saved?.length) return { error: onlyBoard("change a form") };
+  await recomputeStatus(supabase, formId);
+  revalidateTax(formId);
+  return { ok: true };
 }
 
 export async function editField(fieldId: string, value: string) {
@@ -619,11 +650,8 @@ export async function markSentToAccountant(formId: string, draft: { subject: str
 }
 
 /**
- * "How do you file 1099s with the IRS?" and the Illinois SOS file number.
- * One RPC writes both, and the two controls submit separately, so a submit
- * that carries only one field keeps the other's current value. Fields:
- * information_returns_filing (paper | electronic | blank = not sure yet),
- * il_sos_file_number.
+ * The Illinois Secretary of State file number. The same function also stores how 1099s are filed, a question Walkup no
+ * longer asks (7.015); whatever a building answered before is passed back unchanged.
  */
 export async function setFilingSettings(_prev: unknown, formData: FormData) {
   const supabase = await createClient();
@@ -631,16 +659,10 @@ export async function setFilingSettings(_prev: unknown, formData: FormData) {
   const association = associations?.[0];
   if (!association) return { error: "No association is visible to you." };
 
-  let method: "paper" | "electronic" | null =
+  const method: "paper" | "electronic" | null =
     association.information_returns_filing === "paper" || association.information_returns_filing === "electronic"
       ? association.information_returns_filing
       : null;
-  if (formData.has("information_returns_filing")) {
-    const raw = String(formData.get("information_returns_filing") ?? "").trim();
-    if (raw === "paper" || raw === "electronic") method = raw;
-    else if (raw === "" || raw === "unknown" || raw === "not_sure") method = null;
-    else return { error: "Choose on paper, electronically, or not sure yet." };
-  }
   const fileNumber = formData.has("il_sos_file_number")
     ? String(formData.get("il_sos_file_number") ?? "").trim() || null
     : ((association.il_sos_file_number as string | null) ?? null);

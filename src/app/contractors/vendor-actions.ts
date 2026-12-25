@@ -57,7 +57,6 @@ function vendorFields(formData: FormData) {
   if (!name) return { error: "Add the company or person's name." };
 
   const trades = [...new Set(formData.getAll("trades").map(String).filter(isTradeSlug))];
-  if (trades.length === 0) return { error: "Pick at least one kind of work they do." };
 
   const phone = optionalText(formData, "phone");
   const email = optionalText(formData, "email");
@@ -65,8 +64,6 @@ function vendorFields(formData: FormData) {
   if (email && !isSingleMailbox(email)) return { error: "Check the email address: it should look like name@company.com." };
   let website = optionalText(formData, "website_url");
   if (website && !/^https?:\/\//i.test(website)) website = `https://${website}`;
-  // Google- and web-saved contractors may have only a website.
-  if (!phone && !email && !website) return { error: "Add a phone number, email or website so you can reach them." };
 
   const status = String(formData.get("status") ?? "okay");
   if (!(STATUSES as readonly string[]).includes(status)) return { error: "Choose a valid status." };
@@ -86,12 +83,6 @@ function vendorFields(formData: FormData) {
     return { error: "Enter only the last four digits of their tax ID." };
   }
 
-  const ratingRaw = optionalText(formData, "board_rating");
-  const boardRating = ratingRaw === null ? null : Number(ratingRaw);
-  if (boardRating !== null && !(Number.isInteger(boardRating) && boardRating >= 1 && boardRating <= 5)) {
-    return { error: "The board's rating is 1 to 5 stars." };
-  }
-
   const otherEmail = optionalText(formData, "other_contact_email", 200);
   if (otherEmail && !isSingleMailbox(otherEmail)) return { error: "Check the other contact's email address." };
 
@@ -102,7 +93,7 @@ function vendorFields(formData: FormData) {
       name,
       trades,
       // The legacy free-text column keeps being written for old readers.
-      trade: trades.map(tradeLabel).join(", "),
+      trade: trades.map(tradeLabel).join(", ") || null,
       phone,
       email,
       website_url: website,
@@ -110,7 +101,6 @@ function vendorFields(formData: FormData) {
       address: optionalText(formData, "address"),
       status,
       do_not_use_reason: status === "do_not_use" ? doNotUseReason : null,
-      board_rating: boardRating,
       entity_type: entityType,
       license_number: optionalText(formData, "license_number"),
       license_expires_on: optionalText(formData, "license_expires_on"),

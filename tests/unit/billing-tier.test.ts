@@ -15,7 +15,12 @@ describe("tier changes at renewal", () => {
   it("says nothing while the unit count still fits the plan, or the plan is unknown", () => {
     expect(tierChangeNeeded(facts({ unitCount: 5 }), NOW)).toBeNull();
     expect(tierChangeNeeded(facts({ planKey: null }), NOW)).toBeNull();
-    expect(tierChangeNeeded(facts({ unitCount: 40 }), NOW)).toBeNull(); // above the largest tier: a person handles it
+  });
+
+  it("above 20 units, gives the largest plan's price with the extra units in it", () => {
+    const n = tierChangeNeeded(facts({ unitCount: 25 }), NOW);
+    expect(n?.toPlan).toBe("association");
+    expect(n?.detail).toContain("$715 a year");
   });
 
   it("notices a yearly plan for its next renewal, in words, with both prices", () => {

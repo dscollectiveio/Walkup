@@ -20,7 +20,6 @@ export interface VendorRecord {
   address: string | null;
   status: string;
   do_not_use_reason: string | null;
-  board_rating: number | null;
   entity_type: string | null;
   license_number: string | null;
   license_expires_on: string | null;
@@ -63,9 +62,9 @@ const labelClass = "block text-[12px] font-medium text-ink";
 const checkRow = "flex min-h-[44px] cursor-pointer items-center gap-2 text-[13px] text-ink";
 
 /**
- * Add or edit a contractor (repairs-spec §10.3). Only three things are
- * required: a name, at least one kind of work, and a phone, email or
- * website, so saving "the plumber Sarah recommended" takes seconds.
+ * Add or edit a contractor (repairs-spec §10.3). Only a name is required, so
+ * saving "the plumber Sarah recommended" takes seconds and nobody invents a
+ * phone number.
  * Everything else waits under "More details."
  */
 export function VendorForm({
@@ -100,7 +99,7 @@ export function VendorForm({
   return (
     <form action={action} className="space-y-4 rounded-xl border border-line bg-paper p-4 sm:p-5">
       {vendor ? <input type="hidden" name="vendor_id" value={vendor.id} /> : null}
-      {!vendor ? <p className="text-[12px] text-mute">Just a name and a way to reach them is enough to start.</p> : null}
+      {!vendor ? <p className="text-[12px] text-mute">Just a name is enough to start. Add the rest when you have it.</p> : null}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
@@ -151,7 +150,6 @@ export function VendorForm({
             Website
           </label>
           <input id={id("website")} name="website_url" defaultValue={vendor?.website_url ?? ""} className={inputClass} />
-          <p className="mt-1 text-[12px] text-mute">A phone number, email or website is enough to save them.</p>
         </div>
 
         <div>
@@ -265,19 +263,6 @@ export function VendorForm({
             />
           </div>
           <div>
-            <label htmlFor={id("rating")} className={labelClass}>
-              Your building&rsquo;s rating
-            </label>
-            <select id={id("rating")} name="board_rating" defaultValue={vendor?.board_rating ?? ""} className={inputClass}>
-              <option value="">Not rated</option>
-              {[5, 4, 3, 2, 1].map((n) => (
-                <option key={n} value={n}>
-                  {n} of 5
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
             <label htmlFor={id("entity")} className={labelClass}>
               Business type <span className="font-normal text-mute-soft">from their W-9</span>
             </label>
@@ -325,7 +310,7 @@ export function VendorForm({
                 }}
                 className="h-5 w-5"
               />
-              W-9 on file
+              We have their W-9
             </label>
             {w9 ? (
               <div className="grid gap-3 pl-7 sm:grid-cols-2">
@@ -349,7 +334,7 @@ export function VendorForm({
                     defaultValue={vendor?.tin_last4 ?? ""}
                     className={`figures ${inputClass}`}
                   />
-                  <p className="mt-1 text-[12px] text-mute-soft">Never the full number. File the W-9 itself in Documents.</p>
+                  <p className="mt-1 text-[12px] text-mute-soft">Never the full number. Uploading the W-9 on their page ticks this for you.</p>
                 </div>
               </div>
             ) : null}

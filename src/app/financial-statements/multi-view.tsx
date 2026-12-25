@@ -8,6 +8,7 @@ import { PeriodPicker } from "./period-picker";
 import { ReportActions } from "./report-actions";
 import { MultiStatementTable } from "./multi-table";
 import { buildReport, loadView } from "./report";
+import { StartingBalanceNote } from "./starting-balance-note";
 import { statementHref, type FiscalYear } from "./periods";
 
 /**
@@ -68,6 +69,8 @@ export async function MultiPeriodView({
           and budget pages.
         </p>
       </div>
+
+      {periods.some((p) => p.startingBalanceOpen) ? <StartingBalanceNote /> : null}
 
       {unposted > 0 ? (
         <p className="border-l-[3px] border-warning bg-warning-tint px-3 py-2 text-[13px] text-warning-text">

@@ -5,6 +5,7 @@ import { createClient, getUser } from "@/lib/supabase/server";
 import { SUPPORT_EMAIL } from "@/lib/site-config";
 import { digestsFor, minutesLeft, normalizeCode } from "@/lib/security/recovery-codes";
 import { safeNext } from "@/lib/security/safe-next";
+import { forgetDevices, rememberDevice } from "@/lib/security/trusted-device";
 
 export async function verifyChallenge(_prev: unknown, formData: FormData) {
   const factorId = String(formData.get("factorId") ?? "");
@@ -32,6 +33,8 @@ export async function verifyChallenge(_prev: unknown, formData: FormData) {
   if (verifyError) {
     return { error: "That code wasn't accepted." };
   }
+
+  if (formData.get("remember") === "on") await rememberDevice(supabase);
 
   redirect(safeNext(String(formData.get("next") ?? "")));
 }
@@ -83,5 +86,6 @@ export async function redeemRecoveryCode(_prev: unknown, formData: FormData) {
 
   // Any other signed-in device may be the one that was lost: end those sessions.
   await supabase.auth.signOut({ scope: "others" });
+  await forgetDevices(supabase);
   redirect("/account/mfa");
 }

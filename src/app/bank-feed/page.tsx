@@ -5,7 +5,8 @@ import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { Card, Empty, Restricted } from "@/components/ui";
 import { BoardOnly, viewerIsOwnerOnly } from "@/components/board-only";
-import { ConnectBankButton } from "./connect-bank-button";
+import { shortDate } from "@/lib/dates";
+import { AREA_START_BUTTON } from "@/components/setup/area-start";
 import { TransactionsHelp } from "./transactions-help";
 import { type Pickers, type TransactionRecord } from "./transaction-row";
 import {
@@ -37,6 +38,9 @@ import {
   type PayeeHistoryRow,
   type Recommendation,
 } from "@/lib/plaid/recommend";
+import { matchTransfers, type TransferCandidate } from "@/lib/plaid/transfer-match";
+import { loadStartingBalances } from "@/lib/books/starting-balance";
+import { StartingBalanceQuestion } from "./starting-balance";
 import { claimAutoSync, releaseAutoSync } from "@/lib/plaid/auto-sync-claim";
 import { syncOneConnection } from "@/lib/plaid/sync";
 import { plaidErrorLog } from "@/lib/plaid";
@@ -84,6 +88,9 @@ const STALE_SYNC_MS = 12 * 60 * 60 * 1000;
  */
 const autoSyncStartedAt = new Map<string, number>();
 const AUTO_SYNC_COOLDOWN_MS = 10 * 60 * 1000;
+
+/** Matches nothing: a signed-in person with no building yet. */
+const NO_BUILDING = "00000000-0000-0000-0000-000000000000";
 
 const TRANSACTION_COLUMNS =
   "id, posted_on, description, amount, pending, raw_category, original_description, note, posting_kind, account_id, matched_unit_id, vendor_id, journal_entry_id, excluded_at, removed_at, rule_id, bank_connection_id";
@@ -378,6 +385,8 @@ export default async function BankFeedPage({
     { data: cardRows },
     { data: bankAccountRows },
     { data: nicknameRows },
+    { data: moveRows },
+    { data: ownerRows },
   ] = await Promise.all([
     associationId
       ? supabase.rpc("has_role_in", {
@@ -409,7 +418,7 @@ export default async function BankFeedPage({
     supabase
       .from("bank_connections")
       .select(
-        "id, association_id, institution_name, status, last_synced_at, sync_cursor, cash_account_id, fund_id",
+        "id, association_id, institution_name, status, last_synced_at, history_complete_at, sync_cursor, cash_account_id, fund_id, balance_refresh_at",
       )
       .order("created_at", { ascending: false }),
     // Dues recorded by hand lately ("Record a payment"): a deposit that
@@ -440,11 +449,29 @@ export default async function BankFeedPage({
     // Every connected bank account, for the "which account" filter.
     supabase
       .from("bank_account_balances")
-      .select("plaid_account_id, name, mask")
+      .select("bank_connection_id, plaid_account_id, name, mask, account_type")
       .order("name"),
     supabase
       .from("bank_account_nicknames")
       .select("bank_connection_id, plaid_account_id, nickname"),
+    // Everything still to sort, whatever the filters say: the other half of a transfer may not be on screen.
+    supabase
+      .from("bank_transactions")
+      .select("id, posted_on, description, amount, raw_category, plaid_account_id, bank_connection_id")
+      .eq("association_id", associationId ?? NO_BUILDING)
+      .is("posting_kind", null)
+      .is("journal_entry_id", null)
+      .is("removed_at", null)
+      .is("excluded_at", null)
+      .eq("pending", false)
+      .not("plaid_account_id", "is", null)
+      .order("posted_on", { ascending: false })
+      .limit(1000),
+    supabase
+      .from("unit_owners")
+      .select("unit_id, person:persons(full_name)")
+      .eq("association_id", associationId ?? NO_BUILDING)
+      .or(`effective_to.is.null,effective_to.gt.${ymd(now)}`),
   ]);
   const isAdmin = isBoardAdminRes === true;
   // Categorizing and posting are also the Treasurer's duty (0076); connecting and syncing stay with admins.
@@ -517,7 +544,9 @@ export default async function BankFeedPage({
       ? active.filter(
           (c) =>
             c.status === "active" &&
+            // A bank still sending its first history is asked again without the 12-hour wait.
             (!c.last_synced_at ||
+              !c.history_complete_at ||
               now.getTime() - new Date(c.last_synced_at).getTime() >
                 STALE_SYNC_MS) &&
             now.getTime() - (autoSyncStartedAt.get(c.id) ?? 0) >
@@ -628,6 +657,45 @@ export default async function BankFeedPage({
     Boolean(q) || range !== "all" || Boolean(account) || Boolean(bank);
   const rulePatternById = new Map((rules ?? []).map((r) => [r.id, r.pattern]));
 
+  // Both halves of a move between checking and savings accounts that are linked to the books.
+  const cashAccountKeys = new Map(
+    (bankAccountRows ?? [])
+      .filter((a) => a.account_type === "depository" && cashAccountByConnection.get(a.bank_connection_id as string))
+      .map((a) => [
+        `${a.bank_connection_id}:${a.plaid_account_id}`,
+        `${nicknameByAccount.get(a.plaid_account_id as string) ?? a.name}${a.mask ? ` ••${a.mask}` : ""}`,
+      ]),
+  );
+  const accountKey = (t: TransferCandidate) => `${t.bank_connection_id}:${t.plaid_account_id}`;
+  const movable = ((moveRows ?? []) as TransferCandidate[]).filter((t) => cashAccountKeys.has(accountKey(t)));
+  const movableById = new Map(movable.map((t) => [t.id, t]));
+  const pairByRow = new Map(matchTransfers(movable).flatMap((p) => [[p.outId, p] as const, [p.inId, p] as const]));
+  const pairSuggestion = (id: string, today: string): SuggestedTransaction["suggestion"] => {
+    const pair = pairByRow.get(id)!;
+    const out = pair.outId === id;
+    const other = movableById.get(out ? pair.inId : pair.outId)!;
+    const mine = cashAccountByConnection.get(movableById.get(id)!.bank_connection_id);
+    const theirs = cashAccountByConnection.get(other.bank_connection_id) ?? null;
+    return {
+      // Two bank accounts that share one cash account in the books: nothing moved there.
+      kind: mine === theirs ? "excluded" : "transfer",
+      accountId: mine === theirs ? null : theirs,
+      unitId: null,
+      label: `Moved ${out ? "to" : "from"} ${cashAccountKeys.get(accountKey(other))}`,
+      reason: `matches the ${out ? "deposit" : "withdrawal"} there on ${shortDate(other.posted_on, today)}`,
+      needsPick: false,
+      trusted: false,
+      source: "pair",
+    };
+  };
+  const owners = ((ownerRows ?? []) as unknown as { unit_id: string; person: { full_name: string } | null }[]).flatMap((o) =>
+    o.person ? [{ unitId: o.unit_id, name: o.person.full_name }] : [],
+  );
+  const startingBalances = associationId && canEdit ? await loadStartingBalances(supabase, associationId) : [];
+  // Asked once the bank has sent everything; a bank that needs a sign-in may never finish, so it is asked anyway.
+  const historyComing = active.some((c) => c.status === "active" && !c.history_complete_at);
+  const startingQuestions = startingBalances.filter((s) => s.confirmed || !historyComing);
+
   // A deposit matched to a Stripe payout is posted only through "Confirm Stripe payout" above, which records
   // each unit's dues and the fee; categorizing it here as one lump would credit no unit.
   const stripeDepositIds = new Set(stripePayouts.flatMap((p) => (p.deposit ? [p.deposit.id] : [])));
@@ -650,11 +718,20 @@ export default async function BankFeedPage({
           typicalCents,
           rulePattern,
         };
+      if (pairByRow.has(t.id))
+        return {
+          ...t,
+          source_account_id,
+          typicalCents,
+          rulePattern,
+          pair: pairByRow.get(t.id),
+          suggestion: pairSuggestion(t.id, ymd(now)),
+        };
       const r = recommend(
         t,
         history,
         { expense: expenseSuggestable, income: incomeSuggestable },
-        { manualPayments, cardPayableId: pickers.cardPayableId },
+        { manualPayments, cardPayableId: pickers.cardPayableId, owners },
       );
       return {
         ...t,
@@ -718,8 +795,8 @@ export default async function BankFeedPage({
       {active.length === 0 ? (
         <Card
           navy
-          title="Connect a bank account"
-          hint="Transactions flow in automatically; you categorize them and they post to the books."
+          title="Set up your bank"
+          hint="See what came in and what went out, without typing any of it. You sort each transaction once and it goes in the books."
         >
           <div className="mb-4 space-y-2 text-[13px] leading-relaxed text-mute">
             <p>
@@ -756,7 +833,9 @@ export default async function BankFeedPage({
             </p>
           </div>
           {isAdmin ? (
-            <ConnectBankButton />
+            <Link href="/setup/bank" className={AREA_START_BUTTON}>
+              Connect your bank
+            </Link>
           ) : (
             <p className="text-[13px] font-medium text-ink">
               A board admin connects the bank account.
@@ -798,6 +877,18 @@ export default async function BankFeedPage({
             )}
           />
         </Suspense>
+      ) : null}
+
+      {startingQuestions.length > 0 ? (
+        <section id="starting-balance" className="scroll-mt-20">
+          <Card title="Starting balance" hint={startingQuestions.every((s) => s.confirmed) ? undefined : "What your bank held when your books began, so the cash in your books matches your bank."}>
+            <div className="space-y-4">
+              {startingQuestions.map((s) => (
+                <StartingBalanceQuestion key={`${s.cashAccountId}:${s.confirmed}`} item={s} canConfirm={isAdmin} />
+              ))}
+            </div>
+          </Card>
+        </section>
       ) : null}
 
       {counts.all > 0 || active.length > 0 ? (

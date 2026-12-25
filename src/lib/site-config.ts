@@ -170,8 +170,8 @@ export const FAQ: { group: FaqGroup; q: string; a: string; links?: FaqLink[] }[]
   {
     group: "About Walkup",
     q: "We have more than 20 units. Can we use Walkup?",
-    a: `Walkup is built for 2 to 20 units today. Email ${SALES_EMAIL} and we'll talk through whether it fits.`,
-    links: [{ label: "Email us", href: `mailto:${SALES_EMAIL}?subject=${encodeURIComponent("Walkup for more than 20 units")}` }],
+    a: "Yes. Walkup is designed around small, self-managed buildings, but any size can use it. The Association plan covers up to 20 units for $59 a month, then it's $2.50 a month for each unit above 20. A building with 25 units pays $71.50 a month.",
+    links: [{ label: "See Pricing", href: "/#pricing" }],
   },
   {
     group: "Data and security",
@@ -199,8 +199,8 @@ export const SHARE_DESCRIPTION =
   "Walkup is software for self-managed Illinois condo associations. Dues, books, budget and taxes in one place. Free during early access.";
 export const SITE_TAGLINE = "Run your condo association in 15 minutes a month.";
 
-/** US states and DC for the "notify me" waitlist. Illinois is left out: it's live. */
-export const WAITLIST_STATES: { code: string; name: string }[] = [
+/** US states and DC other than Illinois (Illinois is the home market). Used by the insurance market check. */
+export const OTHER_STATES: { code: string; name: string }[] = [
   ["AL", "Alabama"], ["AK", "Alaska"], ["AZ", "Arizona"], ["AR", "Arkansas"], ["CA", "California"], ["CO", "Colorado"],
   ["CT", "Connecticut"], ["DE", "Delaware"], ["DC", "District of Columbia"], ["FL", "Florida"], ["GA", "Georgia"],
   ["HI", "Hawaii"], ["ID", "Idaho"], ["IN", "Indiana"], ["IA", "Iowa"], ["KS", "Kansas"], ["KY", "Kentucky"],

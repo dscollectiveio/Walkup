@@ -21,7 +21,7 @@ const rpc = vi.fn(async (name: string) => {
 });
 function builder() {
   const chain: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "neq", "update", "limit", "order"]) chain[m] = () => chain;
+  for (const m of ["select", "eq", "neq", "update", "limit", "order", "is"]) chain[m] = () => chain;
   chain.then = (resolve: (v: unknown) => unknown) =>
     Promise.resolve({ data: [{ id: "assoc-1" }], count: 0, error: null }).then(resolve);
   return chain;
@@ -30,7 +30,11 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     rpc,
     from: () => builder(),
-    auth: { getUser: async () => ({ data: { user: { id: "11111111-1111-1111-1111-111111111111" } } }) },
+    auth: {
+      // A code entered just now, which connecting a bank asks for (1.016).
+      getClaims: async () => ({ data: { claims: { amr: [{ method: "totp", timestamp: Math.floor(Date.now() / 1000) }] } } }),
+      getUser: async () => ({ data: { user: { id: "11111111-1111-1111-1111-111111111111" } } }),
+    },
   }),
 }));
 

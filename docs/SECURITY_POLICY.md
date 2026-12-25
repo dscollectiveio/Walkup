@@ -60,8 +60,13 @@ responsibilities below:
   compromised end-user session, as opposed to a compromised infrastructure
   credential, can reach.
 - **Consumer MFA:** every Walkup user (not just board_admin) must complete
-  TOTP-based MFA before reaching any page, including the Plaid-connect flow
-  — `docs/DECISIONS.md` #26. Enforced twice: `src/proxy.ts` redirects a
+  TOTP-based MFA before reaching any building's money, bank details,
+  documents or people, and before the Plaid-connect flow
+  (`docs/DECISIONS.md` #26, changed by #63 and migration `0118`). Before MFA a
+  new account can open only the made-up sample building and the setup of its
+  own empty building (address and unit names, through `setup_window()`), which
+  closes once there is a bank, a transaction, a journal entry or a second
+  person with a login. Enforced twice: `src/proxy.ts` redirects a
   session that hasn't cleared MFA before it can render anything, and
   migration `0025_mfa_enforcement.sql` makes AAL2 a real database
   requirement via `session_is_aal2()`, so the same access is refused even
@@ -91,18 +96,23 @@ Added 2026-10-20 (`docs/DECISIONS.md` #46, migration `0078`).
   invite, and extending accountant access require an authenticator code entered
   within the last 15 minutes. Otherwise the action refuses and points to
   `/confirm-sign-in`.
+  Connecting a bank needs the same fresh code (0118).
+- **Remembered devices (0118).** A person may skip the code on one browser for 30
+  days. The browser holds a random token in an httpOnly cookie; the database
+  keeps only its SHA-256 and decides in `session_is_aal2()`. It ends on expiry,
+  "Forget all devices", or any change of password or authenticator. It never
+  counts as a fresh code and never opens the platform admin pages.
 - **Limits.** The fresh sign-in rule is enforced in the application, not in the
   database. Browser prefetch counts as activity. A recovery code replaces the
   second factor, so codes must be stored as carefully as a password.
 
 ### 4a. Periodic access reviews
 
-Every 90 days a board admin reviews who holds access to their association
-and records it on the Building page ("Access review"). Recording a review
-(`record_access_review()`, migration 0037) writes an append-only row with a
-snapshot of every active grant that day — evidence of the review, not a
-claim that one happened — and first runs the automated deprovisioning in
-§4b. The home page reminds a board admin when a review is due or overdue.
+A board admin can see everyone with access, and the log of every change to it,
+at any time on People & Access. The 90-day in-app review was removed on
+2026-12-24 (DECISIONS #68, approved by Doug); reviews recorded before then stay
+in the append-only `access_reviews` table and are shown on the Building page.
+What the review used to trigger, the clean-up in §4b, runs every day on its own.
 
 Infrastructure access (GitHub, Vercel, Supabase, Plaid, Google/Anthropic)
 is reviewed on this policy's own 6-month cadence: confirm no account other
@@ -123,11 +133,11 @@ data, and it is automated (`deprovision_stale_access()`, 0037):
   ownership record's end date passes) and that person owns no other unit,
   their owner access is revoked automatically. Owners who have not yet been
   assigned a unit are left alone — that access is pending, not stale.
-- **Time-boxed access.** Accountant grants expire after 90 days by default;
+- **Time-boxed access.** Accountant and property manager grants expire after 90
+  days; helpers who can only view (attorney, observer) have no end date (0119);
   access checks refuse an expired grant immediately (`has_role_in`, 0025),
   and the revocation is then recorded as an event.
-- **When it runs.** Daily, from the scheduled bank-sync job, and at the
-  start of every recorded access review. Revocations by the system carry no
+- **When it runs.** Daily, from the scheduled bank-sync job. Revocations by the system carry no
   `revoked_by`, which is how the audit log tells them apart from a person's.
 - **Manual removal** of any role is immediate from the People section.
 
@@ -184,16 +194,16 @@ Ongoing, not one-time:
   cannot read or write a table, and a unit test fails if any other file imports
   it or reads `SUPABASE_SERVICE_ROLE_KEY`. The Plaid webhook calls one
   function (`flag_bank_item_for_attention`, 0058). The only functions callable
-  by `anon` are `join_state_waitlist` (#34) and the two unsubscribe functions
-  (`email_preference_for_token`, `email_unsubscribe`, behind a 48-byte token);
-  the lint test in `tests/db/migrations.test.ts` lists all three.
+  by `anon` are the two unsubscribe functions (`email_preference_for_token`,
+  `email_unsubscribe`, behind a 48-byte token); `join_state_waitlist` (#34) was
+  dropped by 0111 (#59). The lint test in `tests/db/migrations.test.ts` lists both.
 - **Spreadsheet import** (#39, migration 0056). A board admin's upload is read
   server-side with caps (5 MB, 5,000 rows, 40 columns, 2,000 characters a
   cell, and a zip central-directory check before unpacking), formulas are never
   evaluated. Only the columns the board maps are kept. If the board
   asks for help matching columns, the model sees only column names and a
   character mask of a few sample cells, never the values. The file is removed
-  once its rows are staged unless the board keeps a copy.
+  once its rows are staged; there is no option to keep it (0113 change set, #60).
 - **Owner portal** (#38, migration 0054). Everything an owner reads that is not
   already under row-level security comes through a `SECURITY DEFINER` function
   that returns nothing to anyone but the unit's owner or a financial reader;
@@ -493,5 +503,5 @@ the MFA in §4c.
 | Automated deprovisioning | Done — §4b |
 | Zero-trust access architecture | Written statement, §10 |
 | Data deletion and retention policy | Done — §9 |
-| Robust MFA on the consumer app | In place since 0025 (TOTP, enforced in the database) |
+| Robust MFA on the consumer app | In place since 0025, changed by 0118 (TOTP, enforced in the database; remembered devices for 30 days) |
 | Robust MFA on internal systems | Passkeys on every account; SMS removal pending (§8) |

@@ -78,12 +78,14 @@ function tileValue(def: FieldDef, row: Record<string, unknown>): string | null {
  */
 async function switchingItems(
   supabase: Supabase,
-  policy: { id: string; coverage: string; carrier_name: string; effective_from: string; status: string; agentContactId: string | null; acceptedQuoteId: string },
+  policy: { id: string; coverage: string; carrier_name: string; effective_from: string | null; status: string; agentContactId: string | null; acceptedQuoteId: string },
   oldPolicyId: string | null,
   hasPremiumBill: boolean,
   todayIso: string,
 ): Promise<ChecklistItem[]> {
-  const inWindow = policy.status === "upcoming" || (policy.status === "active" && todayIso <= addDays(policy.effective_from, 30));
+  const startsOn = policy.effective_from;
+  if (!startsOn) return [];
+  const inWindow = policy.status === "upcoming" || (policy.status === "active" && todayIso <= addDays(startsOn, 30));
   if (!inWindow) return [];
   const [accepted, others, old, summary] = await Promise.all([
     supabase.from("insurance_quotes").select("id, contact_id").eq("id", policy.acceptedQuoteId).maybeSingle(),
@@ -93,7 +95,7 @@ async function switchingItems(
       .eq("coverage", policy.coverage)
       .eq("was_selected", false)
       .neq("id", policy.acceptedQuoteId)
-      .gte("quoted_on", addDays(policy.effective_from, -180)),
+      .gte("quoted_on", addDays(startsOn, -180)),
     oldPolicyId
       ? supabase.from("insurance_policies").select("id, carrier_name, agent_contact_id").eq("id", oldPolicyId).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -110,7 +112,7 @@ async function switchingItems(
   const name = new Map(((contactRows ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name]));
   const contact = (id: string | null | undefined) => (id && name.has(id) ? { id, name: name.get(id) as string } : null);
   return switchingChecklist({
-    newPolicy: { id: policy.id, carrier: policy.carrier_name, effectiveFrom: policy.effective_from, contact: contact(newContactId) },
+    newPolicy: { id: policy.id, carrier: policy.carrier_name, effectiveFrom: startsOn, contact: contact(newContactId) },
     oldPolicy: oldRow
       ? { id: oldRow.id, carrier: oldRow.carrier_name, contact: contact(oldRow.agent_contact_id), sameAgency: !!oldRow.agent_contact_id && oldRow.agent_contact_id === newContactId }
       : null,
@@ -229,7 +231,7 @@ export default async function PolicyPage({
   const writing = sp.saved === "1" && !summaryText && !summaryError && aiOn;
   const groups = ["basics", "agent", ...sections] as string[];
   const historyRows = (history.data ?? []) as unknown as YearRow[];
-  const replacedRows = (replaces.data ?? []) as { id: string; carrier_name: string; effective_from: string }[];
+  const replacedRows = (replaces.data ?? []) as { id: string; carrier_name: string; effective_from: string | null }[];
 
   // §9.10a / §10.5: a policy started from a chosen quote.
   const acceptedQuoteId = rowText(policy, "accepted_quote_id");
@@ -259,7 +261,7 @@ export default async function PolicyPage({
         <div className="min-w-0">
           <h1 className="text-[20px] font-bold tracking-tight text-ink">{policy.carrier_name}</h1>
           <p className="mt-1 text-mute">
-            {[coverageLabel(policy.coverage), number ? `Policy ${number}` : null, periodLabel(policy.effective_from, policy.effective_to)]
+            {[policy.coverage_stated === false ? "Kind not added yet" : coverageLabel(policy.coverage), number ? `Policy ${number}` : null, periodLabel(policy.effective_from, policy.effective_to)]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -378,8 +380,14 @@ export default async function PolicyPage({
       <Card navy title="Premium and bill">
         <div className="space-y-3 text-[13px]">
           <div>
-            <span className="figures text-[22px] text-ink">{formatMoney(policy.annual_premium)}</span>
-            <span className="ml-2 text-mute">a year</span>
+            {policy.annual_premium ? (
+              <>
+                <span className="figures text-[22px] text-ink">{formatMoney(policy.annual_premium)}</span>
+                <span className="ml-2 text-mute">a year</span>
+              </>
+            ) : (
+              <span className="text-mute">Premium not added yet</span>
+            )}
             {rowText(policy, "payment_schedule") && rowText(policy, "payment_schedule") !== "unknown" ? (
               <span className="ml-2 text-mute">· paid {optionLabel(PAYMENT_SCHEDULES, rowText(policy, "payment_schedule") as string).toLowerCase()}</span>
             ) : null}
@@ -396,7 +404,7 @@ export default async function PolicyPage({
             </p>
           ) : billRow && successorId ? (
             <p className="text-mute">Last bill paid. The renewal&rsquo;s bill takes over.</p>
-          ) : canEdit && policy.status !== "archived" ? (
+          ) : canEdit && policy.status !== "archived" && policy.annual_premium && policy.effective_from ? (
             <TrackPremium
               policyId={id}
               categories={accountList}
@@ -456,7 +464,7 @@ export default async function PolicyPage({
             <p key={r.id} className="text-[13px]">
               Replaces{" "}
               <Link href={`/insurance/policies/${r.id}`} className="inline-block py-2 underline underline-offset-2 sm:py-0">
-                {r.carrier_name}, from {longDate(r.effective_from)}
+                {r.carrier_name}{r.effective_from ? `, from ${longDate(r.effective_from)}` : ""}
               </Link>
               .
             </p>

@@ -79,7 +79,7 @@ export default async function ImportStartPage() {
       {isAdmin ? (
         <>
           <StartCards />
-          <p className="text-[13px] text-mute">Suggested order: units and owners, contractors, opening balances, then transactions.</p>
+          <p className="text-[13px] text-mute">Suggested order: units and owners, then past transactions. The rest can wait.</p>
         </>
       ) : (
         <p className="border-l-[3px] border-neutral bg-neutral-tint px-4 py-3 text-[13px] text-neutral-text">

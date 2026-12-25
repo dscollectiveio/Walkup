@@ -48,7 +48,7 @@ export function fieldErrorText(def: FieldDef, raw: string): string {
 }
 
 const REQUIRED: Record<FieldMode, string[]> = {
-  policy: ["policy_type", "carrier_name", "effective_on", "expires_on", "annual_premium"],
+  policy: ["policy_type", "carrier_name", "expires_on"],
   quote: ["policy_type", "carrier_name", "annual_premium"],
 };
 

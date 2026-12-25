@@ -1,8 +1,10 @@
 "use client";
 
+import { keepForm } from "@/lib/keep-form";
 import { CARD_HEADER, SECTION_HEADER } from "./section-header";
 import Link from "next/link";
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { AddressField } from "@/components/auth/address-field";
 import { HEADER_BUTTON } from "@/components/ui";
 import { ImportUploader } from "@/app/insurance/components/insurance-uploader";
 import { saveAssociationSummary } from "./actions";
@@ -44,7 +46,7 @@ export interface MasterPolicy {
   id: string;
   carrier: string;
   policyNumber: string | null;
-  starts: string;
+  starts: string | null;
   renews: string;
   buildingLimit: string | null;
   valuation: string | null;
@@ -126,6 +128,7 @@ export function AssociationSummary({
   tax,
   canEditProfile,
   canEditFacts,
+  editField = null,
 }: {
   profile: AssociationProfile;
   facts: SummaryFacts;
@@ -137,8 +140,20 @@ export function AssociationSummary({
   tax: TaxSummary;
   canEditProfile: boolean;
   canEditFacts: boolean;
+  /** Opens the card already editing this box (a link from setup). */
+  editField?: string | null;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(editField !== null);
+  useEffect(() => {
+    if (!editField) return;
+    // After the router's own scroll to the top of the page.
+    const t = setTimeout(() => {
+      const box = document.getElementById(editField);
+      box?.scrollIntoView({ block: "center" });
+      box?.focus({ preventScroll: true });
+    }, 100);
+    return () => clearTimeout(t);
+  }, [editField]);
   const [state, action, pending] = useActionState(saveAssociationSummary, null);
 
   // Close only on a *new* successful submission (see add-unit-form.tsx).
@@ -166,13 +181,13 @@ export function AssociationSummary({
         if (el) el.value = v;
       };
       set("replacement_cost_estimate", master.buildingLimit ?? "");
-      set("replacement_cost_as_of", master.starts);
+      if (master.starts) set("replacement_cost_as_of", master.starts);
       set("replacement_cost_source", "insurer_valuation");
       document.getElementById("replacement_cost_estimate")?.focus();
     };
     requestAnimationFrame(() => requestAnimationFrame(fill));
   };
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(editField !== null);
   const [uploading, setUploading] = useState(false);
   const [photo, setPhoto] = useState<"loading" | "ok" | "none">("loading");
   /** "More info": opens the full details and brings the Building section into view. */
@@ -206,7 +221,12 @@ export function AssociationSummary({
         {editing && editable ? <label htmlFor={id}>{label}</label> : label}
       </dt>
       {editing && editable ? (
-        <dd className="mt-1">{input}</dd>
+        <dd className="mt-1">
+          {input}
+          {state && "error" in state && state.field === id ? (
+            <p role="alert" className="mt-1 text-[12px] text-bad-text">{state.error}</p>
+          ) : null}
+        </dd>
       ) : (
         <dd className="flex min-h-[28px] items-center justify-between gap-2">
           <span
@@ -349,7 +369,7 @@ export function AssociationSummary({
         </div>
       </header>
       <div className="px-5 py-4">
-        <form action={action} className="space-y-5">
+        <form onSubmit={keepForm(action)} className="space-y-5">
           {editing && P ? (
             <input type="hidden" name="_profile" value="1" />
           ) : null}
@@ -455,16 +475,16 @@ export function AssociationSummary({
                 <>
                   {field(
                     "display_name",
-                    "Display name",
+                    "Short name",
                     profile.display_name,
-                    text("display_name", { required: true }),
+                    text("display_name", { placeholder: "Filled from the street address" }),
                     P,
                   )}
                   {field(
                     "legal_name",
                     "Legal name",
                     profile.legal_name,
-                    text("legal_name", { required: true }),
+                    text("legal_name", { placeholder: "As on the declaration" }),
                     P,
                   )}
                   {field(
@@ -499,71 +519,27 @@ export function AssociationSummary({
                     </select>,
                     P,
                   )}
-                  {field(
-                    "capitalization_threshold",
-                    "Capitalization threshold",
-                    [
-                      money(String(profile.capitalization_threshold)),
-                      profile.capitalization_threshold_source,
-                    ]
-                      .filter(Boolean)
-                      .join(" · "),
-                    <div className="space-y-1.5">
-                      {text("capitalization_threshold", {
-                        type: "number",
-                        min: 0,
-                        step: "0.01",
-                      })}
-                      <input
-                        name="capitalization_threshold_source"
-                        aria-label="Threshold source"
-                        placeholder="Source (optional)"
-                        defaultValue={
-                          profile.capitalization_threshold_source ?? ""
-                        }
-                        className={INPUT}
-                      />
-                    </div>,
-                    P,
-                  )}
                 </>,
               )}
 
               {section(
                 "Address",
                 editing && P ? (
-                  <>
-                    {field(
-                      "street_address",
-                      "Street address",
-                      null,
-                      text("street_address", {
-                        placeholder: "2158 N. Damen Ave",
-                      }),
-                      P,
-                      true,
-                    )}
-                    {field("city", "City", null, text("city"), P)}
-                    {field("county", "County", null, text("county"), P)}
-                    {field(
-                      "state_code",
-                      "State",
-                      null,
-                      text("state_code", {
-                        required: true,
-                        maxLength: 2,
-                        placeholder: "IL",
-                      }),
-                      P,
-                    )}
-                    {field(
-                      "postal_code",
-                      "ZIP code",
-                      null,
-                      text("postal_code", { inputMode: "numeric" }),
-                      P,
-                    )}
-                  </>
+                  <div className="max-w-xl sm:col-span-2 lg:col-span-3">
+                    <AddressField
+                      required={false}
+                      defaultValue={{
+                        street: profile.street_address ?? "",
+                        city: profile.city ?? "",
+                        state: profile.state_code,
+                        postalCode: profile.postal_code ?? "",
+                        county: profile.county,
+                      }}
+                    />
+                    {state && "error" in state && state.field === "street_address" ? (
+                      <p role="alert" className="mt-1 text-[12px] text-bad-text">{state.error}</p>
+                    ) : null}
+                  </div>
                 ) : (
                   <>
                     {field("street_address", "Address", address, null, P, true)}
@@ -575,56 +551,15 @@ export function AssociationSummary({
               {section(
                 "Building",
                 <>
-                  {field(
-                    "year_built",
-                    "Year built",
-                    profile.year_built,
-                    text("year_built", {
-                      type: "number",
-                      min: 1700,
-                      max: 2100,
-                    }),
-                    P,
-                  )}
-                  {field(
-                    "stories",
-                    "Stories",
-                    profile.stories,
-                    text("stories", { type: "number", min: 1, max: 200 }),
-                    P,
-                  )}
-                  {field(
-                    "roof_replaced_year",
-                    "Roof last replaced",
-                    profile.roof_replaced_year,
-                    text("roof_replaced_year", {
-                      type: "number",
-                      min: 1700,
-                      max: 2100,
-                    }),
-                    P,
-                  )}
-                  {field(
-                    "construction_type",
-                    "Construction",
-                    CONSTRUCTION_TYPES.find(
-                      (c) => c.value === profile.construction_type,
-                    )?.label ?? null,
-                    <select
-                      id="construction_type"
-                      name="construction_type"
-                      defaultValue={profile.construction_type ?? ""}
-                      className={INPUT}
-                    >
-                      <option value="">Not sure</option>
-                      {CONSTRUCTION_TYPES.map((c) => (
-                        <option key={c.value} value={c.value}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>,
-                    P,
-                  )}
+                  {field("year_built", "Year built", profile.year_built, null, P)}
+                  {field("stories", "Stories", profile.stories, null, P)}
+                  {field("roof_replaced_year", "Roof last replaced", profile.roof_replaced_year, null, P)}
+                  {field("construction_type", "Construction", CONSTRUCTION_TYPES.find((c) => c.value === profile.construction_type)?.label ?? null, null, P)}
+                  {canEditFacts ? (
+                    <Link href="/insurance/facts" className="inline-flex min-h-[44px] items-center text-[13px] text-ink underline underline-offset-2">
+                      Change these in Insurance
+                    </Link>
+                  ) : null}
                 </>,
                 { id: "building-details" },
               )}
@@ -918,6 +853,43 @@ export function AssociationSummary({
                 </dl>
               </div>
 
+              <details className="rounded-lg border border-line bg-fill/40 p-4">
+                <summary className="cursor-pointer text-[13px] font-medium text-ink max-sm:py-2">Advanced settings</summary>
+                <p className="mt-2 text-[12px] text-mute">
+                  A purchase above this amount is tracked as something the building owns, not a normal expense. It is $2,500 unless your board chose
+                  another amount.
+                </p>
+                <dl className="mt-2 max-w-sm">
+                  {field(
+                    "capitalization_threshold",
+                    "Large purchase amount (capitalization threshold)",
+                    [
+                      money(String(profile.capitalization_threshold)),
+                      profile.capitalization_threshold_source,
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                    <div className="space-y-1.5">
+                      {text("capitalization_threshold", {
+                        type: "number",
+                        min: 0,
+                        step: "0.01",
+                      })}
+                      <input
+                        name="capitalization_threshold_source"
+                        aria-label="Threshold source"
+                        placeholder="Source (optional)"
+                        defaultValue={
+                          profile.capitalization_threshold_source ?? ""
+                        }
+                        className={INPUT}
+                      />
+                    </div>,
+                    P,
+                  )}
+                </dl>
+              </details>
+
               {!editing ? (
                 <p className="text-[12px] text-mute">
                   More building facts for the coverage check are on{" "}
@@ -939,7 +911,7 @@ export function AssociationSummary({
             </div>
           ) : null}
 
-          {state && "error" in state ? (
+          {state && "error" in state && !state.field ? (
             <p className="border-l-[3px] border-bad bg-bad-tint px-3 py-2 text-[13px] text-bad-text">
               {state.error}
             </p>

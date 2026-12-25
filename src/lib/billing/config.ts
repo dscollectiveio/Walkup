@@ -1,4 +1,4 @@
-import { PLANS, SALES_EMAIL } from "@/lib/site-config";
+import { PLANS } from "@/lib/site-config";
 
 /**
  * Walkup's own subscription (docs/specs/subscriptions-plan.md). Pure
@@ -42,18 +42,33 @@ export const PLAN_TIERS: PlanTier[] = PLANS.map((p, i) => ({
 
 export const MAX_SELF_SERVE_UNITS = 20;
 
-/** Days of free trial a new association gets. Must match the trigger in 0064_trial_14_days.sql. */
-export const TRIAL_DAYS = 14;
+/** Days of free trial a new association gets. Must match the trigger in 0118_two_step_at_bank.sql. */
+export const TRIAL_DAYS = 30;
 
 /** Days after a failed payment (or a lapse) during which everything keeps working. */
 export const GRACE_DAYS = 14;
 
-export const TOO_MANY_UNITS_MESSAGE = `Walkup's plans cover up to ${MAX_SELF_SERVE_UNITS} units. Email ${SALES_EMAIL} and we'll set you up.`;
+/** Each unit above MAX_SELF_SERVE_UNITS, in cents, on top of the largest plan (1.041). A year is 10 months' price, like the plans. */
+export const EXTRA_UNIT_CENTS: Record<BillingInterval, number> = { month: 250, year: 2500 };
 
-/** The tier for a unit count, or null above the largest tier. */
-export function tierForUnits(unitCount: number): PlanTier | null {
+export function extraUnits(unitCount: number): number {
+  return Math.max(0, Math.floor(unitCount) - MAX_SELF_SERVE_UNITS);
+}
+
+/** What a building of this size pays, in whole cents. For display: Stripe holds the real prices. */
+export function totalCents(unitCount: number, interval: BillingInterval): number {
+  return tierForUnits(unitCount)[interval] * 100 + extraUnits(unitCount) * EXTRA_UNIT_CENTS[interval];
+}
+
+/** "$59" or "$71.50". */
+export function planMoney(cents: number): string {
+  return cents % 100 === 0 ? `$${(cents / 100).toLocaleString("en-US")}` : `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
+}
+
+/** The tier for a unit count, the largest one for any size above it. */
+export function tierForUnits(unitCount: number): PlanTier {
   const n = Math.max(0, Math.floor(unitCount));
-  return PLAN_TIERS.find((t) => n >= t.minUnits && n <= t.maxUnits) ?? null;
+  return PLAN_TIERS.find((t) => n >= t.minUnits && n <= t.maxUnits) ?? PLAN_TIERS[PLAN_TIERS.length - 1];
 }
 
 export function planByKey(key: string | null | undefined): PlanTier | null {
@@ -67,6 +82,12 @@ export function priceEnvName(key: PlanKey, interval: BillingInterval): string {
 
 export function priceIdFor(key: PlanKey, interval: BillingInterval, env: NodeJS.ProcessEnv = process.env): string | null {
   const v = env[priceEnvName(key, interval)]?.trim();
+  return v && /^price_[A-Za-z0-9_]+$/.test(v) ? v : null;
+}
+
+/** The Stripe price for one unit above 20 (STRIPE_PRICE_EXTRA_UNIT_MONTH and _YEAR), or null when it is not set up. */
+export function extraUnitPriceId(interval: BillingInterval, env: NodeJS.ProcessEnv = process.env): string | null {
+  const v = env[`STRIPE_PRICE_EXTRA_UNIT_${interval.toUpperCase()}`]?.trim();
   return v && /^price_[A-Za-z0-9_]+$/.test(v) ? v : null;
 }
 

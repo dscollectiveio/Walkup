@@ -38,13 +38,13 @@ export function LateFeeRuleForm({
             </>
           ) : (
             <>
-              <span className="font-medium">No late-fee rule yet.</span>{" "}
-              <span className="text-mute">Set one and Walkup will suggest fees for you to approve.</span>
+              <span className="font-medium">Late fees are off.</span>{" "}
+              <span className="text-mute">Turn them on and Walkup will suggest fees for you to approve.</span>
             </>
           )}
         </p>
         <button type="button" onClick={() => setOpen(true)} className={btnGhost}>
-          {enabledNow ? "Change" : "Set a late-fee rule"}
+          {enabledNow ? "Change" : "Turn on late fees"}
         </button>
       </div>
     );
@@ -71,6 +71,11 @@ export function LateFeeRuleForm({
             <input id="lf-grace" name="grace_days" type="number" min="0" step="1" defaultValue={graceDays ?? 15} className={inputClass} />
           </div>
         </div>
+      ) : null}
+      {enabled ? (
+        <p className="text-[12px] text-mute">
+          Walkup has not checked these amounts against your bylaws or state law, which may limit late fees. Check both before you save.
+        </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={pending} className={btnPrimary}>

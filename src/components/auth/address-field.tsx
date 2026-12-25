@@ -19,12 +19,9 @@ interface Suggestion {
 export type AddressValue = Parts;
 
 /**
- * Street address with suggestions. Type a few characters, pick a match with
- * the mouse or arrow keys + Enter, and street / city / state / ZIP fill in
- * below — every one of them editable, because no address source is perfect.
- * The five fields are real inputs (street_address, city, state_code,
- * postal_code, county) submitted with the form; the browser's own address
- * autofill works on them too.
+ * Street address with suggestions. Pick a match with the mouse or arrow keys + Enter and the city, state and ZIP show as one
+ * line with a Change link. Type an address without picking and the boxes open, because no address source is perfect. All
+ * five values (street_address, city, state_code, postal_code, county) are submitted with the form either way.
  */
 export function AddressField({
   required = true,
@@ -43,14 +40,20 @@ export function AddressField({
   const [items, setItems] = useState<Suggestion[]>([]);
   const [active, setActive] = useState(-1);
   const [unavailable, setUnavailable] = useState(false);
-  const [filled, setFilled] = useState(Boolean(defaultValue?.street));
+  // Until an address is picked nothing shows below the street; then one line to check; or the boxes, to type or correct it.
+  const [detail, setDetail] = useState<"none" | "line" | "boxes">(
+    !defaultValue?.street ? "none" : defaultValue.city && defaultValue.state && defaultValue.postalCode ? "line" : "boxes",
+  );
   const [addr, setAddr] = useState<AddressValue>({
     street: defaultValue?.street ?? "",
     city: defaultValue?.city ?? "",
-    state: defaultValue?.state ?? "IL",
+    state: defaultValue?.state ?? "",
     postalCode: defaultValue?.postalCode ?? "",
     county: defaultValue?.county ?? null,
   });
+  // The street the city, state and ZIP belong to. Typing a different one means they need another look.
+  const matched = useRef((defaultValue?.street ?? "").trim());
+  const unmatched = () => query.trim().length >= 4 && query.trim() !== matched.current;
   const box = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
 
@@ -86,9 +89,10 @@ export function AddressField({
   }, []);
 
   const apply = (a: AddressValue) => {
+    matched.current = a.street.trim();
     setAddr(a);
     setQuery(a.street);
-    setFilled(true);
+    setDetail(a.city && a.state && a.postalCode ? "line" : "boxes");
     setOpen(false);
     setItems([]);
     onPick?.(a);
@@ -108,6 +112,12 @@ export function AddressField({
   };
 
   const onKey = (e: React.KeyboardEvent) => {
+    // Typed by hand: open the boxes rather than sending a street with no city, or with the last street's city.
+    if (e.key === "Enter" && active < 0 && detail !== "boxes" && (detail === "none" || unmatched())) {
+      e.preventDefault();
+      if (query.trim()) setDetail("boxes");
+      return;
+    }
     if (!open || items.length === 0) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -144,6 +154,10 @@ export function AddressField({
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKey}
+          onBlur={() => {
+            setOpen(false);
+            if (unmatched()) setDetail("boxes");
+          }}
           required={required}
           autoComplete="off"
           role="combobox"
@@ -178,44 +192,47 @@ export function AddressField({
           </ul>
         ) : null}
         {unavailable && visible ? (
-          <p className="mt-1.5 text-[12px] text-mute">Suggestions aren&rsquo;t available right now. Type the address in the boxes below.</p>
+          <p className="mt-1.5 text-[12px] text-mute">Suggestions aren&rsquo;t available right now. Type the street, then press Enter to add the city, state and ZIP.</p>
         ) : null}
       </div>
 
-      <div className={filled ? "grid grid-cols-6 gap-3" : "hidden"} aria-hidden={!filled}>
-        <div className="col-span-3">
-          <label htmlFor="city" className="block text-[12px] font-medium text-ink">City</label>
-          <input id="city" name="city" value={addr.city} onChange={(e) => set("city", e.target.value)} required={required} autoComplete="address-level2" className={authInput} />
+      {detail === "boxes" ? (
+        <div className="grid grid-cols-6 gap-3">
+          <div className="col-span-6 sm:col-span-3">
+            <label htmlFor="city" className="block text-[12px] font-medium text-ink">City</label>
+            <input id="city" name="city" value={addr.city} onChange={(e) => set("city", e.target.value)} required={required} autoComplete="address-level2" className={authInput} />
+          </div>
+          <div className="col-span-2 sm:col-span-1">
+            <label htmlFor="state_code" className="block text-[12px] font-medium text-ink">State</label>
+            <input id="state_code" name="state_code" value={addr.state} onChange={(e) => set("state", e.target.value.toUpperCase().slice(0, 2))} required={required} maxLength={2} autoComplete="address-level1" className={`${authInput} px-2.5 uppercase`} />
+          </div>
+          <div className="col-span-4 sm:col-span-2">
+            <label htmlFor="postal_code" className="block text-[12px] font-medium text-ink">ZIP</label>
+            <input id="postal_code" name="postal_code" value={addr.postalCode} onChange={(e) => set("postalCode", e.target.value)} required={required} inputMode="numeric" autoComplete="postal-code" className={authInput} />
+          </div>
+          <div className="col-span-6">
+            <label htmlFor="county" className="block text-[12px] font-medium text-ink">
+              County <span className="font-normal text-mute">if you know it</span>
+            </label>
+            <input id="county" name="county" value={addr.county ?? ""} onChange={(e) => set("county", e.target.value)} autoComplete="off" className={authInput} />
+          </div>
         </div>
-        <div className="col-span-1">
-          <label htmlFor="state_code" className="block text-[12px] font-medium text-ink">State</label>
-          <input id="state_code" name="state_code" value={addr.state} onChange={(e) => set("state", e.target.value.toUpperCase().slice(0, 2))} required={required} maxLength={2} autoComplete="address-level1" className={`${authInput} uppercase`} />
-        </div>
-        <div className="col-span-2">
-          <label htmlFor="postal_code" className="block text-[12px] font-medium text-ink">ZIP</label>
-          <input id="postal_code" name="postal_code" value={addr.postalCode} onChange={(e) => set("postalCode", e.target.value)} required={required} inputMode="numeric" autoComplete="postal-code" className={authInput} />
-        </div>
-        <input type="hidden" name="county" value={addr.county ?? ""} />
-      </div>
-
-      {!filled ? (
+      ) : (
         <>
-          {/* Until an address is picked the state is still submitted. */}
+          <input type="hidden" name="city" value={addr.city} />
           <input type="hidden" name="state_code" value={addr.state} />
-          <p className="text-[12px] text-mute">
-            Can&rsquo;t find it?{" "}
-            <button type="button" onClick={() => setFilled(true)} className="font-semibold text-ink underline underline-offset-2">
-              Enter the city, state and ZIP yourself
-            </button>
-            .
-          </p>
+          <input type="hidden" name="postal_code" value={addr.postalCode} />
+          <input type="hidden" name="county" value={addr.county ?? ""} />
+          {detail === "line" ? (
+            <p className="flex items-center gap-3 text-[15px] text-ink">
+              <span>{addr.city}, {addr.state} {addr.postalCode}</span>
+              <button type="button" onClick={() => setDetail("boxes")} className="inline-flex min-h-[44px] items-center text-[14px] font-semibold underline underline-offset-4 hover:no-underline">
+                Change
+              </button>
+            </p>
+          ) : null}
         </>
-      ) : addr.state && addr.state !== "IL" ? (
-        <p className="rounded-lg border border-warning-line bg-warning-tint px-3.5 py-2.5 text-[13px] text-warning-text">
-          Walkup supports Illinois associations today. You can still set up your building, but Illinois-specific tax
-          filings won&rsquo;t apply to {addr.state}.
-        </p>
-      ) : null}
+      )}
     </div>
   );
 }

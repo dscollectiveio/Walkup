@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { safeNext } from "@/lib/security/safe-next";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { BackToSignIn } from "@/components/auth/back-to-sign-in";
 import { MfaSetupForm } from "./mfa-setup-form";
@@ -9,12 +10,12 @@ export const dynamic = "force-dynamic";
 const enrolledJustNow = (createdAt: string) => Date.now() - new Date(createdAt).getTime() < 10 * 60 * 1000;
 
 /**
- * Forced enrollment step. proxy.ts sends every signed-in user here until
- * they have a verified TOTP factor — Walkup requires MFA for everyone, not
- * just board_admin, per the 2026-08-05 decision to answer Plaid's security
- * questionnaire honestly rather than leave this page unbuilt.
+ * Two-step setup. proxy.ts sends a signed-in person here the first time they
+ * open anything beyond the sample building and the setup of their own empty
+ * building (docs/specs/two-step-at-bank.md): the bank connection, for most.
  */
-export default async function MfaSetupPage() {
+export default async function MfaSetupPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const next = safeNext((await searchParams).next, "/");
   const supabase = await createClient();
 
   const { data: factorsData } = await supabase.auth.mfa.listFactors();
@@ -25,10 +26,10 @@ export default async function MfaSetupPage() {
     // Just enrolled (this render follows the verify action): stay, so the
     // recovery codes on screen survive. Anyone else with a factor has no
     // business here.
-    if (!enrolledJustNow(verified.created_at)) redirect("/");
+    if (!enrolledJustNow(verified.created_at)) redirect(next);
     return (
-      <AuthShell step={1} title="Secure your account" footer={<BackToSignIn />}>
-        <MfaSetupForm factorId="" qrCode="" secret="" completed />
+      <AuthShell step={2} title="Secure your account" footer={<BackToSignIn />}>
+        <MfaSetupForm factorId="" qrCode="" secret="" uri="" next={next} completed />
       </AuthShell>
     );
   }
@@ -48,7 +49,7 @@ export default async function MfaSetupPage() {
 
   if (error || !enrolled) {
     return (
-      <AuthShell step={1} title="Couldn't start two-step sign-in" subtitle={error?.message ?? "Try refreshing the page."} footer={<BackToSignIn />}>
+      <AuthShell step={2} title="Couldn't start two-step sign-in" subtitle={error?.message ?? "Try refreshing the page."} footer={<BackToSignIn />}>
         <a href="/account/mfa" className="font-semibold text-ink underline underline-offset-2">Try again</a>
       </AuthShell>
     );
@@ -56,22 +57,18 @@ export default async function MfaSetupPage() {
 
   return (
     <AuthShell
-      step={1}
+      step={2}
       title="Secure your account"
       footer={<BackToSignIn />}
       subtitle={
-        <>
-          Walkup holds your association&rsquo;s financial records, so every account uses two-step sign-in. Scan this
-          code with an authenticator app (Apple Passwords, Google Authenticator, 1Password or Authy), then enter the
-          6-digit code it shows.
-        </>
+        <>Your building&rsquo;s money is next, so sign-in gets a second step: a 6-digit code from an app on your phone. It takes about a minute.</>
       }
       aside={{
         heading: "Two-step sign-in protects the books if a password is stolen.",
         body: "From now on, signing in is your password plus a code from your phone. It takes seconds, and it means a leaked password alone can't open your association's records.",
       }}
     >
-      <MfaSetupForm factorId={enrolled.id} qrCode={enrolled.totp.qr_code} secret={enrolled.totp.secret} />
+      <MfaSetupForm factorId={enrolled.id} qrCode={enrolled.totp.qr_code} secret={enrolled.totp.secret} uri={enrolled.totp.uri} next={next} />
     </AuthShell>
   );
 }

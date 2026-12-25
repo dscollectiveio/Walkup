@@ -16,6 +16,9 @@ export function TrackPremium({
 }) {
   const router = useRouter();
   const [accountId, setAccountId] = useState(defaultCategoryId ?? "");
+  // The insurance category is picked already; choosing is only for a building without one, or on request.
+  const [choosing, setChoosing] = useState(!defaultCategoryId);
+  const chosen = categories.find((c) => c.id === accountId)?.name;
   const [pending, start] = useTransition();
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,6 +27,7 @@ export function TrackPremium({
 
   return (
     <div className="flex flex-wrap items-end gap-2">
+      {choosing ? (
       <div>
         <label htmlFor={`premium-cat-${policyId}`} className="block text-[12px] font-medium text-ink">Paid from</label>
         <select
@@ -38,6 +42,7 @@ export function TrackPremium({
           ))}
         </select>
       </div>
+      ) : null}
       <button
         type="button"
         disabled={!accountId || pending}
@@ -56,6 +61,12 @@ export function TrackPremium({
       >
         {pending ? "Adding…" : "Track the premium as a bill"}
       </button>
+      {!choosing && chosen ? (
+        <span className="w-full text-[12px] text-mute">
+          Paid from {chosen}.{" "}
+          <button type="button" onClick={() => setChoosing(true)} className="min-h-[44px] underline underline-offset-2 sm:min-h-0">Change</button>
+        </span>
+      ) : null}
       {error ? <span className="w-full text-[12px] text-bad-text">{error}</span> : null}
     </div>
   );

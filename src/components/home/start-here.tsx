@@ -2,13 +2,12 @@ import Link from "next/link";
 import type { NeedsYouItem } from "@/lib/home/needs-you";
 import { syncedAgo } from "@/lib/dates";
 import { SyncNowLink } from "./sync-now-link";
-import { SetupDialog } from "./setup-dialog";
 
 const BUTTON =
   "inline-flex min-h-[44px] items-center justify-center rounded-md bg-brass px-5 text-[14px] font-bold text-on-brass transition-[filter] hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper";
 
 /**
- * The top of the Dashboard: the first job named, the rest queued, and setup progress, in one panel. Built from the list
+ * The top of the Dashboard: the first job named, and the rest queued, in one panel. Built from the list
  * lib/home/needs-you.ts returns, so a row exists only when its condition is true. Zero rows: a plain "nothing needs you".
  */
 export function StartHere({
@@ -16,8 +15,6 @@ export function StartHere({
   lastSyncedAt,
   bankConnected,
   syncIds,
-  setup,
-  setupGuide,
   nextDeadline = null,
 }: {
   items: NeedsYouItem[];
@@ -26,46 +23,17 @@ export function StartHere({
   bankConnected: boolean;
   /** Connections a board admin may sync from here; empty hides "Sync now". */
   syncIds: string[];
-  /** Setup progress, or null when setup is complete or not the viewer's. */
-  setup: { done: number; total: number } | null;
-  /** The full setup guide, opened by "Continue setup". */
-  setupGuide: React.ReactNode;
   /** The soonest dated deadline, shown on a quiet day so it still points somewhere; null when there is none. */
   nextDeadline?: string | null;
 }) {
   const [first, ...rest] = items;
-  const pct = setup && setup.total > 0 ? Math.round((setup.done / setup.total) * 100) : 0;
   const syncText = bankConnected ? (lastSyncedAt ? `Bank ${syncedAgo(lastSyncedAt)}` : "Bank not synced yet") : null;
-
-  const continueSetup = setup ? <SetupDialog>{setupGuide}</SetupDialog> : null;
-
-  const progress = setup ? (
-    <div className="flex items-center gap-4">
-      <span className="shrink-0 text-[13px]">
-        Setup: {setup.done} of {setup.total} steps done
-      </span>
-      <span
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={setup.total}
-        aria-valuenow={setup.done}
-        aria-label="Setup progress"
-        className="h-1.5 min-w-[60px] flex-1 overflow-hidden rounded-full bg-paper/20"
-      >
-        <span className="block h-full rounded-full bg-brass" style={{ width: `${pct}%` }} />
-      </span>
-      {continueSetup}
-    </div>
-  ) : null;
 
   if (!first) {
     return (
       <section aria-label="Start here" className="overflow-hidden rounded-xl border border-line bg-paper">
         <p className="px-7 py-6 text-[16px] font-semibold text-ink">Nothing needs you right now.</p>
         {nextDeadline ? <p className="-mt-3 px-7 pb-5 text-[14px] text-mute">{nextDeadline}</p> : null}
-        {setup ? (
-          <div className="border-t border-line bg-fill px-7 py-3 text-ink [&_button]:text-ink">{progressOnLight(setup, pct, continueSetup)}</div>
-        ) : null}
       </section>
     );
   }
@@ -112,29 +80,6 @@ export function StartHere({
           </div>
         ) : null}
       </div>
-      {progress ? <div className="bg-black/20 px-7 py-3 text-paper">{progress}</div> : null}
     </section>
-  );
-}
-
-/** The setup strip under the white "nothing needs you" card (the navy footer would sit on white here). */
-function progressOnLight(setup: { done: number; total: number }, pct: number, continueSetup: React.ReactNode) {
-  return (
-    <div className="flex items-center gap-4">
-      <span className="shrink-0 text-[13px]">
-        Setup: {setup.done} of {setup.total} steps done
-      </span>
-      <span
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={setup.total}
-        aria-valuenow={setup.done}
-        aria-label="Setup progress"
-        className="h-1.5 min-w-[60px] flex-1 overflow-hidden rounded-full bg-line"
-      >
-        <span className="block h-full rounded-full bg-brass" style={{ width: `${pct}%` }} />
-      </span>
-      {continueSetup}
-    </div>
   );
 }

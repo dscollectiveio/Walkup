@@ -4,7 +4,7 @@ import { useActionState, useRef, useEffect } from "react";
 import { PasswordInput } from "@/components/auth/password-input";
 import { btnPrimary, btnSecondary, errorClass, hintClass, inputClass, labelClass } from "@/components/repairs/styles";
 import { MIN_PASSWORD } from "@/lib/security/password";
-import { changePassword, signOutOtherDevices, type AccountResult } from "./actions";
+import { changePassword, forgetAllDevices, signOutOtherDevices, type AccountResult } from "./actions";
 
 function Status({ state }: { state: AccountResult }) {
   if (!state) return null;
@@ -23,7 +23,7 @@ export function ChangePasswordForm() {
   const [state, action, pending] = useActionState(changePassword, null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  // Clear both fields once the change is saved, so nothing lingers on screen.
+  // Clear the field once the change is saved, so it doesn't linger on screen.
   useEffect(() => {
     if (state && "ok" in state) formRef.current?.reset();
   }, [state]);
@@ -47,19 +47,6 @@ export function ChangePasswordForm() {
           At least {MIN_PASSWORD} characters. A few random words works well.
         </p>
       </div>
-      <div>
-        <label htmlFor="acct-password-confirm" className={labelClass}>
-          Type it again
-        </label>
-        <PasswordInput
-          id="acct-password-confirm"
-          name="confirm_password"
-          autoComplete="new-password"
-          minLength={MIN_PASSWORD}
-          required
-          className={inputClass}
-        />
-      </div>
       <Status state={state} />
       <button type="submit" disabled={pending} className={btnPrimary}>
         {pending ? "Changing…" : "Change password"}
@@ -74,6 +61,18 @@ export function SignOutOthersButton() {
     <form action={action} className="space-y-2">
       <button type="submit" disabled={pending} className={btnSecondary}>
         {pending ? "Signing out…" : "Sign out of other devices"}
+      </button>
+      <Status state={state} />
+    </form>
+  );
+}
+
+export function ForgetDevicesButton() {
+  const [state, action, pending] = useActionState(forgetAllDevices, null);
+  return (
+    <form action={action} className="space-y-2">
+      <button type="submit" disabled={pending} className={btnSecondary}>
+        {pending ? "Forgetting…" : "Forget all devices"}
       </button>
       <Status state={state} />
     </form>

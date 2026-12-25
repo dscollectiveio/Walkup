@@ -16,7 +16,6 @@ import {
   copyrightHolder,
   type FaqGroup,
 } from "@/lib/site-config";
-import { WaitlistForm } from "./waitlist-form";
 import { HeroSlideshow } from "./hero-slideshow";
 import { MobileMenu } from "./mobile-menu";
 import { HeroBackdrop } from "./hero-backdrop";
@@ -484,14 +483,14 @@ export function Landing({ nonce }: { nonce?: string }) {
         <SectionHeading
           eyebrow="Is it right for you?"
           title="Who is Walkup built for?"
-          intro="Walkup is built for small, self-managed condominium associations in Illinois with 2 to 20 units and a volunteer board."
+          intro="Walkup is built for small, self-managed condominium associations with 2 to 20 units and a volunteer board. It works in any state; the tax and insurance checks are written for Illinois today."
         />
         <div className="mt-6 grid gap-4 md:grid-cols-2">
           <div className="rounded-xl border border-good-line bg-good-tint/40 p-4">
             <h3 className="text-[16px] font-bold text-ink">A great fit if you are:</h3>
             <ul className="mt-2 space-y-1.5 text-[14px] text-ink">
               {[
-                "An Illinois condo association of 2 to 20 units",
+                "A condo association of 2 to 20 units, in any state",
                 "Run by volunteer owners, not a management company",
                 "The treasurer, or the person who got stuck with the books",
                 "Ready to retire the spreadsheet before the next handoff",
@@ -508,7 +507,6 @@ export function Landing({ nonce }: { nonce?: string }) {
             <h3 className="text-[16px] font-bold text-ink">Not the right fit yet if you are:</h3>
             <ul className="mt-2 space-y-1.5 text-[14px] text-mute">
               {[
-                "Outside Illinois (join the waitlist for your state)",
                 "A professionally managed community",
                 ...(DUES_PAYMENTS_ENABLED ? [] : ["Looking for software that collects owner payments for you (coming soon)"]),
               ].map((x) => (
@@ -518,9 +516,6 @@ export function Landing({ nonce }: { nonce?: string }) {
                 </li>
               ))}
             </ul>
-            <div className="mt-3 border-t border-line pt-3">
-              <WaitlistForm />
-            </div>
           </div>
         </div>
         </div>

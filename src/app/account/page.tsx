@@ -90,14 +90,15 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         return <UnitsTab units={ownedUnits} summaries={summaries} todayIso={today} />;
       }
       case "security": {
-        const [factorsRes, userRes, recoveryRes] = await Promise.all([
+        const [factorsRes, userRes, recoveryRes, devicesRes] = await Promise.all([
           supabase.auth.mfa.listFactors(),
           supabase.auth.getUser(),
           supabase.rpc("mfa_recovery_status"),
+          supabase.rpc("trusted_device_count"),
         ]);
         const rec = (recoveryRes.data ?? {}) as { total?: number; remaining?: number };
         const totp = factorsRes.data?.all.find((f) => f.factor_type === "totp" && f.status === "verified") ?? null;
-        return <SecurityTab totpSince={totp?.created_at ?? null} lastSignIn={userRes.data.user?.last_sign_in_at ?? null} recovery={{ remaining: Number(rec.remaining ?? 0), total: Number(rec.total ?? 0) }} />;
+        return <SecurityTab totpSince={totp?.created_at ?? null} lastSignIn={userRes.data.user?.last_sign_in_at ?? null} recovery={{ remaining: Number(rec.remaining ?? 0), total: Number(rec.total ?? 0) }} rememberedDevices={Number(devicesRes.data ?? 0)} />;
       }
       case "billing":
         return <BillingTab viewer={viewer!} view={billing} checkout={sp.checkout} />;

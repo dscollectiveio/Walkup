@@ -7,6 +7,7 @@ import {
   applyCategorizations,
   categorizeBankTransactionsBulk,
   postBankTransaction,
+  postTransferPair,
   revertCategorizations,
   saveCategorizationRule,
   type CategorizationItem,
@@ -41,6 +42,8 @@ export interface SuggestedTransaction extends TransactionRecord {
   typicalCents: number | null;
   /** Pattern of the rule in rule_id, when the sync filed this row by a rule. */
   rulePattern: string | null;
+  /** The two halves of a move between own accounts, when this row is one of them. */
+  pair?: { outId: string; inId: string } | null;
 }
 
 function selectable(t: TransactionRecord): boolean {
@@ -108,6 +111,12 @@ function planOf(t: SuggestedTransaction): {
     };
   }
   return null;
+}
+
+/** Why a bulk post is off, with the count. Suggestions marked "Confirm" are guesses, so each one needs its own look. */
+export function stillNeed(missing: number, selected: number): string {
+  const many = selected === 1 ? "This one still needs" : `${missing} of ${selected} still ${missing === 1 ? "needs" : "need"}`;
+  return `${many} a category. Pick one for all, or confirm ${missing === 1 ? "it" : "them"} in the list.`;
 }
 
 /**
@@ -290,11 +299,7 @@ function BulkForm({
         </p>
       ) : null}
       {!note && !choice && !allPlanned ? (
-        <p className="basis-full text-[12px] text-ondark-mute sm:text-[11px]">
-          {withPlan.length === 0
-            ? "No suggestion yet. Pick a category to post."
-            : `${n - withPlan.length} of ${n} ${n - withPlan.length === 1 ? "has" : "have"} no suggestion. Pick a category to post them all.`}
-        </p>
+        <p className="basis-full text-[12px] text-ondark-mute sm:text-[11px]">{stillNeed(n - withPlan.length, n)}</p>
       ) : null}
       {error ? (
         <p className="basis-full text-[12px] font-medium text-paper sm:text-[11px]">
@@ -521,8 +526,17 @@ export function TransactionsTable({
     postNow: boolean,
   ): Promise<{ error?: string }> {
     const s = t.suggestion;
-    if (!s || s.needsPick || !s.trusted)
-      return { error: "This recommendation needs a choice first." };
+    if (!s || s.needsPick) return { error: "This recommendation needs a choice first." };
+    if (t.pair) {
+      const result = await postTransferPair(t.pair);
+      if (result.error) return { error: result.error };
+      const otherId = t.pair.outId === t.id ? t.pair.inId : t.pair.outId;
+      announce("Transfer recorded, both sides", [
+        priorOf(t),
+        { id: otherId, posting_kind: null, account_id: null, matched_unit_id: null, vendor_id: null, excluded_at: null, rule_id: null },
+      ]);
+      return {};
+    }
     const item = {
       kind: s.kind,
       accountId: s.accountId,

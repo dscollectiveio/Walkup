@@ -1,5 +1,6 @@
 "use server";
 
+import { byNewestStart } from "@/lib/insurance/status";
 import { todayIso } from "@/lib/dates";
 import { COVERAGE_TYPES, isCoverageType, lineForCoverage, type LineKey } from "@/lib/insurance/coverage";
 import { runCoverageCheck } from "@/lib/insurance/coverage-check";
@@ -100,7 +101,7 @@ export async function createQuoteRequests(input: {
   const check = await loadCheckInput(supabase, association, today);
   const inForceFirst = check.policies
     .filter((p) => p.status === "active" && p.coverage === coverages[0])
-    .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0] ?? null;
+    .sort(byNewestStart)[0] ?? null;
   const wantedLines = new Set(coverages.map(lineForCoverage).filter((l): l is LineKey => l !== null));
   const findingLines = runCoverageCheck(check).findings
     .filter((f) => !f.dismissed && f.line && wantedLines.has(f.line) && (f.severity === "gap" || f.severity === "ask"))

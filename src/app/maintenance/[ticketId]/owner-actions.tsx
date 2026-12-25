@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addComment, addMeToo, addVisitFeedback, confirmFixed, reopenTicket } from "@/app/maintenance/actions";
-import { btnPrimary, btnSecondary, errorClass, hintClass, labelClass, textareaClass } from "@/components/repairs/styles";
+import { addComment, addMeToo, confirmFixed, reopenTicket } from "@/app/maintenance/actions";
+import { btnPrimary, btnSecondary, errorClass, labelClass, textareaClass } from "@/components/repairs/styles";
 import { humanDate } from "@/lib/repairs/format";
 
 /**
  * What the person who reported a problem can do (repairs-spec §14.2):
- * confirm the fix or reopen it within 30 days, and say how the visit went.
+ * confirm the fix or reopen it within 30 days.
  * Plus "I'm seeing this too" for anyone else on a shared-area problem.
  */
 
@@ -97,51 +97,6 @@ export function ConfirmBlock({ ticketId, resolvedAt, todayIso }: { ticketId: str
       )}
       {error ? <p className={`mt-2 ${errorClass}`}>{error}</p> : null}
     </section>
-  );
-}
-
-export function VisitFeedback({ ticketId }: { ticketId: string }) {
-  const router = useRouter();
-  const id = useId();
-  const [body, setBody] = useState("");
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  if (sent) {
-    return (
-      <p role="status" className="text-[14px] text-good-text">
-        Posted. The board and anyone who can see this problem can read it.
-      </p>
-    );
-  }
-  return (
-    <form
-      className="space-y-2 rounded-xl border border-line bg-paper px-5 py-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        start(async () => {
-          setError(null);
-          const r = await addVisitFeedback(ticketId, body);
-          if ("error" in r) setError(r.error);
-          else {
-            setSent(true);
-            router.refresh();
-          }
-        });
-      }}
-    >
-      <label htmlFor={id} className={labelClass}>
-        How did the visit go? <span className="font-normal text-mute">(optional)</span>
-      </label>
-      <textarea id={id} rows={2} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} className={textareaClass} aria-describedby={`${id}-hint`} />
-      <p id={`${id}-hint`} className={hintClass}>
-        Anyone who can see this problem can read this.
-      </p>
-      <button type="submit" disabled={pending || !body.trim()} className={btnPrimary}>
-        {pending ? "Posting…" : "Post this note"}
-      </button>
-      {error ? <p className={errorClass}>{error}</p> : null}
-    </form>
   );
 }
 

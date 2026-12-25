@@ -98,7 +98,7 @@ beforeEach(() => {
 });
 
 const report = {
-  clientKey: KEY, title: "Water coming through the ceiling", description: "water is pouring from the light fixture",
+  clientKey: KEY, description: "water is pouring from the light fixture",
   where: UNIT, location_detail: "", access_notes: "", priority: "normal" as const, emergencyConfirmed: true,
 };
 
@@ -135,7 +135,7 @@ describe("createTicket", () => {
   });
 
   it("validates before touching the database", async () => {
-    expect(await createTicket({ ...report, title: "ab" })).toEqual({ error: "Give it a short title, at least 4 letters." });
+    expect(await createTicket({ ...report, description: "ab" })).toEqual({ error: "Write a few words about it, or add a photo." });
     expect(db.writes).toHaveLength(0);
   });
 
@@ -152,13 +152,16 @@ describe("board edits", () => {
     access_notes: "Key with Bo", priority: "normal" as const, trade: "plumbing", emergency_kind: null, priorityReason: null, accessNotesWhenShared: null,
   };
 
-  it("asks what happens to access notes before a unit problem becomes shared", async () => {
-    expect(await updateTicketDetails(TICKET, details)).toEqual({
-      error: "Decide what happens to the access notes before sharing this problem with every owner.",
-    });
-    expect(await updateTicketDetails(TICKET, { ...details, accessNotesWhenShared: "clear" })).toEqual({ ok: true });
+  it("clears the access notes when a unit problem becomes shared, unless the board keeps them", async () => {
+    const saved = () => db.writes.filter((w) => w.table === "tickets" && w.op === "update").at(-1)?.payload as Record<string, unknown>;
+    expect(await updateTicketDetails(TICKET, details)).toEqual({ ok: true });
+    expect(saved()).toMatchObject({ unit_id: null, access_notes: null });
+  });
+
+  it("keeps the access notes when the board says so", async () => {
+    expect(await updateTicketDetails(TICKET, { ...details, accessNotesWhenShared: "keep" })).toEqual({ ok: true });
     const upd = db.writes.find((w) => w.table === "tickets" && w.op === "update")?.payload as Record<string, unknown>;
-    expect(upd).toMatchObject({ unit_id: null, access_notes: null });
+    expect(upd).toMatchObject({ unit_id: null, access_notes: "Key with Bo" });
   });
 
   it("names the reporter when lowering urgency needs a reason", async () => {

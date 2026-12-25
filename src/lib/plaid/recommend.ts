@@ -22,7 +22,7 @@ export interface Recommendation {
   accountId: string | null;
   unitId: string | null;
   /** "duplicate": the deposit matches a payment someone already recorded by hand on Dues. */
-  source: "history" | "keyword" | "duplicate";
+  source: "history" | "keyword" | "duplicate" | "pair";
   /** Plain words for the line under the chip. */
   reason: string;
   needsPick: boolean;
@@ -199,6 +199,27 @@ const dollars = (c: number) =>
     maximumFractionDigits: c % 100 === 0 ? 0 : 2,
   }).format(c / 100);
 
+/** An owner of a unit today, for deposits that carry the sender's name. */
+export interface UnitOwnerName {
+  unitId: string;
+  name: string;
+}
+
+const words = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, " ").trim();
+
+/** The one unit whose owner's name is in the description ("ZELLE FROM JANE DOE"); null when none or more than one fits. */
+function unitNamedIn(description: string, owners: UnitOwnerName[]): string | null {
+  const text = ` ${words(description)} `;
+  const units = new Set<string>();
+  for (const o of owners) {
+    const parts = words(o.name).split(" ").filter(Boolean);
+    if (parts.length < 2 || parts.join("").length < 6) continue;
+    const firstLast = `${parts[0]} ${parts[parts.length - 1]}`;
+    if (text.includes(` ${parts.join(" ")} `) || text.includes(` ${firstLast} `)) units.add(o.unitId);
+  }
+  return units.size === 1 ? [...units][0] : null;
+}
+
 /** How far apart a bank deposit and a hand-recorded payment may land and still be the same money. */
 const DUPLICATE_WINDOW_DAYS = 10;
 
@@ -229,6 +250,19 @@ function manualTwin(
   return best;
 }
 
+function alreadyRecorded(twin: ManualPayment): Recommendation {
+  const [, m, d] = twin.received_on.slice(0, 10).split("-").map(Number);
+  return {
+    kind: "excluded",
+    accountId: null,
+    unitId: null,
+    source: "duplicate",
+    reason: `looks like the ${dollars(cents(twin.amount))} you recorded by hand on ${MONTHS[m - 1]} ${d} — already in the books`,
+    needsPick: false,
+    trusted: true,
+  };
+}
+
 export function recommend(
   t: { description: string; amount: string | number; posted_on?: string },
   history: HistoryIndex,
@@ -236,6 +270,7 @@ export function recommend(
   extras: {
     manualPayments?: ManualPayment[];
     cardPayableId?: string | null;
+    owners?: UnitOwnerName[];
   } = {},
 ): Recommendation | null {
   const amount = Number(t.amount);
@@ -283,18 +318,7 @@ export function recommend(
             extras.manualPayments,
           )
         : null;
-    if (twin) {
-      const [, m, d] = twin.received_on.slice(0, 10).split("-").map(Number);
-      return {
-        kind: "excluded",
-        accountId: null,
-        unitId: null,
-        source: "duplicate",
-        reason: `looks like the ${dollars(cents(twin.amount))} you recorded by hand on ${MONTHS[m - 1]} ${d} — already in the books`,
-        needsPick: false,
-        trusted: true,
-      };
-    }
+    if (twin) return alreadyRecorded(twin);
     return {
       kind: past.kind,
       accountId: past.accountId,
@@ -314,6 +338,21 @@ export function recommend(
     accounts.expense,
     accounts.income,
   );
+  if (amount > 0 && (!guess || guess.kind === "dues")) {
+    const unitId = unitNamedIn(t.description, extras.owners ?? []);
+    const twin = unitId && t.posted_on ? manualTwin({ amount: t.amount, posted_on: t.posted_on }, unitId, extras.manualPayments ?? []) : null;
+    if (twin) return alreadyRecorded(twin);
+    if (unitId)
+      return {
+        kind: "dues",
+        accountId: null,
+        unitId,
+        source: "keyword",
+        reason: "the owner's name is in the description",
+        needsPick: false,
+        trusted: false,
+      };
+  }
   if (!guess) return null;
 
   if (guess.kind === "transfer") {

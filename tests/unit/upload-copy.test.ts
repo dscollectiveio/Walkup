@@ -21,16 +21,12 @@ import {
 
 /** Exact copy from foundation-spec 6.9; DirectUpload renders these strings as they are. */
 describe("upload copy", () => {
-  it("document help depends on the category's default visibility", () => {
-    expect(documentHelp(null)).toBe(
+  it("document help says only the board can see new files", () => {
+    expect(documentHelp()).toBe(
       "PDFs, photos, Word, Excel and text files, up to 25 MB each. Only your board can see them unless you share them.",
     );
-    expect(documentHelp({ label: "Insurance", defaultVisibility: "board_only" })).toBe(documentHelp(null));
-    expect(documentHelp({ label: "Governing documents", defaultVisibility: "all_owners" })).toBe(
-      "PDFs, photos, Word, Excel and text files, up to 25 MB each. Filed as Governing documents, so every owner can see them.",
-    );
     expect(defaultHelp("ticket_photo")).toBe("JPEG, PNG or iPhone photos, up to 15 MB each, 6 at a time.");
-    expect(defaultHelp("document")).toBe(documentHelp(null));
+    expect(defaultHelp("document")).toBe(documentHelp());
   });
 
   it("list and file errors", () => {
@@ -65,7 +61,7 @@ describe("upload copy", () => {
   it("contains no em dashes", () => {
     const all = [
       ...Object.values(UPLOAD_COPY),
-      documentHelp({ label: "X", defaultVisibility: "all_owners" }),
+      documentHelp(),
       tooBig("document", "a"),
       wrongType("document", "a"),
     ];

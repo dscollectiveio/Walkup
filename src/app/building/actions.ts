@@ -1,10 +1,14 @@
 "use server";
 
+import { EIN_HELP, formatEin } from "@/lib/tax/ein";
 import { revalidatePath } from "next/cache";
 import { snapBathrooms, splitBathrooms } from "@/lib/building/bathrooms";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { geocode } from "@/lib/google/places";
-import { validateBoardContact } from "@/lib/owner/board-contact";
+import { contactErrorField, validateBoardContact } from "@/lib/owner/board-contact";
+import { OWNER_BEFORE_WALKUP } from "@/lib/building/owner-since";
+import { unitKey } from "@/lib/setup/units";
+import { shortNameFromStreet } from "@/lib/address/short-name";
 import { buildingTodayIso } from "@/lib/dates";
 import { parsePeople, type PersonEntry } from "@/lib/building/unit-people";
 import { saveContactDetails } from "@/lib/people/contact-details";
@@ -15,6 +19,8 @@ import { APP_ROLES, TIMED_ACCESS_DAYS, TIMED_ROLES, isTimedRole } from "@/lib/ac
 
 // Every role a person can be given here: the four original ones and the three outside roles (0077, 0080).
 const ROLES = APP_ROLES;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The day before a yyyy-mm-dd date. */
 function dayBefore(iso: string): string {
@@ -40,8 +46,7 @@ const hasContact = (c: { phone: string | null; mailing_address: string | null })
 const CONTACT_PROBLEM = "their phone and address couldn't be saved";
 
 /**
- * The accountant's access and the three outside roles' (property manager, attorney, observer) run this many
- * days, then end unless a board admin renews it.
+ * The accountant's and the property manager's access runs this many days, then ends unless a board admin renews it.
  */
 const ACCOUNTANT_DAYS = TIMED_ACCESS_DAYS;
 
@@ -70,31 +75,15 @@ function revalidateBuilding() {
 
 export async function updateAssociationProfile(_prev: unknown, formData: FormData) {
   const legalName = String(formData.get("legal_name") ?? "").trim();
-  const displayName = String(formData.get("display_name") ?? "").trim();
-  const stateCode = String(formData.get("state_code") ?? "").trim().toUpperCase();
+  const typedName = String(formData.get("display_name") ?? "").trim();
+  const typedState = String(formData.get("state_code") ?? "").trim().toUpperCase();
   const county = String(formData.get("county") ?? "").trim() || null;
   const city = String(formData.get("city") ?? "").trim() || null;
   const streetAddress = String(formData.get("street_address") ?? "").trim() || null;
   const postalCode = String(formData.get("postal_code") ?? "").trim() || null;
-  const optionalInt = (key: string, min: number, max: number): number | null | "invalid" => {
-    const raw = String(formData.get(key) ?? "").trim();
-    if (raw === "") return null;
-    const n = Number(raw);
-    return Number.isInteger(n) && n >= min && n <= max ? n : "invalid";
-  };
-  const yearBuilt = optionalInt("year_built", 1700, 2100);
-  const stories = optionalInt("stories", 1, 200);
-  const roofYear = optionalInt("roof_replaced_year", 1700, 2100);
-  if (yearBuilt === "invalid" || roofYear === "invalid") return { error: "Years must be four digits, like 1924." };
-  if (stories === "invalid") return { error: "Stories must be a whole number." };
-  const constructionType = String(formData.get("construction_type") ?? "").trim() || null;
-  if (
-    constructionType &&
-    !["frame", "joisted_masonry", "masonry_noncombustible", "fire_resistive", "other"].includes(constructionType)
-  ) {
-    return { error: "Choose a construction type from the list." };
-  }
-  const ein = String(formData.get("ein") ?? "").trim() || null;
+  const einRaw = String(formData.get("ein") ?? "").trim();
+  const ein = einRaw ? formatEin(einRaw) : null;
+  if (einRaw && !ein) return { error: EIN_HELP, field: "ein" };
   const incorporatedOn = String(formData.get("incorporated_on") ?? "").trim() || null;
   const fyEndMonth = Number(formData.get("fiscal_year_end_month") ?? "");
   // Who owners write to (owner-portal-spec 6.9). All optional; the email uses the same pattern as the database.
@@ -102,13 +91,11 @@ export async function updateAssociationProfile(_prev: unknown, formData: FormDat
   const contactEmail = String(formData.get("board_contact_email") ?? "").trim() || null;
   const contactPhone = String(formData.get("board_contact_phone") ?? "").trim() || null;
   const contactError = validateBoardContact({ name: contactName, email: contactEmail, phone: contactPhone });
-  if (contactError) return { error: contactError };
+  if (contactError) return { error: contactError, field: contactErrorField({ name: contactName, email: contactEmail, phone: contactPhone }) };
   const capThresholdRaw = String(formData.get("capitalization_threshold") ?? "").trim();
   const capThresholdSource =
     String(formData.get("capitalization_threshold_source") ?? "").trim() || null;
 
-  if (!legalName || !displayName) return { error: "Legal name and display name are required." };
-  if (!/^[A-Z]{2}$/.test(stateCode)) return { error: "State must be a two-letter code, like IL." };
   if (!Number.isInteger(fyEndMonth) || fyEndMonth < 1 || fyEndMonth > 12) {
     return { error: "Fiscal year end month must be between 1 and 12." };
   }
@@ -126,10 +113,16 @@ export async function updateAssociationProfile(_prev: unknown, formData: FormDat
   // does it on first use.
   const { data: before } = await supabase
     .from("associations")
-    .select("street_address, city, state_code, postal_code")
+    .select("display_name, street_address, city, state_code, postal_code, fiscal_year_end_month")
     .eq("id", associationId)
     .limit(1);
   const prev = before?.[0];
+  // The state comes with the address. With no address typed, the one on file stays.
+  const stateCode = typedState || (streetAddress ? "" : (prev?.state_code ?? ""));
+  if (!/^[A-Z]{2}$/.test(stateCode)) return { error: "Enter the state as two letters, like IL.", field: "street_address" };
+  // The short name is optional: blank goes back to the one made from the street.
+  const displayName = typedName || (streetAddress ? shortNameFromStreet(streetAddress) : "") || (prev?.display_name ?? "");
+  if (!displayName) return { error: "Add a short name or the building's address.", field: "display_name" };
   const addressChanged =
     !prev ||
     prev.street_address !== streetAddress ||
@@ -152,10 +145,23 @@ export async function updateAssociationProfile(_prev: unknown, formData: FormDat
     }
   }
 
+  // The month and the year on file move together, and only before the books have started.
+  if (prev && Number(prev.fiscal_year_end_month ?? 12) !== fyEndMonth) {
+    const { error: yearError } = await supabase.rpc("set_books_year_end", { p_association_id: associationId, p_end_month: fyEndMonth });
+    if (yearError) {
+      return yearError.hint === "books_started"
+        ? { error: "Your books have already started, so the year can't be moved. Nothing was saved.", field: "fiscal_year_end_month" }
+        : yearError.code === "42501"
+          ? { error: "Only a board admin can edit the association's profile." }
+          : { error: "The books year couldn't be saved. Try again." };
+    }
+  }
+
   const { data, error } = await supabase
     .from("associations")
     .update({
-      legal_name: legalName,
+      // Empty means "not added yet" (0112), never a copy of the short name.
+      legal_name: legalName || null,
       display_name: displayName,
       state_code: stateCode,
       county,
@@ -163,12 +169,8 @@ export async function updateAssociationProfile(_prev: unknown, formData: FormDat
       street_address: streetAddress,
       postal_code: postalCode,
       ...coordinates,
-      year_built: yearBuilt,
-      construction_type: constructionType,
-      stories,
-      roof_replaced_year: roofYear,
+      // Year built, roof, stories and construction are saved from Insurance (2.008).
       incorporated_on: incorporatedOn,
-      fiscal_year_end_month: fyEndMonth,
       capitalization_threshold: capThreshold,
       capitalization_threshold_source: capThresholdSource,
       board_contact_name: contactName,
@@ -202,10 +204,10 @@ export async function updateAssociationProfile(_prev: unknown, formData: FormDat
 export async function saveAssociationSummary(
   _prev: unknown,
   formData: FormData,
-): Promise<{ ok: true } | { error: string }> {
+): Promise<{ ok: true } | { error: string; field?: string }> {
   if (formData.get("_profile") === "1") {
     const profile = await updateAssociationProfile(null, formData);
-    if ("error" in profile && profile.error) return { error: profile.error };
+    if ("error" in profile && profile.error) return { error: profile.error, field: "field" in profile ? profile.field : undefined };
   }
   if (String(formData.get("_keys") ?? "").trim()) {
     const facts = await saveBuildingFacts(null, formData);
@@ -256,6 +258,9 @@ export async function addUnit(_prev: unknown, formData: FormData) {
   const associationId = await currentAssociationId(supabase);
   if (!associationId) return { error: "No association is visible to you." };
 
+  const same = await sameUnitError(supabase, associationId, fields.label);
+  if (same) return { error: same };
+
   const { error } = await supabase
     .from("units")
     .insert({ association_id: associationId, ...fields });
@@ -273,6 +278,16 @@ export async function addUnit(_prev: unknown, formData: FormData) {
 }
 
 type Db = Awaited<ReturnType<typeof createClient>>;
+
+/** "Unit 2", "unit 2", "#2" and "2" are one unit. Only a name that is new or changed is judged. */
+async function sameUnitError(supabase: Db, associationId: string, label: string, unitId?: string): Promise<string | null> {
+  const { data } = await supabase.from("units").select("id, label").eq("association_id", associationId);
+  const units = (data ?? []) as { id: string; label: string }[];
+  if (unitId && units.find((u) => u.id === unitId)?.label === label) return null;
+  const twin = units.find((u) => u.id !== unitId && unitKey(u.label) === unitKey(label));
+  if (!twin) return null;
+  return twin.label === label ? `A unit named “${label}” already exists.` : `“${label}” looks like the same unit as “${twin.label}”.`;
+}
 
 // A unit's page is now its row on Building & Owners, so revalidating the building covers it.
 function revalidateUnit(unitId: string) {
@@ -356,6 +371,9 @@ export async function addUnitWithPerson(_prev: unknown, formData: FormData) {
   const associationId = await currentAssociationId(supabase);
   if (!associationId) return { error: "No association is visible to you." };
 
+  const same = await sameUnitError(supabase, associationId, fields.label);
+  if (same) return { error: same };
+
   const { data: unit, error: unitError } = await supabase
     .from("units")
     .insert({ association_id: associationId, ...fields })
@@ -391,6 +409,9 @@ export async function saveUnitAndPeople(_prev: unknown, formData: FormData) {
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
   if (!associationId) return { error: "No association is visible to you." };
+
+  const same = await sameUnitError(supabase, associationId, fields.label, unitId);
+  if (same) return { error: same };
 
   const { data: updated, error: unitError } = await supabase.from("units").update(fields).eq("id", unitId).select("id");
   if (unitError) {
@@ -453,6 +474,10 @@ export async function updateUnit(_prev: unknown, formData: FormData) {
   if (!fields.label) return { error: "Give the unit a label, like “Unit 4”." };
 
   const supabase = await createClient();
+  const associationId = await currentAssociationId(supabase);
+  if (!associationId) return { error: "No association is visible to you." };
+  const same = await sameUnitError(supabase, associationId, fields.label, unitId);
+  if (same) return { error: same };
   const { data, error } = await supabase.from("units").update(fields).eq("id", unitId).select("id");
 
   if (error) {
@@ -511,7 +536,8 @@ export async function addPerson(_prev: unknown, formData: FormData) {
   for (const r of roles) if (!ROLES.includes(r as (typeof ROLES)[number])) return { error: "Unrecognized role." };
   const rolesSubmitted = formData.get("roles_submitted") === "1";
   const unitId = String(formData.get("unit_id") ?? "").trim();
-  const since = String(formData.get("effective_from") ?? "").trim() || buildingTodayIso();
+  // Not asked (the unit has no earlier owner) is "Owner before Walkup", never today.
+  const since = formData.has("effective_from") ? String(formData.get("effective_from") ?? "").trim() || buildingTodayIso() : OWNER_BEFORE_WALKUP;
   if (unitId && !/^\d{4}-\d{2}-\d{2}$/.test(since)) return { error: "Enter the date they became the owner." };
 
   const supabase = await createClient();
@@ -654,8 +680,8 @@ async function syncPersonRoles(
     if (currentRoles.has(role)) continue;
 
     // "accountant grants expire; default 90d set in app" — see the comment
-    // on role_grants.expires_on in 0001_core_schema.sql. The outside roles always end too (0080 refuses
-    // one without an end date).
+    // on role_grants.expires_on in 0001_core_schema.sql. The property manager's always ends too (0119
+    // refuses one without an end date).
     const expiresOn = isTimedRole(role) ? inDays(ACCOUNTANT_DAYS) : null;
 
     const { error } = await supabase.from("role_grants").upsert(
@@ -702,11 +728,11 @@ async function syncPersonRoles(
 export async function changeUnitOwner(_prev: unknown, formData: FormData) {
   const unitId = String(formData.get("unit_id") ?? "");
   const personId = String(formData.get("person_id") ?? "");
-  const effectiveFrom = String(formData.get("effective_from") ?? "");
+  const effectiveFrom = String(formData.get("effective_from") ?? "").trim() || buildingTodayIso();
   const closingRowId = String(formData.get("closing_row_id") ?? "").trim() || null;
 
   if (!unitId || !personId) return { error: "Choose a unit and a person." };
-  if (!effectiveFrom) return { error: "Enter the date this takes effect." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom)) return { error: "Enter the date this takes effect." };
 
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
@@ -843,11 +869,11 @@ export async function deleteOwnershipAmendment(id: string): Promise<{ ok: true }
  * generated from the unit list without knowing field names in advance.
  */
 export async function recordOwnershipAmendment(_prev: unknown, formData: FormData) {
-  const effectiveFrom = String(formData.get("effective_from") ?? "");
+  const effectiveFrom = String(formData.get("effective_from") ?? "").trim() || buildingTodayIso();
   const reason = String(formData.get("reason") ?? "").trim() || null;
   const recordedDocumentRef =
     String(formData.get("recorded_document_ref") ?? "").trim() || null;
-  if (!effectiveFrom) return { error: "Enter the date this amendment takes effect." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom)) return { error: "Enter the date this takes effect." };
 
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
@@ -886,21 +912,25 @@ export async function recordOwnershipAmendment(_prev: unknown, formData: FormDat
 // INVITES
 // ============================================================================
 
-export async function createInvite(_prev: unknown, formData: FormData) {
-  const role = String(formData.get("role") ?? "");
-  const email = String(formData.get("email") ?? "").trim() || null;
-  // An owner invite may point at someone already in the list (claim your record, 0054).
+/**
+ * Makes a link for someone. Someone on file is invited as an owner, by the email the board has. A new owner's name and
+ * unit are saved first, so the link opens their own record and there is nothing left to approve (1.034, 8.002).
+ */
+export async function createInvite(_prev: unknown, formData: FormData): Promise<{ ok?: true; error?: string } | null> {
   const personRaw = String(formData.get("person_id") ?? "").trim();
-  const personId = role === "owner" && personRaw !== "" ? personRaw : null;
+  const role = personRaw ? "owner" : String(formData.get("role") ?? "");
+  const email = String(formData.get("email") ?? "").trim();
+  const fullName = String(formData.get("full_name") ?? "").trim();
+  const unitId = String(formData.get("unit_id") ?? "").trim();
 
   if (!ROLES.includes(role as (typeof ROLES)[number])) return { error: "Choose a role." };
-  // Any link for a role other than owner only works for the email it was made for (0075).
-  if (role !== "owner" && (!email || !/^[^@\s]+@[^@\s]+$/.test(email))) {
+  // Every link only works for the email it was made for (0075), and an owner's only for the email on their record (0054).
+  if (!/^[^@\s]+@[^@\s]+$/.test(email)) {
     return { error: "Enter the email address this person will sign in with. The link only works for that email." };
   }
-  if (personId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(personId)) {
-    return { error: "Choose someone from the list, or leave it blank." };
-  }
+  if (personRaw && !UUID.test(personRaw)) return { error: "Choose someone from the list." };
+  if (unitId && !UUID.test(unitId)) return { error: "Choose a unit from the list." };
+  if (role === "owner" && !personRaw && !fullName) return { error: "Enter their name." };
 
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
@@ -912,6 +942,41 @@ export async function createInvite(_prev: unknown, formData: FormData) {
   const stale = await freshSignInError(supabase);
   if (stale) return { error: stale };
 
+  let personId: string | null = null;
+  let added = false;
+  if (personRaw) {
+    const { data: found } = await supabase.from("persons").select("id, email, auth_user_id").eq("id", personRaw).eq("association_id", associationId).limit(1);
+    const person = found?.[0];
+    if (!person) return { error: "Couldn't find that person." };
+    if (person.auth_user_id) return { error: "That person already has a login." };
+    if ((person.email ?? "").trim().toLowerCase() !== email.toLowerCase()) {
+      const { data: saved, error } = await supabase.from("persons").update({ email }).eq("id", person.id).select("id");
+      if (error?.code === "23505") return { error: "Someone else with that email is already on file." };
+      if (error || !saved?.length) return { error: "Their email couldn't be saved, so no invite was made. Try again." };
+    }
+    personId = person.id as string;
+  } else if (role === "owner") {
+    const { data: created, error } = await supabase
+      .from("persons")
+      .insert({ association_id: associationId, full_name: fullName, email })
+      .select("id")
+      .single();
+    if (error?.code === "23505") return { error: "Someone with that email is already on file. Pick them from the list." };
+    if (error || !created) return { error: "They couldn't be added. Try again." };
+    personId = created.id as string;
+    added = true;
+    if (unitId) {
+      const { error: ownerError } = await supabase
+        .from("unit_owners")
+        .insert({ association_id: associationId, unit_id: unitId, person_id: personId, effective_from: OWNER_BEFORE_WALKUP });
+      if (ownerError) {
+        revalidateBuilding();
+        return { error: `${fullName} was added, but couldn't be put in the unit, so no invite was made. Add them from the unit, then pick them from this list.` };
+      }
+      revalidateUnit(unitId);
+    }
+  }
+
   const { error } = await supabase.from("invites").insert({
     association_id: associationId,
     role,
@@ -920,14 +985,44 @@ export async function createInvite(_prev: unknown, formData: FormData) {
     created_by: user.id,
   });
 
-  if (error) return { error: error.message };
-
   revalidateBuilding();
+  revalidatePath("/access");
+  if (error) return { error: added ? `${fullName} was added, but the invite wasn't made. Pick them from the list and try again.` : error.message };
   return { ok: true };
 }
 
+/** A fresh link in place of one that expired or was lost. The old link stops working. Board admins only. */
+export async function renewInvite(inviteId: string): Promise<{ ok: true; token: string } | { error: string }> {
+  if (!UUID.test(inviteId)) return { error: "Missing invite." };
+  const supabase = await createClient();
+  const user = await getUser();
+  if (!user) return { error: "Not signed in." };
+  const stale = await freshSignInError(supabase);
+  if (stale) return { error: stale };
+  const { data: rows } = await supabase
+    .from("invites")
+    .select("id, association_id, role, email, person_id")
+    .eq("id", inviteId)
+    .is("redeemed_at", null)
+    .limit(1);
+  const old = rows?.[0];
+  if (!old) return { error: "That invite was already used or removed." };
+  // The old link goes first, so there are never two that work. Only a board admin can remove one (0075).
+  const { data: gone } = await supabase.from("invites").delete().eq("id", inviteId).select("id");
+  if (!gone?.length) return { error: "Only a board admin can make a new link." };
+  const { data: made, error } = await supabase
+    .from("invites")
+    .insert({ association_id: old.association_id, role: old.role, email: old.email, ...(old.person_id ? { person_id: old.person_id } : {}), created_by: user.id })
+    .select("token")
+    .limit(1);
+  revalidateBuilding();
+  revalidatePath("/access");
+  if (error || !made?.[0]) return { error: "The old link was removed, but the new one wasn't made. Invite them again." };
+  return { ok: true, token: made[0].token as string };
+}
+
 /**
- * Gives an accountant, property manager, attorney or observer another 90 days from today. Board admins only
+ * Gives an accountant or property manager another 90 days from today. Board admins only
  * (role_grants RLS). The name is kept from when the accountant was the only role that ends.
  */
 export async function extendAccountantAccess(personId: string): Promise<{ ok?: true; error?: string }> {
@@ -963,25 +1058,28 @@ export async function deleteInvite(inviteId: string): Promise<{ ok?: true; error
 }
 
 // ============================================================================
-// ACCESS REVIEWS AND PERSONAL-DATA REDACTION (0037, DECISIONS #30)
+// MOVING OUT AND PERSONAL-DATA REDACTION (0037, 0119)
 // ============================================================================
 
-export async function recordAccessReview(_prev: unknown, formData: FormData) {
-  const notes = String(formData.get("notes") ?? "").trim() || null;
-
+/**
+ * Move out: ends someone's ownership, board position and access in one step (6.018). Their history stays. The database
+ * checks for a board admin and keeps the last one who can sign in.
+ */
+export async function moveOutPerson(personId: string, lastDay: string): Promise<{ ok?: true; error?: string }> {
+  if (!UUID.test(personId)) return { error: "Missing person." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(lastDay)) return { error: "Enter their last day." };
   const supabase = await createClient();
-  const associationId = await currentAssociationId(supabase);
-  if (!associationId) return { error: "No association is visible to you." };
-
-  const { data, error } = await supabase.rpc("record_access_review", {
-    p_association_id: associationId,
-    p_notes: notes,
-  });
-  if (error) return { error: error.message };
-
+  const stale = await freshSignInError(supabase);
+  if (stale) return { error: stale };
+  const { error } = await supabase.rpc("move_out_person", { p_person_id: personId, p_last_day: lastDay });
+  if (error) {
+    if (error.code === "42501") return { error: "Only a board admin can do this." };
+    return { error: error.message };
+  }
   revalidateBuilding();
-  const revoked = (data as { revoked_count?: number } | null)?.revoked_count ?? 0;
-  return { ok: true, revoked };
+  revalidatePath("/access");
+  revalidatePath("/hoa-dues");
+  return { ok: true };
 }
 
 export async function redactPerson(personId: string): Promise<{ ok?: true; error?: string }> {

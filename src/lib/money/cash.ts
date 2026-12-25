@@ -1,7 +1,7 @@
 import { toCents } from "@/lib/tax/form1120h";
 import { monthsBetween } from "./months";
 
-/** One row of monthly_cash_activity (0017, transfer columns from 0039). Money arrives as text. */
+/** One row of monthly_cash_activity (0017, transfer columns from 0039, opening columns from 0115). Money arrives as text. */
 export interface CashActivityRow {
   month: string;
   fund_kind: string;
@@ -9,13 +9,15 @@ export interface CashActivityRow {
   outflow: string;
   transfer_inflow: string;
   transfer_outflow: string;
+  opening_inflow: string;
+  opening_outflow: string;
 }
 
 export interface CashMonth {
   key: string;
-  /** Money that came in from outside — transfers between the association's own accounts excluded. */
+  /** Money that came in from outside — transfers between the association's own accounts and opening balances excluded. */
   inCents: number;
-  /** Money that went out to someone else — transfers excluded. */
+  /** Money that went out to someone else — transfers and opening balances excluded. */
   outCents: number;
   /** Every cash movement, transfers included (they net to zero across funds). */
   netCents: number;
@@ -35,8 +37,8 @@ export function cashByMonth(rows: CashActivityRow[], fundKind?: string): CashMon
     const entry = byKey.get(r.month) ?? { in: 0, out: 0, net: 0 };
     const inflow = toCents(r.inflow);
     const outflow = toCents(r.outflow);
-    entry.in += inflow - toCents(r.transfer_inflow);
-    entry.out += outflow - toCents(r.transfer_outflow);
+    entry.in += inflow - toCents(r.transfer_inflow) - toCents(r.opening_inflow);
+    entry.out += outflow - toCents(r.transfer_outflow) - toCents(r.opening_outflow);
     entry.net += inflow - outflow;
     byKey.set(r.month, entry);
   }

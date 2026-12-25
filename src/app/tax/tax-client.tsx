@@ -314,12 +314,12 @@ export function ClassifyIncomeRow({
       </div>
       {canWrite && (!confirmedAt || changing) ? (
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={pending} onClick={() => choose(true)} className={`${choice} border-line-strong bg-paper text-ink hover:bg-fill`}>
-            Member income
-          </button>
-          <button type="button" disabled={pending} onClick={() => choose(false)} className={`${choice} border-line-strong bg-paper text-ink hover:bg-fill`}>
-            Not member income
-          </button>
+          {/* Walkup's suggestion takes one yes; the other answer is right beside it. */}
+          {(changing ? [!isExempt] : [isExempt, !isExempt]).map((exempt) => (
+            <button key={String(exempt)} type="button" disabled={pending} onClick={() => choose(exempt)} className={`${choice} border-line-strong bg-paper text-ink hover:bg-fill`}>
+              {!changing && exempt === isExempt ? "Yes, that\u2019s right" : exempt ? "It\u2019s member income" : "It\u2019s not member income"}
+            </button>
+          ))}
         </div>
       ) : canWrite ? (
         <button type="button" onClick={() => setChanging(true)} className="min-h-[44px] px-2 text-[12px] text-mute underline underline-offset-2 sm:min-h-0 sm:px-0">

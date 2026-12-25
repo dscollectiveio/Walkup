@@ -10,6 +10,7 @@
  */
 
 import { APP_ROLES } from "@/lib/access/outside-roles";
+import { OWNER_BEFORE_WALKUP } from "./owner-since";
 
 export const HOA_ROLES = APP_ROLES;
 
@@ -72,7 +73,8 @@ export function parsePeople(formData: FormData, today: string): ParsedPeople {
       mailing_address: get(key, "mailing_address") || null,
     };
     const owns = get(key, "owns_unit") === "on";
-    const since = get(key, "effective_from") || today;
+    // The form asks for a date only when the unit changes hands. Not asked is not today: it is "Owner before Walkup".
+    const since = formData.has(`p.${key}.effective_from`) ? get(key, "effective_from") || today : OWNER_BEFORE_WALKUP;
 
     if (ownerRowId) {
       const remove = get(key, "remove") === "1";

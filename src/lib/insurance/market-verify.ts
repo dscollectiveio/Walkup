@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { appearsInCitations, hostOf, isSingleMailbox, normaliseUrl, verifyWebsite, type Citation } from "@/lib/ai/verify";
 import { nameSegments } from "@/lib/contractors/web-verify";
-import { WAITLIST_STATES } from "@/lib/site-config";
+import { OTHER_STATES } from "@/lib/site-config";
 import { COVERAGE_TYPES } from "./coverage";
 import { constructionLabel } from "./facts";
 import { formatPhone } from "./format";
@@ -74,7 +74,7 @@ export const ITEM_GUIDANCE =
 // Inputs (decision 4)
 
 const STATE_NAMES: Record<string, string> = Object.fromEntries([
-  ...WAITLIST_STATES.map((s) => [s.code, s.name] as const),
+  ...OTHER_STATES.map((s) => [s.code, s.name] as const),
   ["IL", "Illinois"] as const,
 ]);
 

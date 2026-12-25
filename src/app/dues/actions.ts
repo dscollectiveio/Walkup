@@ -3,12 +3,13 @@
 import { formatUsPhone, paymentDetailsProblem } from "@/lib/dues/payment-details";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { buildingTodayIso } from "@/lib/dates";
+import { buildingTodayIso, longDate } from "@/lib/dates";
 import { saveContactDetails } from "@/lib/people/contact-details";
 import { currentPeriodStart, periodLabel, perUnitAmount, type DuesFrequency } from "@/lib/dues/period";
 import { PLAN_FREQUENCIES, perPeriodCents, periodStartFor, planStartsOn } from "@/lib/dues/plan";
 import { applyCategorizations } from "@/app/bank-feed/actions";
 import { dueOnFor, installmentsDueNow } from "@/lib/dues/installments";
+import { duesBooks } from "@/lib/dues/books";
 import { isMatchableDescription, normalizeDescription } from "@/lib/plaid/similar";
 
 /**
@@ -49,14 +50,11 @@ export async function createDuesSchedule(_prev: unknown, formData: FormData) {
   if (!startsOn) return { error: "Choose the first period this applies to." };
 
   const supabase = await createClient();
-  const [{ data: associations }, { data: funds }] = await Promise.all([
-    supabase.from("associations").select("id").order("created_at").order("id").limit(1),
-    supabase.from("funds").select("id").eq("kind", "operating").limit(1),
-  ]);
-  const associationId = associations?.[0]?.id;
+  const associationId = await currentAssociationId(supabase);
   if (!associationId) return { error: "No association is visible to you." };
-  const fundId = funds?.[0]?.id;
-  if (!fundId) return { error: "No operating fund is set up yet." };
+  const books = await duesBooks(supabase, associationId, buildingTodayIso(), []);
+  if ("error" in books) return { error: books.error };
+  const fundId = books.fund("operating");
 
   const { error } = await supabase.from("assessment_schedules").insert({
     association_id: associationId,
@@ -94,7 +92,7 @@ export async function chargeDuesPeriod(scheduleId: string) {
     .limit(1);
   const schedule = schedules?.[0];
   if (!schedule) return { error: "That schedule isn't visible to you." };
-  if (schedule.total_amount === null) return { error: "This schedule has no amount set." };
+  if (schedule.total_amount === null) return { error: "This schedule has no amount yet. Enter what each unit pays first." };
   if (schedule.allocation_method !== "fixed_per_unit" && schedule.allocation_method !== "equal") {
     return { error: "Only per-unit and equal-split schedules can be charged from here." };
   }
@@ -107,17 +105,12 @@ export async function chargeDuesPeriod(scheduleId: string) {
     schedule.ends_on,
   );
   if (!periodStart) {
-    return { error: `Nothing to charge: this schedule starts ${schedule.starts_on}.` };
+    return { error: `Nothing to charge yet. These dues start on ${longDate(schedule.starts_on)}.` };
   }
 
-  const [{ data: fiscalYears }, { data: accounts }, { data: units }, { data: existing }] = await Promise.all([
-    supabase
-      .from("fiscal_years")
-      .select("id")
-      .lte("starts_on", periodStart)
-      .gte("ends_on", periodStart)
-      .limit(1),
-    supabase.from("accounts").select("id, code").in("code", ["1200", "4000"]).eq("is_active", true),
+  const books = await duesBooks(supabase, schedule.association_id, periodStart, ["1200", "4000"]);
+  if ("error" in books) return { error: books.error };
+  const [{ data: units }, { data: existing }] = await Promise.all([
     supabase.from("units").select("id").order("sort_order"),
     supabase
       .from("assessment_charges")
@@ -126,20 +119,13 @@ export async function chargeDuesPeriod(scheduleId: string) {
       .eq("period_start", periodStart),
   ]);
 
-  const fiscalYearId = fiscalYears?.[0]?.id;
-  if (!fiscalYearId) return { error: `No fiscal year covers ${periodStart}. Open one first.` };
-  const arAccountId = accounts?.find((a) => a.code === "1200")?.id;
-  const incomeAccountId = accounts?.find((a) => a.code === "4000")?.id;
-  if (!arAccountId || !incomeAccountId) {
-    return { error: "The Assessments Receivable (1200) or Regular Assessments (4000) account is missing." };
-  }
   if (!units || units.length === 0) return { error: "Add the building's units first." };
 
   const { data: dueDayRow } = await supabase.from("associations").select("dues_due_day").eq("id", schedule.association_id).limit(1);
   const dueOn = dueOnFor(schedule.frequency as DuesFrequency, periodStart, Number(dueDayRow?.[0]?.dues_due_day ?? 1));
   const alreadyCharged = new Set((existing ?? []).map((c) => c.unit_id));
   const amount = perUnitAmount(schedule.allocation_method, Number(schedule.total_amount), units.length);
-  if (amount <= 0) return { error: "The per-unit amount works out to zero." };
+  if (amount <= 0) return { error: "Each unit's share comes to $0. Enter a larger total for this schedule." };
 
   let charged = 0;
   const errors: string[] = [];
@@ -147,15 +133,15 @@ export async function chargeDuesPeriod(scheduleId: string) {
     if (alreadyCharged.has(unit.id)) continue;
     const { error } = await supabase.rpc("record_assessment_charge", {
       p_association_id: schedule.association_id,
-      p_fiscal_year_id: fiscalYearId,
+      p_fiscal_year_id: books.fiscalYearId,
       p_unit_id: unit.id,
       p_charge_type: "assessment",
       p_period_start: periodStart,
       p_due_on: dueOn,
       p_amount: amount,
       p_fund_id: schedule.fund_id,
-      p_ar_account_id: arAccountId,
-      p_income_account_id: incomeAccountId,
+      p_ar_account_id: books.account("1200"),
+      p_income_account_id: books.account("4000"),
       p_schedule_id: scheduleId,
     });
     if (error) errors.push(friendly(error));
@@ -196,10 +182,6 @@ export async function updateDuesPaymentInstructions(_prev: unknown, formData: Fo
     mailing: fields.dues_mailing_address,
   });
   if (problem) return { error: problem.message, field: problem.field };
-  // The due day is one setting for the whole association; a date typed into the notes would contradict it.
-  if (fields.dues_payment_notes && /\bdue\b[^.]{0,40}\b(\d{1,2}(st|nd|rd|th)|first|monthly|quarter|annual|every)/i.test(fields.dues_payment_notes)) {
-    return { error: "Set the due day above instead of writing it in the notes, so owners see only one date.", field: "dues_payment_notes" };
-  }
   if (fields.dues_zelle_phone) fields.dues_zelle_phone = formatUsPhone(fields.dues_zelle_phone);
   if (fields.dues_routing_number) fields.dues_routing_number = fields.dues_routing_number.replace(/[\s-]/g, "");
 
@@ -307,30 +289,20 @@ export async function addUnitCharge(input: {
   // A charge is posted on its due date, never before it.
   if (dueOn > buildingTodayIso()) return { error: "A charge can't be dated in the future. It is posted on its due date." };
   const incomeCode = input.kind === "late_fee" ? "4020" : input.kind === "special_assessment" ? "4010" : "4000";
-  const [{ data: fiscalYears }, { data: accounts }, { data: funds }] = await Promise.all([
-    supabase.from("fiscal_years").select("id").lte("starts_on", dueOn).gte("ends_on", dueOn).limit(1),
-    supabase.from("accounts").select("id, code").in("code", ["1200", incomeCode]).eq("is_active", true),
-    supabase.from("funds").select("id").eq("kind", "operating").limit(1),
-  ]);
-  const fiscalYearId = fiscalYears?.[0]?.id;
-  if (!fiscalYearId) return { error: `No fiscal year covers ${dueOn}. Open one first.` };
-  const ar = accounts?.find((a) => a.code === "1200")?.id;
-  const income = accounts?.find((a) => a.code === incomeCode)?.id;
-  if (!ar || !income) return { error: `The Assessments Receivable (1200) or income (${incomeCode}) account is missing.` };
-  const fundId = funds?.[0]?.id;
-  if (!fundId) return { error: "No operating fund is set up yet." };
+  const books = await duesBooks(supabase, associationId, dueOn, ["1200", incomeCode]);
+  if ("error" in books) return { error: books.error };
 
   const { error } = await supabase.rpc("record_assessment_charge", {
     p_association_id: associationId,
-    p_fiscal_year_id: fiscalYearId,
+    p_fiscal_year_id: books.fiscalYearId,
     p_unit_id: input.unitId,
     p_charge_type: input.kind,
     p_period_start: input.periodStart,
     p_due_on: dueOn,
     p_amount: Math.round(amount * 100) / 100,
-    p_fund_id: fundId,
-    p_ar_account_id: ar,
-    p_income_account_id: income,
+    p_fund_id: books.fund("operating"),
+    p_ar_account_id: books.account("1200"),
+    p_income_account_id: books.account(incomeCode),
     p_schedule_id: null,
     p_memo: input.memo ?? null,
   });
@@ -348,7 +320,7 @@ export async function addOneOffCharge(_prev: unknown, formData: FormData) {
   const reason = String(formData.get("reason") ?? "").trim();
   if (!unitId) return { error: "Choose a unit." };
   if (!reason) return { error: "Say what the charge is for. It appears on the owner's statement." };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = buildingTodayIso();
   const result = await addUnitCharge({ unitId, amount, kind: "other", periodStart: today, dueOn: today, memo: reason });
   return result.error ? { error: result.error as string } : { ok: true as const };
 }
@@ -384,9 +356,9 @@ export async function reportOutsidePayment(_prev: unknown, formData: FormData) {
     note,
   });
   if (error) {
-    // 0054's cap trigger: ten pending reports per unit (hint report_cap).
+    // The cap trigger (0117): fifty waiting reports per unit (hint report_cap).
     if (error.code === "53400") {
-      return { error: "There are already ten reports waiting for this unit. The board will answer them first." };
+      return { error: "There are already 50 reports waiting for this unit. The board needs to answer some first." };
     }
     return { error: error.code === "42501" ? "You can only report a payment for your own unit." : friendly(error) };
   }
@@ -490,8 +462,9 @@ export async function saveUnitDues(_prev: unknown, formData: FormData) {
   const yearStart = `${buildingTodayIso().slice(0, 4)}-01-01`;
   if (startMonth && `${startMonth}-01` < yearStart) return { error: "Charging can start no earlier than January of this year." };
 
-  const [{ data: funds }, { data: units }, { data: existing }, { count: chargedThisPeriod }] = await Promise.all([
-    supabase.from("funds").select("id").eq("kind", "operating").limit(1),
+  const books = await duesBooks(supabase, associationId, buildingTodayIso(), []);
+  if ("error" in books) return { error: books.error };
+  const [{ data: units }, { data: existing }, { count: chargedThisPeriod }] = await Promise.all([
     supabase.from("units").select("label").eq("id", unitId).limit(1),
     supabase
       .from("assessment_schedules")
@@ -508,8 +481,7 @@ export async function saveUnitDues(_prev: unknown, formData: FormData) {
       .eq("charge_type", "assessment")
       .eq("period_start", periodStart),
   ]);
-  const fundId = funds?.[0]?.id;
-  if (!fundId) return { error: "No operating fund is set up yet." };
+  const fundId = books.fund("operating");
   const label = units?.[0]?.label ?? "Unit";
   // A start month the board chose is the first installment, snapped to the plan's own period. Without one, a new
   // plan starts this period (or next if this one is charged) and a running plan keeps its start.
@@ -577,14 +549,13 @@ export async function chargeDueNow() {
   if (!associationId) return { error: "No association is visible to you." };
   const todayIso = buildingTodayIso();
 
-  const [{ data: plans }, { data: accounts }, { data: contributions }] = await Promise.all([
+  const [{ data: plans }, { data: contributions }] = await Promise.all([
     supabase
       .from("assessment_schedules")
       .select("id, unit_id, frequency, total_amount, fund_id, starts_on, ends_on")
       .not("unit_id", "is", null)
       .eq("is_special", false)
       .or(`ends_on.is.null,ends_on.gte.${todayIso}`),
-    supabase.from("accounts").select("id, code").in("code", ["1200", "4000"]).eq("is_active", true),
     // Required extra reserve contributions whose day has come.
     supabase
       .from("assessment_schedules")
@@ -595,9 +566,6 @@ export async function chargeDueNow() {
       .not("charge_on", "is", null)
       .lte("charge_on", todayIso),
   ]);
-  const ar = accounts?.find((a) => a.code === "1200")?.id;
-  const income = accounts?.find((a) => a.code === "4000")?.id;
-  if (!ar || !income) return { error: "The Assessments Receivable (1200) or Regular Assessments (4000) account is missing." };
   if ((!plans || plans.length === 0) && (!contributions || contributions.length === 0)) return { ok: true, charged: 0, skipped: 0, errors: [] as string[] };
 
   const { data: dueDayRow } = await supabase.from("associations").select("dues_due_day").eq("id", associationId).limit(1);
@@ -625,35 +593,34 @@ export async function chargeDueNow() {
       ),
     );
 
-  const fyCache = new Map<string, string | null>();
-  const fiscalYearFor = async (d: string) => {
-    if (!fyCache.has(d)) {
-      const { data } = await supabase.from("fiscal_years").select("id").lte("starts_on", d).gte("ends_on", d).limit(1);
-      fyCache.set(d, data?.[0]?.id ?? null);
-    }
-    return fyCache.get(d) ?? null;
+  // Units on the same schedule share a period, so each is looked up once.
+  const booksByPeriod = new Map<string, Awaited<ReturnType<typeof duesBooks>>>();
+  const booksFor = async (d: string) => {
+    const found = booksByPeriod.get(d) ?? (await duesBooks(supabase, associationId, d, ["1200", "4000"]));
+    booksByPeriod.set(d, found);
+    return found;
   };
 
   let charged = 0;
   let skipped = 0;
   const errors: string[] = [];
   for (const p of due) {
-    const fy = await fiscalYearFor(p.periodStart);
-    if (!fy) {
-      errors.push(`No fiscal year covers ${p.periodStart}.`);
+    const books = await booksFor(p.periodStart);
+    if ("error" in books) {
+      errors.push(books.error);
       continue;
     }
     const { error } = await supabase.rpc("record_assessment_charge", {
       p_association_id: associationId,
-      p_fiscal_year_id: fy,
+      p_fiscal_year_id: books.fiscalYearId,
       p_unit_id: p.unit_id,
       p_charge_type: "assessment",
       p_period_start: p.periodStart,
       p_due_on: dueOnFor(p.frequency as DuesFrequency, p.periodStart, dueDay),
       p_amount: Number(p.total_amount),
       p_fund_id: p.fund_id,
-      p_ar_account_id: ar,
-      p_income_account_id: income,
+      p_ar_account_id: books.account("1200"),
+      p_income_account_id: books.account("4000"),
       p_schedule_id: p.id,
       p_memo: `Dues · ${periodLabel(p.frequency as DuesFrequency, p.periodStart)}`,
     });
@@ -720,8 +687,7 @@ async function setAgreedAmount(unitId: string, amount: number) {
   const todayKey = buildingTodayIso();
   const yearStart = `${todayKey.slice(0, 4)}-01-01`;
 
-  const [{ data: funds }, { data: units }, { data: existing }] = await Promise.all([
-    supabase.from("funds").select("id").eq("kind", "reserve").limit(1),
+  const [{ data: units }, { data: existing }] = await Promise.all([
     supabase.from("units").select("label").eq("id", unitId).limit(1),
     supabase
       .from("assessment_schedules")
@@ -748,8 +714,9 @@ async function setAgreedAmount(unitId: string, amount: number) {
     return { ok: true as const };
   }
 
-  const fundId = funds?.[0]?.id;
-  if (!fundId) return { error: "No reserve fund is set up yet." };
+  const books = await duesBooks(supabase, associationId, todayKey, []);
+  if ("error" in books) return { error: books.error };
+  const fundId = books.fund("reserve");
   const label = units?.[0]?.label ?? "Unit";
 
   const { error } = row
@@ -881,15 +848,13 @@ export async function recordReserveContribution(_prev: unknown, formData: FormDa
   if (!unitId) return { error: "Choose the unit." };
   if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter the amount given." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)) return { error: "Enter the date it was received." };
+  if (receivedOn > buildingTodayIso()) return { error: "Enter the date the money arrived, not a future date." };
 
   const supabase = await createClient();
   const associationId = await currentAssociationId(supabase);
   if (!associationId) return { error: "No association is visible to you." };
 
-  const [{ data: accounts }, { data: funds }, { data: years }, { data: units }, { data: required }] = await Promise.all([
-    supabase.from("accounts").select("id, code").in("code", ["1010", "4010"]).eq("is_active", true),
-    supabase.from("funds").select("id").eq("kind", "reserve").limit(1),
-    supabase.from("fiscal_years").select("id").lte("starts_on", receivedOn).gte("ends_on", receivedOn).limit(1),
+  const [{ data: units }, { data: required }] = await Promise.all([
     supabase.from("units").select("label").eq("id", unitId).limit(1),
     supabase
       .from("assessment_charges")
@@ -901,26 +866,21 @@ export async function recordReserveContribution(_prev: unknown, formData: FormDa
       .is("written_off_at", null)
       .limit(1),
   ]);
-  if (required?.length) return { error: "This unit's assessment is required this year. Record the money as a payment, so it applies to the charge." };
-  const cash = accounts?.find((a) => a.code === "1010")?.id;
-  const income = accounts?.find((a) => a.code === "4010")?.id;
-  const fundId = funds?.[0]?.id;
-  const fiscalYearId = years?.[0]?.id;
-  if (!cash || !income) return { error: "The Reserve Cash (1010) or Special Assessments (4010) account is missing from the chart of accounts." };
-  if (!fundId) return { error: "No reserve fund is set up yet." };
-  if (!fiscalYearId) return { error: "No fiscal year covers that date." };
+  if (required?.length) return { error: "This unit's extra reserve contribution was charged to it this year. File the money as a dues payment, so it pays that charge." };
+  const books = await duesBooks(supabase, associationId, receivedOn, ["1010", "4010"]);
+  if ("error" in books) return { error: books.error };
 
   const label = units?.[0]?.label ?? "Unit";
   const cents = Math.round(amount * 100);
   const { error } = await supabase.rpc("post_journal_entry", {
     p_association_id: associationId,
-    p_fiscal_year_id: fiscalYearId,
+    p_fiscal_year_id: books.fiscalYearId,
     p_entry_date: receivedOn,
     p_memo: `Extra reserve contribution · ${label}`,
     p_source: "manual",
     p_lines: [
-      { account_id: cash, fund_id: fundId, unit_id: unitId, debit: cents / 100 },
-      { account_id: income, fund_id: fundId, unit_id: unitId, credit: cents / 100 },
+      { account_id: books.account("1010"), fund_id: books.fund("reserve"), unit_id: unitId, debit: cents / 100 },
+      { account_id: books.account("4010"), fund_id: books.fund("reserve"), unit_id: unitId, credit: cents / 100 },
     ],
   });
   if (error) return { error: friendly(error) };
@@ -1061,9 +1021,9 @@ export async function markDepositNotDues(input: { bankTransactionId: string; alw
   if (!row) return { error: "That deposit isn't there anymore." };
 
   let insert: { association_id: string; created_by: string; bank_transaction_id?: string; pattern?: string };
-  if (input.always) {
-    const pattern = normalizeDescription(row.description as string);
-    if (!isMatchableDescription(pattern)) return { error: "That description is too short to remember. Use Not dues once instead." };
+  const pattern = normalizeDescription(row.description as string);
+  // Too little text to know the payer by: only this deposit is set aside.
+  if (input.always && isMatchableDescription(pattern)) {
     insert = { association_id: associationId, created_by: user.id, pattern };
   } else {
     insert = { association_id: associationId, created_by: user.id, bank_transaction_id: row.id as string };
@@ -1124,7 +1084,7 @@ export async function removeIgnoredPayer(id: string) {
 
 // ---------------------------------------------------------------------------
 // Automatic charging (migration 0101). The daily job does the charging; these
-// switch it on or off and undo one of its charges the day it was made.
+// switch it on or off and undo one of its charges.
 // ---------------------------------------------------------------------------
 
 export async function setAutoCharge(enabled: boolean) {

@@ -3,10 +3,14 @@
 import { readBankToken } from "@/lib/plaid/token";
 import { sealSecret } from "@/lib/security/secret-box";
 import { revalidatePath } from "next/cache";
+import { freshSignInError } from "@/lib/security/fresh-signin";
 import { createClient } from "@/lib/supabase/server";
+import { BALANCE_REFRESH_GAP_SECONDS } from "@/lib/plaid/refresh-gap";
 import { plaidClient, plaidErrorLog, describePlaidError } from "@/lib/plaid";
 import { syncOneConnection } from "@/lib/plaid/sync";
 import { daysSince } from "@/lib/plaid/books-start";
+import { booksYearStart } from "@/lib/setup/bank";
+import { buildingTodayIso } from "@/lib/dates";
 import { plaidClientUserId } from "@/lib/plaid/client-user-id";
 import { refreshConnectionBalances } from "@/lib/plaid/refresh-balances";
 import { matchRule, type CategorizationRule } from "@/lib/plaid/dedupe";
@@ -48,6 +52,9 @@ async function isBoardAdmin(associationId: string): Promise<boolean> {
   return data === true;
 }
 
+/** Connecting a bank needs a recent code, even on a remembered device (docs/specs/two-step-at-bank.md). */
+const BANK_NEEDS_CODE = "Connecting a bank needs a recent code from your authenticator app. Reload this page to enter one.";
+
 /**
  * Creates a Plaid Link token so the client can open the Link widget. The
  * widget itself never sees PLAID_SECRET — only this short-lived token.
@@ -58,6 +65,7 @@ export async function createLinkToken(
   const associationId = await currentAssociationId();
   if (!associationId) return { error: "No association is visible to you." };
   if (!(await isBoardAdmin(associationId))) return { error: BOARD_ADMIN_ONLY };
+  if (await freshSignInError(await createClient())) return { error: BANK_NEEDS_CODE };
   const clientUserId = await currentClientUserId();
   if (!clientUserId) return { error: "You are not signed in." };
 
@@ -240,7 +248,38 @@ export async function reconnectBank(
 }
 
 /** Minimum gap between two paid live balance checks of one bank, whoever asks (database-side, so it holds across servers). */
-const BALANCE_REFRESH_GAP_SECONDS = 300;
+
+/**
+ * The books account for a second or later bank: the one this bank used before it was disconnected, when no other bank is
+ * using it now, otherwise a new one named after the bank. Null when neither works, which leaves the page to ask.
+ */
+async function cashAccountForBank(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  associationId: string,
+  institutionName: string,
+  operatingCashId: string,
+): Promise<string | null> {
+  const { data: rows, error } = await supabase
+    .from("bank_connections")
+    .select("institution_name, status, cash_account_id")
+    .eq("association_id", associationId);
+  if (error) return null;
+  const inUse = new Set((rows ?? []).filter((c) => c.status !== "disconnected").map((c) => c.cash_account_id));
+  const before = (rows ?? []).find(
+    (c) =>
+      c.status === "disconnected" &&
+      c.institution_name === institutionName &&
+      c.cash_account_id &&
+      c.cash_account_id !== operatingCashId &&
+      !inUse.has(c.cash_account_id),
+  );
+  if (before) return before.cash_account_id as string;
+  const { data, error: createError } = await supabase.rpc("create_cash_account", {
+    p_association_id: associationId,
+    p_name: institutionName.trim().slice(0, 80) || "Second bank",
+  });
+  return createError ? null : ((data as { id: string } | null)?.id ?? null);
+}
 
 /**
  * Exchanges Link's public token for a real access token and stores it via
@@ -294,8 +333,9 @@ export async function connectBank(
   // fund so the first sync can post; the board can change it on the page.
   // A second bank is different: if another live connection already posts
   // to Operating Cash, defaulting this one there too would merge two banks
-  // into one ledger account. Leave it unset so the page asks which account
-  // this bank is (the "pick one before posting" prompt) before anything posts.
+  // into one ledger account. It gets a cash account of its own, named after
+  // the bank. If that fails it stays unset, and the page asks before anything
+  // posts.
   const [{ data: cashAccounts }, { data: funds }] = await Promise.all([
     supabase.from("accounts").select("id").eq("code", "1000").eq("is_cash_account", true).limit(1),
     supabase.from("funds").select("id").eq("kind", "operating").limit(1),
@@ -313,6 +353,28 @@ export async function connectBank(
       .from("bank_connections")
       .update({ cash_account_id: cashAccounts[0].id, fund_id: funds[0].id })
       .eq("id", connectionId);
+  } else if (cashAccounts?.[0] && funds?.[0]) {
+    const own = await cashAccountForBank(supabase, associationId, institutionName, cashAccounts[0].id as string);
+    if (own) {
+      await supabase
+        .from("bank_connections")
+        .update({ cash_account_id: own, fund_id: funds[0].id })
+        .eq("id", connectionId);
+    }
+  }
+
+  // The date the books begin, kept from the first bank on: "money in since" must not move when the year turns.
+  const { data: building } = await supabase
+    .from("associations")
+    .select("fiscal_year_end_month, books_start_on")
+    .eq("id", associationId)
+    .limit(1);
+  if (building?.[0] && !building[0].books_start_on) {
+    await supabase
+      .from("associations")
+      .update({ books_start_on: booksYearStart(Number(building[0].fiscal_year_end_month ?? 12), buildingTodayIso()) })
+      .eq("id", associationId)
+      .is("books_start_on", null);
   }
 
   // The bank balance has one connection to Plaid (refresh-balances.ts), so a new bank gets its first balance here
@@ -517,7 +579,7 @@ export async function refreshBankBalances(
     p_min_seconds: BALANCE_REFRESH_GAP_SECONDS,
   });
   if (claimError) return { error: "Only a board admin can refresh balances for an active bank." };
-  if (claimed !== true) return { error: "Balances were just refreshed. Try again in a few minutes." };
+  if (claimed !== true) return { error: "Balances were just refreshed. Reload the page to see when you can do it again." };
 
   const { token: accessToken, error: tokenError } = await readBankToken(supabase, connectionId);
   if (tokenError || !accessToken) return { error: tokenError?.message ?? "No access token on file." };
@@ -918,25 +980,40 @@ export async function unpostBankTransaction(
 }
 
 /**
- * Changes the category of a transaction that is already posted, in one step (migration 0104): the old entry is
- * reversed, the row is filed under the new account and posted again, or none of it happens. Expense and
- * other-income postings only; anything else still goes through "Undo posting".
+ * Changes what a posted transaction is, in one step (0115): the old entry is reversed and the row is posted again as the new
+ * category, unit or transfer, or none of it happens.
  */
-export async function recategorizePostedTransaction(input: {
+export async function changePostedTransaction(input: {
   transactionId: string;
-  accountId: string;
+  kind: PostingKind;
+  accountId: string | null;
+  unitId: string | null;
 }): Promise<{ ok?: true; error?: string }> {
-  if (!input.accountId) return { error: "Choose a category." };
+  if (input.kind === "excluded") return { error: "Use Undo posting to take this out of the books." };
+  const invalid = invalidChoice(input);
+  if (invalid) return { error: invalid };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("recategorize_bank_transaction", {
+  const { error } = await supabase.rpc("change_posted_transaction", {
     p_transaction_id: input.transactionId,
-    p_account_id: input.accountId,
+    p_kind: input.kind,
+    p_account_id: input.kind === "dues" ? null : input.accountId,
+    p_unit_id: input.kind === "dues" ? input.unitId : null,
   });
   if (error) {
     if (error.code === "42501") return { error: "Only a board admin can change a posted transaction." };
-    if (error.code === "22023") return { error: error.message.charAt(0).toUpperCase() + error.message.slice(1) + "." };
-    return { error: error.message };
+    return { error: sentence(error.message) };
   }
+  revalidateLedgerPages();
+  return { ok: true };
+}
+
+const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+
+/** Records both halves of a move between the association's own accounts, once. */
+export async function postTransferPair(input: { outId: string; inId: string }): Promise<{ ok?: true; error?: string }> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("post_transfer_pair", { p_out: input.outId, p_in: input.inId });
+  if (error) return { error: sentence(error.message) };
   revalidateLedgerPages();
   return { ok: true };
 }

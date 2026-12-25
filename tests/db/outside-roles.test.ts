@@ -69,8 +69,11 @@ async function fileDoc(slug: string, opts: { visibility?: "board_only" | "all_ow
 const docNames = async (user: string) => (await rows<{ filename: string }>(user, `select filename from public.documents`)).map((r) => r.filename).sort();
 
 describe("the grants", () => {
-  it("an outside grant must have an end date", async () => {
-    for (const role of ["property_manager", "attorney", "observer"]) {
+  it("a property manager's grant must have an end date; an attorney's or observer's need not (0119)", async () => {
+    for (const role of ["attorney", "observer"]) {
+      await db.query(`insert into public.role_grants (association_id, person_id, role) values ($1::uuid, $2::uuid, $3::public.app_role)`, [f.damen, f.adaPerson, role]);
+    }
+    for (const role of ["property_manager"]) {
       const e = await pgError(
         db.query(
           `insert into public.role_grants (association_id, person_id, role, granted_on, expires_on) values ($1::uuid, $2::uuid, $3::public.app_role, current_date, null)`,
@@ -125,17 +128,17 @@ describe("invites", () => {
     }
   });
 
-  it("needs the invitee's email and lasts three days", async () => {
+  it("needs the invitee's email and lasts seven days (0119)", async () => {
     for (const role of ["property_manager", "attorney", "observer"]) {
       expect((await pgError(invite(f.cyUser, role, null))).message, role).toMatch(/needs the email/i);
     }
     const made = await invite(f.cyUser, "attorney");
     expect(made.rows).toHaveLength(1);
     const r = await one<{ days: number }>(null, `select extract(epoch from (expires_at - created_at)) / 86400 as days from public.invites where token = $1`, [made.rows[0].token]);
-    expect(Number(r.days)).toBeLessThanOrEqual(3.0001);
+    expect(Number(r.days)).toBeCloseTo(7, 2);
   });
 
-  it("works only for that email, and the grant it makes ends in 90 days", async () => {
+  it("works only for that email, and only a property manager's grant ends, in 90 days (0119)", async () => {
     for (const role of ["property_manager", "attorney", "observer"]) {
       const { token } = (await invite(f.cyUser, role, "new@example.test")).rows[0];
       await db.query(`insert into auth.users (id, email) values ($1::uuid, $2) on conflict (id) do update set email = excluded.email`, [NEW_USER, "someone-else@example.test"]);
@@ -143,13 +146,13 @@ describe("invites", () => {
       expect(wrong.message, role).toMatch(/email address this invite was sent to/);
       await db.query(`update auth.users set email = 'NEW@example.test' where id = $1::uuid`, [NEW_USER]);
       await q(NEW_USER, `select public.redeem_invite($1, 'New Person')`, [token]);
-      const g = await one<{ role: string; days: number }>(
+      const g = await one<{ role: string; days: number | null }>(
         null,
         `select g.role::text, (g.expires_on - current_date) as days from public.role_grants g join public.persons p on p.id = g.person_id where p.auth_user_id = $1::uuid`,
         [NEW_USER],
       );
       expect(g.role).toBe(role);
-      expect(Number(g.days)).toBe(90);
+      expect(g.days, role).toBe(role === "property_manager" ? 90 : null);
       // Clear the new login for the next role.
       await db.query(`delete from public.role_grants where person_id in (select id from public.persons where auth_user_id = $1::uuid)`, [NEW_USER]);
       await db.query(`delete from public.persons where auth_user_id = $1::uuid`, [NEW_USER]);

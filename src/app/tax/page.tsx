@@ -1,3 +1,4 @@
+import { AreaStart } from "@/components/setup/area-start";
 import { headers } from "next/headers";
 import { CollapsibleCard } from "@/components/collapsible-card";
 import { createClient } from "@/lib/supabase/server";
@@ -404,7 +405,7 @@ function headsUpInput(ctx: TaxContext, result: Form1120hResult | null, senderNam
   });
   return {
     variant: "heads_up",
-    association: { legalName: ctx.association.legal_name, displayName: ctx.association.display_name },
+    association: { legalName: ctx.association.legal_name || ctx.association.display_name, displayName: ctx.association.display_name },
     accountant: ctx.accountant ? { firstName: ctx.accountant.firstName, email: ctx.accountant.email } : null,
     fiscalYear: { label: ctx.fiscalYear.label, startsOn: ctx.fiscalYear.starts_on, endsOn: ctx.fiscalYear.ends_on },
     taxYear: ctx.fiscalYear.taxYear,
@@ -714,6 +715,14 @@ export default async function TaxPage({ searchParams }: { searchParams: Promise<
           <FiscalYearSelect current={fy.id} years={ctx.fiscalYears.map((f) => ({ id: f.id, label: f.label }))} />
         ) : null}
       </div>
+
+      {canWrite && !ctx.association.legal_name && !ctx.association.ein ? (
+        <AreaStart
+          title="Set up taxes"
+          line="Add the legal name and EIN, and Walkup can fill in your forms and remind you before each deadline."
+          action={{ label: "Set up taxes", href: "/setup/taxes" }}
+        />
+      ) : null}
 
       {returnOpen ? (
         <Answer

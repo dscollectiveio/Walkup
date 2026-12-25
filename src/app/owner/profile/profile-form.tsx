@@ -4,16 +4,18 @@ import { useActionState, useEffect, useRef } from "react";
 import { updateMyProfile } from "../actions";
 import { btnPrimary, errorClass, hintClass, inputClass, labelClass, textareaClass } from "@/components/repairs/styles";
 
-/** Phone and mailing address: the two things an owner may change. Name and email are the board's record. */
-export function ProfileForm({ phone, mailingAddress }: { phone: string; mailingAddress: string }) {
+/** Name, phone and mailing address are the person's own to change. Email is how they sign in, so the board changes that. */
+export function ProfileForm({ name, phone, mailingAddress }: { name: string; phone: string; mailingAddress: string }) {
   const [state, action, pending] = useActionState(updateMyProfile, null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLTextAreaElement>(null);
   const fieldErrors = state && "fieldErrors" in state ? state.fieldErrors : undefined;
 
   // Move focus to the first field with a problem.
   useEffect(() => {
-    if (fieldErrors?.phone) phoneRef.current?.focus();
+    if (fieldErrors?.name) nameRef.current?.focus();
+    else if (fieldErrors?.phone) phoneRef.current?.focus();
     else if (fieldErrors?.mailingAddress) addressRef.current?.focus();
   }, [fieldErrors]);
 
@@ -24,6 +26,27 @@ export function ProfileForm({ phone, mailingAddress }: { phone: string; mailingA
           {state.error}
         </p>
       ) : null}
+      <div>
+        <label htmlFor="pf-name" className={labelClass}>
+          Name
+        </label>
+        <input
+          ref={nameRef}
+          id="pf-name"
+          name="full_name"
+          autoComplete="name"
+          defaultValue={name}
+          maxLength={120}
+          aria-invalid={fieldErrors?.name ? true : undefined}
+          aria-describedby={fieldErrors?.name ? "pf-name-error" : undefined}
+          className={inputClass}
+        />
+        {fieldErrors?.name ? (
+          <p id="pf-name-error" className={errorClass}>
+            {fieldErrors.name}
+          </p>
+        ) : null}
+      </div>
       <div>
         <label htmlFor="pf-phone" className={labelClass}>
           Phone

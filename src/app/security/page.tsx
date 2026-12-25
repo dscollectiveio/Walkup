@@ -74,11 +74,14 @@ export default function SecurityPage() {
 
       <Section title="Two-factor authentication">
         <p>
-          Every Walkup user, not just board admins, must enroll in
-          authenticator-app-based two-factor authentication before reaching
-          any page, including connecting a bank account. This is enforced at
-          the database level, not just in the app&rsquo;s screens, so it holds even
-          against a direct API call that tried to skip the usual flow.
+          Every Walkup user must set up an authenticator app before seeing a
+          building&rsquo;s money, bank details, documents or people, and before
+          connecting a bank. A new account can look at a made-up sample
+          building and enter its own building&rsquo;s address and units first,
+          nothing more. You can choose to skip the code on your own device for
+          30 days. Connecting a bank, changing who has access and changing your
+          password always ask for a new code. The database enforces the
+          two-step rule itself, so it holds even against a direct API call.
         </p>
       </Section>
 
@@ -123,14 +126,14 @@ export default function SecurityPage() {
         </p>
       </Section>
 
-      <Section title="Access reviews and removal">
+      <Section title="Removing access">
         <p>
-          Every 90 days a board admin reviews who has access to their
-          association&rsquo;s books, and each review is recorded with a
-          snapshot of who had access that day. Access that should have ended
-          is removed automatically: an owner&rsquo;s access ends once their
-          sale closes, and an accountant&rsquo;s ends when their grant
-          expires. The full{" "}
+          Access that should have ended is removed automatically, every day: an
+          owner&rsquo;s access ends once their sale closes, and an
+          accountant&rsquo;s or property manager&rsquo;s ends on its end date.
+          A board admin can see everyone with access, and remove anyone, at any
+          time. Helpers who can only look, like an attorney, keep access until
+          a board admin removes it. The full{" "}
           <Link href="/policies/access-controls" className="text-ink underline-offset-2 hover:underline">
             Access Controls Policy
           </Link>{" "}

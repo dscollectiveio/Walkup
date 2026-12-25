@@ -11,6 +11,7 @@ import { listLinkedDocuments } from "@/lib/documents/access";
 import { EntityDocuments } from "@/app/documents/entity-documents";
 import { aiConfigured } from "@/lib/ai/client";
 import { complianceFor, usedRecently } from "@/lib/contractors/compliance";
+import { loadW9Due } from "@/lib/contractors/w9-due";
 import { DRAFT_KIND_LABEL } from "@/lib/contractors/directory";
 import { loadContractorHistory, type HistoryItem } from "@/lib/contractors/history";
 import { tradeBySlug, tradeLabel } from "@/lib/contractors/trades";
@@ -25,6 +26,7 @@ import { EditVendorButton, type VendorRecord } from "../vendor-form";
 import type { ReviewTag } from "../vendor-actions";
 import { WriteToContractor } from "../write-dialog";
 import { RestoreButton } from "./archive-dialog";
+import { W9Upload } from "./w9-upload";
 import { CertificateReader } from "./certificate-reader";
 import { GoogleRefresh } from "./google-refresh";
 import { NotesLog, type NoteView } from "./notes-log";
@@ -100,7 +102,7 @@ export default async function ContractorPage({ params }: { params: Promise<{ ven
     .from(vendorSource(fin))
     .select(
       vendorColumns(
-        "id, association_id, name, trades, contact_name, phone, email, website_url, address, status, do_not_use_reason, board_rating, entity_type, license_number, license_expires_on, insured_until, w9_on_file, w9_received_on, tin_last4, is_1099_exempt, notes, source, source_urls, google_place_id, google_rating, google_review_count, google_fetched_at, google_business_status, archived_at, archived_reason, emergency_service, job_tags, rate_hourly::text, rate_trip_fee::text, rate_after_hours::text, rates_as_of, payment_methods, other_contact_name, other_contact_role, other_contact_phone, other_contact_email",
+        "id, association_id, name, trades, contact_name, phone, email, website_url, address, status, do_not_use_reason, entity_type, license_number, license_expires_on, insured_until, w9_on_file, w9_received_on, tin_last4, is_1099_exempt, notes, source, source_urls, google_place_id, google_rating, google_review_count, google_fetched_at, google_business_status, archived_at, archived_reason, emergency_service, job_tags, rate_hourly::text, rate_trip_fee::text, rate_after_hours::text, rates_as_of, payment_methods, other_contact_name, other_contact_role, other_contact_phone, other_contact_email",
         fin,
       ),
     )
@@ -138,6 +140,7 @@ export default async function ContractorPage({ params }: { params: Promise<{ ven
     canEdit ? supabase.auth.getUser() : Promise.resolve(null),
   ]);
 
+  const w9Due = await loadW9Due(supabase, today);
   const me = auth?.data?.user?.id ?? null;
   const persons = personsRes.data ?? [];
   const nameByUser = new Map(persons.map((p) => [p.auth_user_id as string, (p.full_name as string) || "A board member"]));
@@ -161,6 +164,7 @@ export default async function ContractorPage({ params }: { params: Promise<{ ven
       // Not shown to a property manager, so never read as "missing".
       w9_on_file: taxFlag(v.w9_on_file, fin),
       is_1099_exempt: taxFlag(v.is_1099_exempt, fin),
+      w9Due: w9Due.has(vendorId),
       status: v.status as string,
       archived_at: (v.archived_at as string | null) ?? null,
       inUse,
@@ -201,7 +205,6 @@ export default async function ContractorPage({ params }: { params: Promise<{ ven
     address: v.address as string | null,
     status: v.status as string,
     do_not_use_reason: v.do_not_use_reason as string | null,
-    board_rating: v.board_rating as number | null,
     entity_type: (v.entity_type as string | null) ?? null,
     license_number: v.license_number as string | null,
     license_expires_on: v.license_expires_on as string | null,
@@ -437,6 +440,7 @@ export default async function ContractorPage({ params }: { params: Promise<{ ven
             ) : null}
           </dl>
           {stateCode === "IL" ? <CertificateRule /> : null}
+          {canEdit && usable && !v.w9_on_file && !v.is_1099_exempt ? <W9Upload vendorId={vendorId} /> : null}
           <div id="documents" className="scroll-mt-20 border-t border-line pt-4">
             <EntityDocuments targetTable="vendors" targetId={vendorId} documents={documents} canWrite={canEdit} />
           </div>
@@ -460,7 +464,7 @@ export default async function ContractorPage({ params }: { params: Promise<{ ven
         <div className="grid gap-6 sm:grid-cols-2">
           <div className="space-y-2 text-[13px]">
             <h3 className="font-medium text-ink">Your board</h3>
-            {reviewAvg === null && v.board_rating === null ? (
+            {reviewAvg === null ? (
               <p className="text-mute">{viewer.isBoard ? "Not reviewed yet." : "The board's reviews are visible to board members."}</p>
             ) : null}
             {reviewAvg !== null ? (
@@ -481,7 +485,6 @@ export default async function ContractorPage({ params }: { params: Promise<{ ven
                 ))}
               </div>
             ) : null}
-            {v.board_rating !== null ? <p className="text-mute">Board rating {v.board_rating as number} of 5</p> : null}
           </div>
           <div className="space-y-2 text-[13px]">
             <h3 className="font-medium text-ink">{v.google_place_id ? "Google" : v.source === "web" ? "Found on the web" : "Google"}</h3>

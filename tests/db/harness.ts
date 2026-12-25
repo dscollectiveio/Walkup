@@ -37,7 +37,17 @@ export async function freshDb(opts: { before?: string } = {}): Promise<PGlite> {
     create table auth.users (
       id    uuid primary key default gen_random_uuid(),
       email text,
-      last_sign_in_at timestamptz
+      last_sign_in_at timestamptz,
+      encrypted_password text,
+      created_at timestamptz default now(),
+      raw_user_meta_data jsonb
+    );
+    -- Authenticators. Only what account_fingerprint and setup_window (0118) and recovery (0078) read.
+    create table auth.mfa_factors (
+      id uuid primary key default gen_random_uuid(),
+      user_id uuid not null,
+      factor_type text,
+      status text
     );
 
     -- Supabase derives auth.uid() from the request JWT. Here it reads a
@@ -163,9 +173,14 @@ export async function asUser<T>(
   db: PGlite,
   userId: string | null,
   fn: () => Promise<T>,
-  opts: { aal?: "aal1" | "aal2" } = {},
+  opts: { aal?: "aal1" | "aal2"; sessionId?: string; codeAgeSeconds?: number } = {},
 ): Promise<T> {
-  const claims = JSON.stringify({ sub: userId ?? "", aal: opts.aal ?? "aal2" }).replace(/'/g, "''");
+  const claims = JSON.stringify({
+    sub: userId ?? "",
+    aal: opts.aal ?? "aal2",
+    ...(opts.sessionId ? { session_id: opts.sessionId } : {}),
+    ...(opts.codeAgeSeconds === undefined ? {} : { amr: [{ method: "totp", timestamp: Math.floor(Date.now() / 1000) - opts.codeAgeSeconds }] }),
+  }).replace(/'/g, "''");
   await db.exec(`select set_config('request.jwt.claim.sub', '${userId ?? ""}', false);`);
   await db.exec(`select set_config('request.jwt.claims', '${claims}', false);`);
   await db.exec(`set role authenticated;`);

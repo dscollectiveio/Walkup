@@ -2,13 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { buildingTodayIso } from "@/lib/dates";
 import { suggestMapping, type AiPreview } from "@/lib/import/ai-mapping";
 import { dropRedundant, type AiSuggestion } from "@/lib/import/ai-verify";
 import { detectColumns } from "@/lib/import/columns";
 import { IMPORT_LIMITS } from "@/lib/import/limits";
 import { FIELDS, IMPORT_KINDS, missingRequired, missingRequiredSentence, type ImportKind } from "@/lib/import/kinds";
 import { alreadyImportedBatchId, importErrorMessage, GENERIC_IMPORT_ERROR } from "@/lib/import/messages";
-import { distinctValues, initialOptions, mergeOptions, optionsPatchSchema, type AccountLite, type Options } from "@/lib/import/options";
+import { dayBeforeBooks, distinctValues, initialOptions, mergeOptions, optionsPatchSchema, type AccountLite, type Options } from "@/lib/import/options";
+import { categoryTotals } from "@/lib/import/preview";
 import { isSensitiveHeader } from "@/lib/import/sensitive";
 import {
   boardAdminContext, IMPORT_TITLE_PREFIX, isImportUpload, loadAndParse, purgeImportUpload,
@@ -16,6 +18,7 @@ import {
 } from "@/lib/import/server";
 import { buildStagedRows, normalizeEdit } from "@/lib/import/stage";
 import { equalShares } from "@/lib/import/split";
+import { sameUnitLabels } from "@/lib/setup/units";
 import type { ImportSummary } from "@/lib/import/types";
 import type { DateHint } from "@/lib/import/normalize";
 
@@ -44,7 +47,6 @@ const startSchema = z
     documentId: z.guid(),
     mapping: mappingSchema,
     dateHint: dateHintSchema,
-    keepCopy: z.boolean(),
   })
   .strict();
 
@@ -70,6 +72,18 @@ async function loadBooks(supabase: Supabase, associationId: string) {
   };
 }
 
+/** The date an opening balance can start from, so nobody has to work it out. */
+async function suggestedAsOf(supabase: Supabase, associationId: string): Promise<string | null> {
+  const today = buildingTodayIso();
+  const [{ data: building }, { data: years }, { data: entries }] = await Promise.all([
+    supabase.from("associations").select("books_start_on").eq("id", associationId).limit(1),
+    supabase.from("fiscal_years").select("starts_on").eq("association_id", associationId).lte("starts_on", today).order("starts_on", { ascending: false }).limit(1),
+    supabase.from("journal_entries").select("entry_date").eq("association_id", associationId).order("entry_date").limit(1),
+  ]);
+  const start = (building?.[0]?.books_start_on as string | null | undefined) ?? (years?.[0]?.starts_on as string | undefined) ?? null;
+  return dayBeforeBooks(start, (entries?.[0]?.entry_date as string | undefined) ?? null);
+}
+
 // ============================================================================
 // Start
 // ============================================================================
@@ -80,7 +94,6 @@ export async function startImport(
     documentId: string;
     mapping: Record<string, number | null>;
     dateHint: DateHint;
-    keepCopy: boolean;
   },
 ): Promise<
   | { ok: true; batchId: string; notes: string[] }
@@ -88,7 +101,7 @@ export async function startImport(
 > {
   const parsedInput = startSchema.safeParse(input);
   if (!parsedInput.success) return { error: "Something about that request was not right. Start the import again." };
-  const { kind, documentId, mapping, dateHint, keepCopy } = parsedInput.data;
+  const { kind, documentId, mapping, dateHint } = parsedInput.data;
 
   const ctx = await boardAdminContext();
   if (!ctx.ok) return { error: ctx.error };
@@ -116,6 +129,13 @@ export async function startImport(
   if (missing.length) return { error: missingRequiredSentence(missing) };
 
   const { rows, notes } = buildStagedRows({ kind, file, mapping: safeMapping, dateHint });
+  if (kind === "units_owners") {
+    // "2" and "Unit 2" are one unit, so a file never adds a second copy of a unit that is already there.
+    const { data: units, error } = await supabase.from("units").select("label").eq("association_id", associationId);
+    if (error) return { error: GENERIC_IMPORT_ERROR };
+    const labelFor = sameUnitLabels((units ?? []).map((u) => u.label as string));
+    for (const r of rows) if (r.mapped.unit_label) r.mapped.unit_label = labelFor(r.mapped.unit_label);
+  }
   if (rows.length === 0) return { error: "We didn't find any rows with data in the columns you matched." };
 
   const purgeable = isImportUpload(doc);
@@ -129,7 +149,7 @@ export async function startImport(
     p_kind: kind,
     p_filename: doc.filename,
     p_file_sha256: file.sha256,
-    p_source_document_id: keepCopy ? documentId : null,
+    p_source_document_id: null,
     p_row_count: rows.length,
   });
   if (startError || typeof batchId !== "string") {
@@ -151,11 +171,18 @@ export async function startImport(
       if (error) throw error;
     }
 
-    // Starting options: only answers with one obvious value, and exact-name category matches.
+    // Starting options: only answers with one obvious value, all shown on the next screen.
     const books = await loadBooks(supabase, associationId);
+    const { data: feeds } =
+      kind === "transactions"
+        ? await supabase.from("bank_connections").select("cash_account_id, fund_id").eq("association_id", associationId)
+            .neq("status", "disconnected").not("cash_account_id", "is", null).not("fund_id", "is", null)
+        : { data: [] };
     const options: Options = initialOptions(kind, books, {
-      categories: distinctValues(rows, "category_key").map((d) => d.sample),
+      feeds: (feeds ?? []) as { cash_account_id: string; fund_id: string }[],
+      categories: categoryTotals(rows, "category_key"),
       funds: distinctValues(rows, "fund_key").map((d) => d.sample),
+      asOf: kind === "opening_accounts" || kind === "opening_units" ? await suggestedAsOf(supabase, associationId) : null,
     });
     const { error: optError } = await supabase.rpc("import_set_options", {
       p_batch_id: batchId,
@@ -164,7 +191,8 @@ export async function startImport(
     });
     if (optError) throw optError;
 
-    if (!keepCopy && purgeable) {
+    // The file is never kept: it can hold columns Walkup does not import.
+    if (purgeable) {
       const removed = await purgeImportUpload(supabase, documentId);
       if (!removed) notes.push("We couldn't remove the uploaded file. Remove it from Documents.");
     }
@@ -346,21 +374,15 @@ export async function splitSharesEqually(batchId: string): Promise<{ ok: true; s
 }
 
 // ============================================================================
-// New categories and fiscal years
+// New categories
 // ============================================================================
 
-export async function createImportCategory(input: {
-  name: string;
-  type: "expense" | "income";
-  isExempt: boolean | null;
-}): Promise<{ ok: true; accountId: string } | Fail> {
-  // Checked before anything else, and before any call: the tax answer has no default.
-  if (input?.isExempt === null || input?.isExempt === undefined) {
-    return { error: "Say whether this counts toward your tax-exempt activity." };
-  }
-  const checked = z
-    .object({ name: z.string().trim().min(1).max(80), type: z.enum(["expense", "income"]), isExempt: z.boolean() })
-    .safeParse(input);
+/**
+ * A category for the import. The tax answer is not asked here: the database
+ * stores Walkup's suggestion, and income stays unconfirmed until Taxes asks.
+ */
+export async function createImportCategory(input: { name: string; type: "expense" | "income" }): Promise<{ ok: true; accountId: string } | Fail> {
+  const checked = z.object({ name: z.string().trim().min(1).max(80), type: z.enum(["expense", "income"]) }).safeParse(input);
   if (!checked.success) return { error: "Give the category a name of 1 to 80 characters, and say whether it is money in or money out." };
   const ctx = await boardAdminContext();
   if (!ctx.ok) return { error: ctx.error };
@@ -368,22 +390,12 @@ export async function createImportCategory(input: {
     p_association_id: ctx.associationId,
     p_name: checked.data.name,
     p_type: checked.data.type,
-    p_is_exempt: checked.data.isExempt,
+    p_is_exempt: null,
   });
   if (error || typeof data !== "string") return { error: importErrorMessage(error).message };
   revalidatePath("/budget");
   revalidatePath("/tax");
   return { ok: true, accountId: data };
-}
-
-export async function ensureFiscalYear(year: number): Promise<{ ok: true } | Fail> {
-  if (!Number.isInteger(year)) return { error: "That year is out of range." };
-  const ctx = await boardAdminContext();
-  if (!ctx.ok) return { error: ctx.error };
-  const { error } = await ctx.supabase.rpc("import_ensure_fiscal_year", { p_association_id: ctx.associationId, p_year: year });
-  if (error) return { error: importErrorMessage(error).message };
-  revalidateWizardPaths();
-  return { ok: true };
 }
 
 // ============================================================================

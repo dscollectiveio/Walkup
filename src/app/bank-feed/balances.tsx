@@ -1,6 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { money } from "@/components/ui";
 import { syncedAgo } from "@/lib/dates";
+import { looksLikeSavings } from "@/lib/setup/bank";
+import { refreshAvailableAt } from "@/lib/plaid/refresh-gap";
 import { institutionLogo } from "@/lib/plaid/institution-logo";
 import { BankLogo } from "./bank-logo";
 import { ConnectionStatus, type ConnectionHealth } from "./connection-status";
@@ -102,6 +104,8 @@ interface ActiveConnection {
   cash_account_id: string | null;
   /** The fund this bank's money counts in unless an account says otherwise. */
   fund_id?: string | null;
+  /** When its balances were last asked for by hand (0109). */
+  balance_refresh_at?: string | null;
 }
 
 /** A bank needs a fresh sign-in when the sync said so (status 'error') or Plaid just did. */
@@ -110,16 +114,6 @@ function needsReconnect(
   balance: ConnectionBalance | undefined,
 ): boolean {
   return c.status === "error" || balance?.needsReconnect === true;
-}
-
-/** Savings-like accounts are usually the reserve. Plaid's subtype when we have it, the name when we don't. */
-function looksLikeSavings(a: {
-  name: string;
-  subtype?: string | null;
-}): boolean {
-  if (a.subtype)
-    return ["savings", "cd", "money market"].includes(a.subtype.toLowerCase());
-  return /saving|reserve/i.test(a.name);
 }
 
 /** Addressed to whoever can act: a board admin signs in again; anyone else is told who can. */
@@ -338,6 +332,7 @@ export async function BankAccountsSection({
                 connectionId={c.id}
                 cashAccounts={cashAccounts}
                 currentId={c.cash_account_id}
+                bankName={c.institution_name}
               />
               {process.env.PLAID_WEBHOOK_URL ? (
                 <BankAlertsButton connectionId={c.id} />
@@ -378,7 +373,10 @@ export async function BankAccountsSection({
                   isAdmin && !needsReconnect(c, balance) ? (
                     <>
                       <SyncButton connectionId={c.id} />
-                      <RefreshBalancesButton connectionId={c.id} />
+                      <RefreshBalancesButton
+                        connectionId={c.id}
+                        availableAt={refreshAvailableAt(c.balance_refresh_at ?? null)}
+                      />
                     </>
                   ) : null
                 }
@@ -408,6 +406,7 @@ export async function BankAccountsSection({
                   connectionId={c.id}
                   cashAccounts={cashAccounts}
                   currentId={c.cash_account_id}
+                bankName={c.institution_name}
                 />
               </div>
             ) : null}

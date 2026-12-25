@@ -78,7 +78,9 @@ describe("pages render without throwing", () => {
   });
 
   it("upload and mapping steps", () => {
-    expect(html(h(UploadStep, { kind: "transactions" }))).toContain("Keep a copy of this file in Documents (board only)");
+    // The file is never kept, so there is nothing to choose.
+    expect(html(h(UploadStep, { kind: "transactions" }))).not.toContain("Keep a copy");
+    expect(html(h(UploadStep, { kind: "transactions" }))).not.toContain("5 MB");
     expect(html(h(RemoveAndRetry, { documentId: "d", kind: "transactions" }))).toContain("Remove this file and upload another");
     const headers = ["Date", "Description", "Amount", "SSN", "Category"];
     const rows = [["3/14/2026", "Boiler", "-450.00", "123-45-6789", "Repairs"]];
@@ -88,10 +90,14 @@ describe("pages render without throwing", () => {
         kind: "transactions", documentId: "d", filename: "bank.csv", rowCount: 1,
         columns: headers.map((header, index) => ({ index, header, sensitive: index === 3, samples: index === 3 ? [] : [rows[0][index]] })),
         detected: d.detected.map((x) => ({ field: x.field, index: x.index, score: x.score, reason: x.reason })),
-        initialMapping: d.mapping, keepCopyDefault: false, aiAvailable: false, warnings: ["Read 1 row."],
+        initialMapping: d.mapping, aiAvailable: false, warnings: ["Read 1 row."],
       }),
     );
     expect(out).toContain("Match your columns");
+    // Columns matched by name are one line each with "Change", not a box to check.
+    expect(out).toContain("Matched by name");
+    expect(out).toContain('aria-label="Change Date"');
+    expect(out).not.toContain('id="map-date"');
     expect(out).toContain("Dates look like");
     expect(out).toContain("Not imported:");
     expect(out).toContain("left out on purpose (looks like a tax ID or account number)");
@@ -104,25 +110,29 @@ describe("pages render without throwing", () => {
   for (const kind of IMPORT_KINDS) {
     it(`options panel: ${kind}`, () => {
       const props: OptionsPanelProps = {
-        batchId: "b", kind, options: { as_of: "2025-12-31", account_map: { "repairs & maintenance": "a4" } },
+        batchId: "b", kind, options: { as_of: "2025-12-31", cash_account_id: "a1", account_map: { "repairs & maintenance": "a4" } },
         accounts: ACCOUNTS, funds: FUNDS, vendors: [{ id: "v1", name: "Acme Plumbing" }],
         categories: [{ key: "repairs & maintenance", sample: "Repairs & Maintenance", count: 2, totalIn: "0.00", totalOut: "450.00" }, { key: "mystery", sample: "Mystery", count: 1, totalIn: "5.00", totalOut: "0.00" }],
         fundValues: [{ key: "reserve", sample: "Reserve", count: 1 }], payeeValues: [{ key: "acme", sample: "Acme", count: 2 }],
         fiscalYears: [{ label: "2026", starts_on: "2026-01-01", ends_on: "2026-12-31", status: "open" }],
-        hasDues: true, hasPercent: true, hasUnitColumn: true,
+        hasDues: true, hasPercent: true, hasUnitColumn: true, feedAccountIds: ["a1"],
       };
       const out = html(h(OptionsPanel, props));
       if (kind === "transactions") {
         expect(out).toContain("Create a new category...");
-        expect(out).toContain("I’ve checked that each category is matched to the right account.");
-        expect(out).toContain("Counts toward the 90% spending test");
+        expect(out).not.toContain('type="checkbox"');
+        expect(out).toContain("1 already matched. Check or change them");
+        expect(out).toContain("Sort these later on the Bank page");
+        expect(out).toContain("Leave these out");
+        // The one that needs an answer comes first.
+        expect(out.indexOf("Mystery")).toBeLessThan(out.indexOf("already matched"));
         expect(out).toContain("Matched by name");
         // Cash accounts and receivables are never offered as a category.
         expect(out).not.toMatch(/<option[^>]*value="a2"/);
         expect(out).toContain("Don’t link");
       }
       if (kind === "opening_units") expect(out).toContain("Income account");
-      if (kind === "opening_accounts") expect(out).toContain("No fiscal year covers 2025-12-31. Add 2025 to import it.");
+      if (kind === "opening_accounts") expect(out).toContain("Walkup sets up 2025 for you when you import.");
       if (kind === "units_owners") expect(out).toContain("Replace the current owner");
     });
   }

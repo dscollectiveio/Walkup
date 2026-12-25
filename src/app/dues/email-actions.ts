@@ -24,6 +24,7 @@ import {
   type RuleFieldErrors,
   type RuleInput,
 } from "@/lib/email-outbox/actions-core";
+import { validateBoardContact } from "@/lib/owner/board-contact";
 import { parsePeriod } from "@/lib/statements/period";
 import { loadCollections } from "@/lib/collections/data";
 import { previewRule, previewSentence } from "@/lib/collections/rule-preview";
@@ -150,9 +151,10 @@ export async function saveDraftNote(outboxId: string, note: string): Promise<{ o
   const who = await boardViewer();
   if ("error" in who) return who;
   if (!isUuid(outboxId)) return { error: SOMETHING_WRONG };
-  const checked = validateNote(note);
-  if (!checked.ok) return { error: checked.error };
   const supabase = await createClient();
+  const { data: building } = await supabase.from("associations").select("board_contact_email").eq("id", who.viewer.associationId).limit(1);
+  const checked = validateNote(note, (building?.[0]?.board_contact_email as string | null) ?? null);
+  if (!checked.ok) return { error: checked.error };
   const { error } = await supabase.rpc("email_edit_draft", { p_outbox_id: outboxId, p_board_note: checked.value, p_left_out: false });
   if (error) return { error: mapDbError(error, "save_note") };
   revalidatePath("/dues/send/[batchId]", "page");
@@ -270,6 +272,32 @@ export async function setSendingEnabled(enabled: boolean): Promise<{ ok: true } 
   if (error) return { error: mapDbError(error, "set_sending") };
   refreshEmailPages();
   return { ok: true };
+}
+
+/**
+ * Turns sending on after the board admin has confirmed where owners' replies go. The address is saved first, so the
+ * database's own check (no sending without a valid contact) sees the confirmed one.
+ */
+export async function turnOnSending(contactEmail: string): Promise<{ ok: true } | Err> {
+  const who = await adminViewer();
+  if ("error" in who) return who;
+  const email = String(contactEmail ?? "").trim();
+  if (!email) return { error: "Enter the email address owners' replies should go to." };
+  const problem = validateBoardContact({ name: null, email, phone: null });
+  if (problem) return { error: problem };
+  const supabase = await createClient();
+  const { data: rows } = await supabase.from("associations").select("board_contact_name, board_contact_email").eq("id", who.viewer.associationId).limit(1);
+  const saved = rows?.[0];
+  if (saved?.board_contact_email !== email || !saved?.board_contact_name) {
+    const { data, error } = await supabase
+      .from("associations")
+      .update({ board_contact_email: email, ...(saved?.board_contact_name ? {} : { board_contact_name: who.viewer.fullName.slice(0, 120) || null }) })
+      .eq("id", who.viewer.associationId)
+      .select("id");
+    if (error || !data?.length) return { error: "That address couldn't be saved. Try again." };
+    revalidatePath("/building");
+  }
+  return setSendingEnabled(true);
 }
 
 export async function setDailyCap(cap: number): Promise<{ ok: true } | Err> {

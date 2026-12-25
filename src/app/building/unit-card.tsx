@@ -1,8 +1,10 @@
 "use client";
 
+import { keepForm } from "@/lib/keep-form";
 import { useActionState, useState, useTransition } from "react";
 import { deleteUnit, saveUnitAndPeople } from "./actions";
 import { InviteToSignIn } from "./invite-to-sign-in";
+import { MoveOutButton, MoveOutForm } from "./move-out";
 import { PeopleFields, type ResidentValue } from "./people-fields";
 import { unitTypeLabel } from "@/lib/building/unit-types";
 import { AddPersonForm } from "./add-person-form";
@@ -22,6 +24,8 @@ const ROLE_LABEL: Record<string, string> = {
 export interface Resident extends ResidentValue {
   /** Set when the person has no login and could be invited to sign in. */
   invite: { associationName: string; boardContactName: string | null } | null;
+  /** A board admin looking at someone other than themselves. */
+  canMoveOut: boolean;
 }
 
 /**
@@ -31,6 +35,7 @@ export interface Resident extends ResidentValue {
 export function UnitCard({
   unit,
   residents,
+  changedHands,
   people,
   share,
   canEdit,
@@ -44,6 +49,8 @@ export function UnitCard({
 }: {
   unit: UnitRecord;
   residents: Resident[];
+  /** The unit has had an earlier owner, so adding one asks for the date. */
+  changedHands: boolean;
   people: { id: string; full_name: string }[];
   /** The unit's current ownership percentage, from the latest recorded split. */
   share: number | null;
@@ -61,6 +68,7 @@ export function UnitCard({
   const [editing, setEditing] = useState(false);
   const [fieldsHidden, setFieldsHidden] = useState(false);
   const [addingPerson, setAddingPerson] = useState(false);
+  const [movingOutId, setMovingOutId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [state, action, pending] = useActionState(saveUnitAndPeople, null);
   const [deletePending, startDelete] = useTransition();
@@ -137,7 +145,7 @@ export function UnitCard({
             Cancel
           </button>
         </div>
-        <form id={formId} action={action} className={`space-y-5 bg-paper p-4 ${fieldsHidden ? "hidden" : ""}`}>
+        <form id={formId} onSubmit={keepForm(action)} className={`space-y-5 bg-paper p-4 ${fieldsHidden ? "hidden" : ""}`}>
           <input type="hidden" name="unit_id" value={unit.id} />
           <section className="overflow-hidden rounded-lg border border-line">
             <h4 className={SECTION_HEADER}>The unit</h4>
@@ -151,6 +159,7 @@ export function UnitCard({
               <PeopleFields
                 idPrefix={`u-${unit.id}`}
                 residents={residents}
+                changedHands={changedHands}
                 people={people}
                 canEditRoles={canEditRoles}
               />
@@ -263,7 +272,7 @@ export function UnitCard({
             <ul className="divide-y divide-line border-t border-line px-4">
               {residents.map((r) => (
                 <li key={r.ownerRowId} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 max-sm:basis-full">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[13px] font-medium text-ink">{r.fullName}</span>
                       {r.roles.map((role) => (
@@ -275,10 +284,16 @@ export function UnitCard({
                     <div className="mt-1 break-words text-[12px] text-mute">{[r.email, r.phone].filter(Boolean).join(" · ") || "No contact info on file"}</div>
                     {r.mailingAddress ? <div className="break-words text-[12px] sm:text-[11px] text-mute-soft">{r.mailingAddress}</div> : null}
                   </div>
-                  {r.invite ? (
-                    <div className="ml-auto shrink-0">
-                      <InviteToSignIn personId={r.personId} associationName={r.invite.associationName} boardContactName={r.invite.boardContactName} />
+                  {r.invite || r.canMoveOut ? (
+                    <div className="flex shrink-0 flex-wrap items-center gap-3 sm:ml-auto">
+                      {r.invite ? (
+                        <InviteToSignIn personId={r.personId} associationName={r.invite.associationName} boardContactName={r.invite.boardContactName} />
+                      ) : null}
+                      {r.canMoveOut && movingOutId !== r.personId ? <MoveOutButton onClick={() => setMovingOutId(r.personId)} /> : null}
                     </div>
+                  ) : null}
+                  {movingOutId === r.personId ? (
+                    <MoveOutForm personId={r.personId} fullName={r.fullName} onClose={() => setMovingOutId(null)} />
                   ) : null}
                 </li>
               ))}
@@ -296,8 +311,7 @@ export function UnitCard({
             <div className="space-y-3 border-t border-line px-4 py-3">
               {addingPerson ? (
                 <AddPersonForm
-                  units={[]}
-                  fixedUnit={{ id: unit.id, label: unit.label }}
+                  fixedUnit={{ id: unit.id, label: unit.label, changedHands }}
                   canEditRoles={canEditRoles}
                   onClose={() => setAddingPerson(false)}
                 />

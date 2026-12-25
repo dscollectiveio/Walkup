@@ -1,3 +1,4 @@
+import { AreaStart } from "@/components/setup/area-start";
 import { createClient } from "@/lib/supabase/server";
 import { Empty, Restricted } from "@/components/ui";
 import {
@@ -150,9 +151,13 @@ export default async function DocumentHubPage({
         </p>
       </div>
 
+      {canWrite && nothingAtAll ? (
+        <AreaStart title="Set up documents" line="Add the declaration or your insurance certificate first. Every board after you can find it here." action={{ label: "Add documents", href: "/setup/documents" }} />
+      ) : null}
+
       {canWrite ? <NewFromOwners notices={ownerNotices} /> : null}
 
-      {canWrite ? <UploadForm categories={categories} /> : null}
+      {canWrite ? <div id="add-documents" className="scroll-mt-20"><UploadForm categories={categories} /></div> : null}
       {isAccountant ? <UploadForm categories={categories} accountant /> : null}
 
       <section className="rounded-xl border border-line bg-paper">
@@ -164,7 +169,7 @@ export default async function DocumentHubPage({
             <p className="mt-1.5 text-[13px] text-ondark-mute">Binned documents stay here so a mistake is recoverable. Nothing is destroyed until someone says so.</p>
           ) : isReview ? (
             <p className="mt-1.5 text-[13px] text-ondark-mute">
-              Walkup guessed at these and wasn&rsquo;t sure. Confirm or correct each one. It only takes a moment, and nothing is filed on a guess alone.
+              Walkup read these and suggested where they go. Say yes, or pick another place.
             </p>
           ) : null}
         </header>

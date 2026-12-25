@@ -55,7 +55,7 @@ export function CommitBar({
     <div className="sticky bottom-0 -mx-4 border-t border-line bg-paper px-4 py-3 sm:static sm:mx-0 sm:rounded-xl sm:border sm:px-5">
       {stale ? (
         <div className="mb-3">
-          <InfoNote>Something changed since the preview. We refreshed it. Check it and import again.</InfoNote>
+          <InfoNote>Something changed since you opened this. The preview above is now up to date. Check it, then import.</InfoNote>
         </div>
       ) : null}
       {error ? (

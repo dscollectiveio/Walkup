@@ -6,7 +6,7 @@ import {
   categorizeBankTransaction,
   deleteCategorizationRule,
   postBankTransaction,
-  recategorizePostedTransaction,
+  changePostedTransaction,
   unpostBankTransaction,
   type CategorizationItem,
   type PostingKind,
@@ -134,8 +134,8 @@ export interface RowRecommendation {
   needsPick: boolean;
   /** Filed the same way every time before: the only kind of suggestion shown as ready to post. */
   trusted: boolean;
-  /** history: the board filed this payee so before. keyword: a guess. duplicate: already recorded by hand. */
-  source: "history" | "keyword" | "duplicate";
+  /** history: filed so before. keyword: a guess. duplicate: already recorded by hand. pair: both halves of a transfer were found. */
+  source: "history" | "keyword" | "duplicate" | "pair";
   /** The payee's other most-used past choices, offered at the top of the category list. */
   alternatives?: {
     kind: PostingKind;
@@ -336,6 +336,7 @@ function CategorizeForm({
   prefill,
   onDone,
   onCategorized,
+  onConfirmPair,
 }: {
   t: TransactionRecord;
   pickers: Pickers;
@@ -345,6 +346,8 @@ function CategorizeForm({
   prefill?: RowRecommendation | null;
   onDone: () => void;
   onCategorized?: (event: CategorizedEvent) => void;
+  /** Records both halves of the transfer this row belongs to. */
+  onConfirmPair?: () => Promise<{ error?: string }>;
 }) {
   const direction = Number(t.amount) > 0 ? "in" : "out";
   const initial: CategoryChoice | null = t.posting_kind
@@ -353,7 +356,7 @@ function CategorizeForm({
         accountId: t.account_id,
         unitId: t.matched_unit_id,
       }
-    : prefill && !prefill.needsPick && prefill.trusted
+    : prefill && !prefill.needsPick
       ? {
           kind: prefill.kind,
           accountId: prefill.accountId,
@@ -378,6 +381,18 @@ function CategorizeForm({
     }
     start(async () => {
       setError(null);
+      if (
+        prefill?.source === "pair" &&
+        onConfirmPair &&
+        postNow &&
+        choice.kind === prefill.kind &&
+        choice.accountId === prefill.accountId
+      ) {
+        const result = await onConfirmPair();
+        if (result.error) setError(result.error);
+        else onDone();
+        return;
+      }
       const item = {
         kind: choice.kind,
         accountId: choice.accountId,
@@ -423,26 +438,7 @@ function CategorizeForm({
     });
   };
 
-  // A suggestion that isn't trusted (a guess, or a payee filed several ways) is not preselected; it leads the list instead.
-  const own =
-    prefill && !prefill.needsPick && !prefill.trusted
-      ? [
-          {
-            kind: prefill.kind,
-            accountId: prefill.accountId,
-            unitId: prefill.unitId,
-          },
-        ]
-      : [];
-  const suggestedChoices = [...own, ...(prefill?.alternatives ?? [])].filter(
-    (c, i, all) =>
-      all.findIndex(
-        (o) =>
-          o.kind === c.kind &&
-          o.accountId === c.accountId &&
-          o.unitId === c.unitId,
-      ) === i,
-  );
+  const suggestedChoices = prefill?.alternatives ?? [];
   const isExcluded = choice?.kind === "excluded";
   const fieldLabel = "block text-[12px] text-mute sm:text-[11px]";
 
@@ -573,8 +569,8 @@ function CategorizeForm({
 }
 
 /**
- * Change where a posted expense or other-income row is filed, without undoing the posting first. The old entry is
- * reversed and the row posted again under the new category, all in one step.
+ * Change what a posted row is (category, unit or transfer) without undoing the posting first. The old entry is reversed and
+ * the row posted again, all in one step.
  */
 function ChangePostedCategoryForm({
   t,
@@ -585,17 +581,22 @@ function ChangePostedCategoryForm({
   pickers: Pickers;
   onDone: () => void;
 }) {
-  const kind = t.posting_kind as "expense" | "income";
-  const [choice, setChoice] = useState<CategoryChoice | null>({ kind, accountId: t.account_id, unitId: null });
+  const [choice, setChoice] = useState<CategoryChoice | null>({
+    kind: t.posting_kind!,
+    accountId: t.account_id,
+    unitId: t.matched_unit_id,
+  });
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const unchanged = !choice || choice.accountId === t.account_id;
+  const unchanged =
+    !choice ||
+    (choice.kind === t.posting_kind && choice.accountId === t.account_id && choice.unitId === t.matched_unit_id);
 
   const save = () => {
-    if (!choice?.accountId || unchanged) return;
+    if (!choice || unchanged) return;
     start(async () => {
       setError(null);
-      const res = await recategorizePostedTransaction({ transactionId: t.id, accountId: choice.accountId! });
+      const res = await changePostedTransaction({ transactionId: t.id, ...choice });
       if (res.error) setError(res.error);
       else onDone();
     });
@@ -619,7 +620,7 @@ function ChangePostedCategoryForm({
             direction={Number(t.amount) > 0 ? "in" : "out"}
             value={choice}
             onChange={setChoice}
-            onlyKinds={[kind]}
+            onlyKinds={["expense", "income", "dues", "transfer"]}
             excludeAccountId={t.source_account_id}
           />
         </div>
@@ -704,8 +705,8 @@ export function TransactionRow({
     });
 
   const canEditRow = canEdit && !t.journal_entry_id && !t.removed_at;
-  // A posted expense or other-income row can move to another account in one step, without undoing the posting.
-  const canChangePosted = canEdit && !!t.journal_entry_id && !t.removed_at && (t.posting_kind === "expense" || t.posting_kind === "income");
+  // A posted row can become another category, unit or transfer in one step, without undoing the posting.
+  const canChangePosted = canEdit && !!t.journal_entry_id && !t.removed_at && !!t.posting_kind && t.posting_kind !== "excluded";
   const faded = t.removed_at && !t.journal_entry_id;
   const columns = (leadingCell !== undefined ? 1 : 0) + 4 + (canEdit ? 1 : 0);
 
@@ -722,6 +723,8 @@ export function TransactionRow({
     suggestion && !suggestion.needsPick && suggestion.trusted
       ? suggestion
       : null;
+  // A suggestion to look at before saying yes: a guess, a payee filed several ways, or a matched transfer.
+  const toConfirm = !t.posting_kind && !complete && suggestion && !suggestion.needsPick ? suggestion : null;
   const shownCategory = t.posting_kind
     ? (target ?? KIND_LABEL[t.posting_kind])
     : complete
@@ -842,6 +845,18 @@ export function TransactionRow({
                   />
                 ) : null}
               </>
+            ) : toSort && toConfirm ? (
+              <div className="flex flex-col">
+                <button
+                  type="button"
+                  onClick={() => setEditing(true)}
+                  title="Change the category"
+                  className="min-h-[44px] text-left text-[13px] text-ink underline decoration-mute-soft decoration-dotted underline-offset-4 hover:decoration-ink sm:min-h-0"
+                >
+                  {toConfirm.label}?
+                </button>
+                <span className="text-[12px] text-mute sm:text-[11px]">{toConfirm.reason}</span>
+              </div>
             ) : toSort && suggestion?.needsPick ? (
               // The kind is clear but the target isn't: say so, and why, in one line.
               <div className="flex flex-col">
@@ -914,6 +929,16 @@ export function TransactionRow({
                           : "Post"}
                     </button>
                   ) : null
+                ) : toSort && toConfirm && !t.pending ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => run(() => onAcceptSuggestion!(true))}
+                    aria-label={`Confirm ${t.description} as ${toConfirm.label}`}
+                    className={BTN_PRIMARY}
+                  >
+                    {busy ? "Posting…" : "Confirm"}
+                  </button>
                 ) : canEditRow ? (
                   <button
                     type="button"
@@ -964,6 +989,7 @@ export function TransactionRow({
               prefill={suggestion}
               onDone={() => setEditing(false)}
               onCategorized={onCategorized}
+              onConfirmPair={onAcceptSuggestion ? () => onAcceptSuggestion(true) : undefined}
             />
           </td>
         </tr>

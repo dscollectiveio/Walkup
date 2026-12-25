@@ -92,7 +92,7 @@ export async function DuesSetupCards({ returnNotice }: { returnNotice: string | 
         hint={
           onlineStatus === "ready"
             ? "Owners can pay online by bank transfer, or from their own bank by bill pay, Zelle or check."
-            : "Owners pay from their own bank by bill pay, Zelle or check. Paying online by bank transfer is coming soon."
+            : "Owners pay from their own bank by bill pay, Zelle or check."
         }
       >
     <>
@@ -189,15 +189,18 @@ export async function DuesSetupCards({ returnNotice }: { returnNotice: string | 
           />
         </div>
       ) : null}
-      <OnlinePaymentsPanel
-        status={onlineStatus}
-        canManage={isBoardAdmin}
-        configProblem={isBoardAdmin ? connectConfigProblem() : null}
-        returnNotice={onlineParam ?? null}
-      />
+      {onlineStatus !== "off" || (isBoardAdmin && !connectConfigProblem()) ? (
+        <OnlinePaymentsPanel
+          status={onlineStatus}
+          canManage={isBoardAdmin}
+          configProblem={isBoardAdmin ? connectConfigProblem() : null}
+          returnNotice={onlineParam ?? null}
+        />
+      ) : null}
     </>
       </Card>
 
+      <div id="late-fees" className="scroll-mt-20">
       <Card navy title="Late fees and one-off charges" hint="Proposed or typed by a board member, then posted like any other charge. Check your bylaws first.">
         <div className="space-y-4">
           {isBoardAdmin ? (
@@ -213,6 +216,7 @@ export async function DuesSetupCards({ returnNotice }: { returnNotice: string | 
           </div>
         </div>
       </Card>
+      </div>
 
       {schedules.length > 0 ? <DuesScheduleCard schedules={schedules} unitCount={unitList.length} canManage={isBoardAdmin} /> : null}
     </>

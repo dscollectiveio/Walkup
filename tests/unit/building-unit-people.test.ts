@@ -1,3 +1,4 @@
+import { OWNER_BEFORE_WALKUP } from "@/lib/building/owner-since";
 import { describe, expect, it } from "vitest";
 import { parsePeople } from "@/lib/building/unit-people";
 
@@ -32,7 +33,13 @@ describe("parsePeople", () => {
     expect(r.entries.map((e) => e.kind)).toEqual(["resident", "new", "link"]);
     expect(r.entries[0]).toMatchObject({ personId: "per-1", ownerRowId: "row-1", remove: false, roles: ["owner"], rolesSubmitted: true });
     expect(r.entries[1]).toMatchObject({ fields: { full_name: "Bo Lindqvist", email: null }, owns: true, since: "2026-09-01" });
-    expect(r.entries[2]).toMatchObject({ personId: "per-9", owns: false, since: TODAY });
+    expect(r.entries[2]).toMatchObject({ personId: "per-9", owns: false, since: OWNER_BEFORE_WALKUP });
+  });
+
+  it("a date is only today when the form asked for one and it was left blank", () => {
+    const base: [string, string][] = [["p.a.mode", "new"], ["p.a.full_name", "A"], ["p.a.owns_unit", "on"]];
+    expect(parsePeople(form(base), TODAY)).toMatchObject({ ok: true, entries: [{ since: OWNER_BEFORE_WALKUP }] });
+    expect(parsePeople(form([...base, ["p.a.effective_from", ""]]), TODAY)).toMatchObject({ ok: true, entries: [{ since: TODAY }] });
   });
 
   it("trims names and turns blank contact fields into null", () => {

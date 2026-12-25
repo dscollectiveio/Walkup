@@ -1,3 +1,4 @@
+import { byNewestStart } from "@/lib/insurance/status";
 import { createClient } from "@/lib/supabase/server";
 import { Restricted } from "@/components/ui";
 import { coverageShort } from "@/lib/insurance/coverage";
@@ -59,7 +60,7 @@ export default async function ComposePage({
   const visible = policies.filter((p) => p.status !== "archived");
   const master = visible
     .filter((p) => p.status === "active" && p.coverage === "property")
-    .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0] ?? null;
+    .sort(byNewestStart)[0] ?? null;
   const policyLabel = (p: (typeof policies)[number]) => `${coverageShort(p.coverage)}, ${p.carrier_name} (ends ${longDate(p.effective_to)})`;
 
   type OwnerReq = { id: string; note: string | null; created_at: string; status: string; persons: { full_name: string } | { full_name: string }[] | null };

@@ -1,13 +1,15 @@
 import { redirect } from "next/navigation";
 import { createClient, getUser } from "@/lib/supabase/server";
-import { AuthShell } from "@/components/auth/auth-shell";
-import { CreateBuildingForm } from "./create-building-form";
+import { WizardFrame } from "@/components/setup/wizard";
+import { createBuilding } from "./actions";
+import { BuildingAddressForm } from "./create-building-form";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Reached only by a signed-in, MFA-verified session with no persons row
- * anywhere — proxy.ts routes here automatically. Self-redirects home if that
+ * Screen 1 of the Building wizard for someone with no building yet; screen 2 is /setup/building.
+ * Reached from "Set up my building" on /welcome by a signed-in person with no persons row anywhere; an authenticator is not
+ * needed yet (docs/specs/two-step-at-bank.md). Self-redirects home if that
  * stops being true, same pattern account/mfa/page.tsx already uses for "the
  * thing this page exists to fix no longer applies."
  */
@@ -24,16 +26,8 @@ export default async function OnboardingPage() {
   if (existing && existing.length > 0) redirect("/");
 
   return (
-    <AuthShell
-      step={2}
-      title="Set up your building"
-      subtitle="You'll be the board admin. You can add units, owners and the rest of the board once you're in."
-      aside={{
-        heading: "Last step, then you're in.",
-        body: "Walkup sets up your fiscal year, operating and reserve funds, and a chart of accounts for you. Your Dashboard will walk you through the rest, one step at a time.",
-      }}
-    >
-      <CreateBuildingForm />
-    </AuthShell>
+    <WizardFrame area="Building" step={1} total={2} title="Where is your building?" backHref="/welcome" exitHref={null}>
+      <BuildingAddressForm action={createBuilding} askName />
+    </WizardFrame>
   );
 }

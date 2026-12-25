@@ -80,3 +80,14 @@ export function paymentDetailsProblem(i: PaymentDetailsInput): { field: PaymentF
 export function memoInstruction(unitLabel: string): string {
   return `Put "${unitLabel}" in the memo.`;
 }
+
+/** Whether owners can really pay with what is saved: the same check the save itself makes. */
+export function hasWayToPay(a: {
+  dues_payee_name?: string | null; dues_routing_number?: string | null; dues_account_number?: string | null;
+  dues_zelle_handle?: string | null; dues_zelle_phone?: string | null; dues_mailing_address?: string | null;
+}): boolean {
+  return paymentDetailsProblem({
+    payee: a.dues_payee_name ?? null, bank: null, routing: a.dues_routing_number ?? null, account: a.dues_account_number ?? null,
+    zelleEmail: a.dues_zelle_handle ?? null, zellePhone: a.dues_zelle_phone ?? null, mailing: a.dues_mailing_address ?? null,
+  }) === null;
+}

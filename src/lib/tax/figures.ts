@@ -26,7 +26,7 @@ export interface FiguresSection {
 /** What figuresPack reads from TaxContext — the real one satisfies this. */
 export interface FiguresContext {
   association: {
-    legal_name: string;
+    legal_name: string | null;
     ein: string | null;
     street_address: string | null;
     city: string | null;
@@ -79,7 +79,7 @@ function aboutSection(ctx: FiguresContext): FiguresSection {
   return {
     title: "About the association",
     rows: [
-      { label: "Legal name", value: a.legal_name },
+      { label: "Legal name", value: a.legal_name?.trim() || NOT_ON_FILE },
       { label: "EIN", value: a.ein?.trim() || NOT_ON_FILE },
       { label: "Address", value: address || NOT_ON_FILE },
       { label: "Incorporated on", value: a.incorporated_on ? dateWords(a.incorporated_on) : NOT_ON_FILE },

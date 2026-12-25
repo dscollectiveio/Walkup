@@ -45,7 +45,7 @@ describe("resolvePeriod", () => {
 
 describe("cashByMonth", () => {
   const row = (month: string, kind: string, inflow: string, outflow: string, tIn = "0.00", tOut = "0.00"): CashActivityRow => ({
-    month, fund_kind: kind, inflow, outflow, transfer_inflow: tIn, transfer_outflow: tOut,
+    month, fund_kind: kind, inflow, outflow, transfer_inflow: tIn, transfer_outflow: tOut, opening_inflow: "0.00", opening_outflow: "0.00",
   });
 
   it("keeps a reserve transfer out of money in / money out, but in the balance", () => {

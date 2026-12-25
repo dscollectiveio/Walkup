@@ -19,8 +19,9 @@ import {
   switchSubscriptionPrice,
 } from "@/lib/billing/stripe";
 import {
-  TOO_MANY_UNITS_MESSAGE,
   billingEnabled,
+  extraUnitPriceId,
+  extraUnits,
   planByKey,
   priceIdFor,
   stripeConfigProblem,
@@ -83,9 +84,12 @@ export async function startCheckout(_prev: BillingActionState | null, formData: 
   }
   const interval: BillingInterval = formData.get("interval") === "year" ? "year" : "month";
   const tier = tierForUnits(view.facts.unitCount);
-  if (!tier) return { error: TOO_MANY_UNITS_MESSAGE };
   const priceId = priceIdFor(tier.key, interval);
   if (!priceId) return { error: "Payments are not set up yet. Nothing has been charged." };
+  // Above 20 units, each extra unit is its own line. Without its price the page stays shut rather than undercharging.
+  const more = extraUnits(view.facts.unitCount);
+  const extraPriceId = more > 0 ? extraUnitPriceId(interval) : null;
+  if (more > 0 && !extraPriceId) return { error: "Plans above 20 units aren't set up yet. Nothing has been charged. Email us and we'll sort it out." };
 
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
@@ -96,6 +100,7 @@ export async function startCheckout(_prev: BillingActionState | null, formData: 
   try {
     const session = await createCheckoutSession({
       priceId,
+      extra: extraPriceId ? { priceId: extraPriceId, quantity: more } : null,
       associationId: viewer.associationId,
       customerId: view.facts.stripeCustomerId,
       customerEmail: email,
@@ -154,7 +159,10 @@ export async function upgradeToYearly(): Promise<BillingActionState & { ok?: boo
     if (!sub || !sub.itemId) return { error: "We couldn't find your plan at Stripe. Nothing has been charged." };
     if (sub.associationId && sub.associationId !== viewer.associationId) return { error: "That plan belongs to another building." };
     if (sub.interval === "year") return { error: "Your plan is already billed yearly." };
-    await switchSubscriptionPrice(sub.id, sub.itemId, priceId);
+    // A plan with extra units has a second line; both lines have to change together.
+    const extraPriceId = sub.extra ? extraUnitPriceId("year") : null;
+    if (sub.extra && !extraPriceId) return { error: "Yearly billing above 20 units isn't set up yet. Nothing has been charged." };
+    await switchSubscriptionPrice(sub.id, sub.itemId, priceId, sub.extra && extraPriceId ? { itemId: sub.extra.itemId, priceId: extraPriceId } : null);
   } catch (cause) {
     console.error("[walkup-billing] upgrade_failed", (cause as { status?: number }).status ?? "-", (cause as { code?: string }).code ?? "-");
     return { error: "Stripe couldn't switch your plan to yearly. Nothing has changed, and you have not been charged twice. Try again, or use Manage billing." };

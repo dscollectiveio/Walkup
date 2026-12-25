@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { btnPrimary, btnSecondary } from "@/components/repairs/styles";
-import { markFormFiled, refreshFromRecords } from "../../form-actions";
+import { confirmCopiedLines, markFormFiled, refreshFromRecords } from "../../form-actions";
 
 const btn = btnSecondary;
 
@@ -37,6 +37,34 @@ export function RefreshButton({ formId }: { formId: string }) {
       </button>
       {msg ? <span className="text-[12px] text-mute">{msg}</span> : null}
     </span>
+  );
+}
+
+/** One press for the name, address, EIN and dates. Every total and tax answer still gets its own yes. */
+export function ConfirmCopied({ formId, count }: { formId: string; count: number }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-paper px-5 py-4">
+      <p className="min-w-0 flex-1 text-[13px] text-ink">
+        {count} lines are copied from your building&rsquo;s details, like the name and address. Look them over, then confirm them together.
+        <span className="block text-mute">Totals and tax answers are confirmed one at a time.</span>
+      </p>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const r = await confirmCopiedLines(formId);
+            setError(r.error ?? null);
+          })
+        }
+        className={btnPrimary}
+      >
+        {pending ? "Confirming…" : `Confirm all ${count}`}
+      </button>
+      {error ? <p role="alert" className="w-full text-[12px] text-bad-text">{error}</p> : null}
+    </div>
   );
 }
 

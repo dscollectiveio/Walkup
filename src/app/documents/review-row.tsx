@@ -91,7 +91,7 @@ export function ReviewRow({
 
         {!correcting ? (
           <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <button
+            {category ? <button
               type="button"
               disabled={busy}
               onClick={() =>
@@ -104,13 +104,13 @@ export function ReviewRow({
               className="min-h-[44px] rounded-md bg-ink px-3 py-1.5 text-[12px] font-medium text-paper hover:bg-ink-mid disabled:opacity-50 sm:min-h-0"
             >
               {busy ? "Confirming…" : "That's right"}
-            </button>
+            </button> : null}
             <button
               type="button"
               onClick={() => setCorrecting(true)}
               className="text-[12px] text-mute underline-offset-2 hover:underline inline-flex min-h-[44px] items-center px-1 sm:min-h-0 sm:px-0"
             >
-              File it differently
+              {category ? "File it differently" : "Choose where it goes"}
             </button>
           </div>
         ) : null}

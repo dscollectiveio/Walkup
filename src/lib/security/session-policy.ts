@@ -97,4 +97,4 @@ export function isFreshSignIn(amr: unknown, nowMs: number): boolean {
 }
 
 export const FRESH_SIGNIN_MESSAGE =
-  "For safety, confirm your sign-in before changing who has access. Open /confirm-sign-in, enter a code from your authenticator app, then try again.";
+  "Confirm your sign-in first, so nobody at your computer can change who has access. Open /confirm-sign-in, enter a code from your authenticator app, then try again.";

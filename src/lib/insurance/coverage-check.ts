@@ -11,7 +11,7 @@ import { emptyFacts, factUnknown, type BuildingFacts, type FactKey } from "./fac
 import { optionLabel, COVERAGE_FORMS, rowBool, rowText, type PolicyRow } from "./fields";
 import { bp4OrNull, centsOrNull, formatMoney, formatPercent, longDate, mulCentsBp4 } from "./format";
 import { addMonthsClamped } from "./premium";
-import { effectiveSections, linesInForce, renewalFor, type LineCover, type PolicyStatus } from "./status";
+import { effectiveSections, linesInForce, renewalFor, type LineCover, type PolicyStatus, byNewestStart } from "./status";
 import { CITATIONS, type Citation, type CitationKey } from "./statute";
 import { fromCents } from "@/lib/money/cents";
 
@@ -800,7 +800,7 @@ export function runCoverageCheck(input: CheckInput): {
   const sectionsOf = new Map(inForce.map((p) => [p.id, new Set<string>(effectiveSections(p))]));
   const master = inForce
     .filter((p) => p.coverage === "property")
-    .sort((a, b) => b.effective_from.localeCompare(a.effective_from) || a.id.localeCompare(b.id))[0] ?? null;
+    .sort((a, b) => byNewestStart(a, b) || a.id.localeCompare(b.id))[0] ?? null;
   const missing = new Set<FactKey>();
   const ctx: RuleContext = {
     input: { ...input, policies },

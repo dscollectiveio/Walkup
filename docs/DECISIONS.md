@@ -1884,8 +1884,8 @@ balance at a time. **Undo is by reversal** (#9): the entries are reversed, not
 deleted, only while their fiscal years are open, and it refuses if anything now
 depends on them. Since 0059 (#40) an undone import also stops counting toward
 the 60% and 90% tests and the Form 1120-H figures. The uploaded file is not kept
-in the Document Hub and is removed once its rows are staged, unless the board
-chooses to keep a copy. Optional AI mapping sees column names and character
+in the Document Hub and is removed once its rows are staged (since #60 there is
+no option to keep a copy). Optional AI mapping sees column names and character
 masks of sample values (letters as x, digits as 9), never the values, and runs
 as the existing `document_classify` kind.
 
@@ -2440,3 +2440,119 @@ Doug moved Bills from Repairs & Upkeep to Budget & Spending, showed it as "Comin
 2. The emailed financial report is sent straight through Resend and is **not** written to `email_outbox`, so the board has no in-app record of it. The policies say so; better to log it.
 3. Free-text search words cannot contain digits but could contain a name; a name filter is not built.
 4. Consider an entity insurance policy (general liability, E&O, cyber) and a written contractor-vetting disclaimer in the contractor pages themselves.
+
+## 59. Open signup to every state; first quick fixes from the requirements review (2026-12-18)
+
+**Decided by Doug** while reviewing step 1 ("Discover and sign up") of the requirements sheet.
+
+- **Every state can sign up.** The other-states waitlist is closed: the landing form and action are removed, and migration 0111 drops `join_state_waitlist()` (so #34's one signed-out write path is gone; the two unsubscribe functions from #36 remain). The `state_waitlist` table and its rows are kept for a one-time "we are open" email; nobody can reach it through the API. The landing page says Walkup works in any state, with the tax and insurance checks written for Illinois today. The Terms already allowed use elsewhere (section "built for Illinois today"), so they are unchanged.
+- **No state note in onboarding, no "IL" default.** The address pick fills the state; nothing is silently kept.
+- **Short name** is the street number and name without the street type ("2158 N Damen"), offered and never overwritten.
+- **One free trial per account (email).** A later second building (not built yet) goes straight to a plan; it does not get another 14 days. The trial is tied to the person, not the building.
+- **Quick fixes:** the invite signup form asks for 12 characters like the server; recovery codes need no tickbox (copy or download continues); the confirm-email and backup-code screens explain themselves in plain words; the "already in another building" message says to use a different email.
+- **Still to do from this review:** terms acceptance saved at signup (row 9), any-browser email links (row 12), easier two-step setup, welcome screen, outside-helper expiry and the 15-minute code re-check (rows 22 and 39, after a Plaid check), per-unit pricing above 20 units ($2.50 a unit a month), plan chosen at signup, more than one building per login.
+
+## 60. The Building area: ask less, say what was assumed (2026-12-22)
+
+**Decided by Doug** in the requirements sheet (v9, area 2). Migration 0113.
+
+- **No "owner since" question.** An owner added without a date is saved with the stand-in date 1900-01-01, always shown as "Owner before Walkup" (`src/lib/building/owner-since.ts`). A real date is asked only when a unit changes hands. The date never limits what an owner can see.
+- **Owner names** are one optional screen (`/setup/owners`): names only, no email, role, sign-in or invite.
+- **"Unit 2", "#2" and "2" are one unit** everywhere a unit is added, renamed or imported.
+- **Ownership percentages** stay blank until typed or "Split equally" is pressed. Two changes may share a date: the newer counts, both stay in the history. A partly filled import column is left out and said so.
+- **Imports:** the file is never kept; a sixth unfinished import cancels the oldest draft; the preview is worked out again each time it opens; only uncertain column matches are asked about.
+- **Contact owners write to** starts as the admin who created the building, visible and editable, and is confirmed when email sending is turned on.
+- **Floor stays** on the unit form: the building drawing and the unit order use it.
+
+## 61. Bank and books: confirm the start, sort in one place (2026-12-22)
+
+**Decided by Doug** in the requirements sheet (v9, area 3). Migrations 0114 and 0115.
+
+- **Starting balance.** After the bank connects, the Bank page asks "On January 1 your account held $X. Is that right?" The figure is worked back from today's balance only when nothing is missing; otherwise the board types it from the statement. A board admin confirms it. It posts one entry (cash against fund balance) dated the first day of the books. Changing it reverses the old entry and posts a new one.
+- **One opening only.** A confirmed starting balance and the full opening-balances import refuse each other, so money is never counted twice. Transactions dated before a confirmed start refuse to post.
+- **Opening balances are not money in.** Home and Budget leave them out of money in and out; the running balance still includes them. Reports say so while the starting balance is not confirmed.
+- **Moves between the building's own accounts** are matched in pairs and recorded once. The other half cannot be posted on its own; undoing the transfer frees it. A move between two accounts that share one cash account in the books changes nothing there.
+- **Guesses are confirmed one at a time.** They are never included in posting everything at once.
+- **Change category** works for any posted transaction in one step, except deposits of owners' online payments, which are already split by unit.
+- **Past transactions import:** a blank category waits on the Bank page, transfers are left out and counted, a missing year is made, and the only connected bank and its fund are filled in. New categories ask no tax question; new income stays unconfirmed until Taxes asks.
+- **Budget** starts as an editable draft from last year. Nothing is saved until the board accepts it.
+- **Bill suggestions and payment matching** are built inside the Bills view, which stays hidden (see "Bills: built, hidden" above).
+
+## 62. HOA Dues: three questions, then Walkup does the filing (2026-12-22)
+
+**Decided by Doug** in the requirements sheet (v9, area 4). Migrations 0116 and 0117. Changes #29 and #57 where noted.
+
+- **Setup** asks three things: what each unit pays, which day, how owners pay. Saving amounts charges nobody.
+- **Who already owed.** One balance per unit, owed or credit, dated the day before Walkup's own dues begin. Money owed is the same "Balance carried forward" charge the import makes, so the two can't both be counted. A credit is an unused payment against the fund balance, since its cash is already in the bank's starting balance. A balance that was imported or paid toward can't be changed here, and a date on or after dues Walkup already charged is refused.
+- **Missing funds, categories and years are created** when dues need them. A category the board switched off stays off, and the error says so.
+- **One form for money from an owner.** It says where the money will be filed before it is saved. What a unit owes comes first; it suggests a reserve gift only when nothing is owed and the amount fits what the unit agreed to give.
+- **Automatic charges can be undone after the day they were made,** until something is paid toward them, a late fee follows, they are waived or written off, or the year closes. Walkup does not charge that period again by itself.
+- **Exact Stripe payouts are recorded by the daily job** (changes "a person confirms every deposit" in #29 and #57). Only when the bank names Stripe on the deposit, the amounts are equal to the cent, the dates are within 7 days, it is the only possible match, and it equals dues less fees. Anything else waits for one click. One a person took back out is never recorded again.
+- **Owners may pay part of the balance online,** at least $1 and never more than is owed. The full balance is now after any credit the unit holds.
+- **Notes in emails** may link to walkuphoa.com over https and name the building's own contact address. The database refuses anything else.
+- **People fix their own name.** Email stays with the board, because it is how they sign in.
+- **Reminders are one switch** over the two rules. It still asks for consent, and still needs sending turned on first.
+- **Late fees are off** until a board admin turns them on, and the form says Walkup has not checked the legal limits.
+- **Online payments are not mentioned** where Stripe isn't available.
+
+## 63. Sign-up: look first, two-step at the bank (2026-12-22)
+
+**Decided by Doug** in the requirements sheet (v9, area 1); Doug says Plaid confirmed the change on 2026-12-22. Migration 0118. Changes #26 and #46. Plan: `docs/specs/two-step-at-bank.md`.
+
+- **A new account chooses** "Look around" (a made-up, view-only sample building, marked MOCK DATA on every view) or "Set up my building". Neither needs an authenticator.
+- **Two-step starts at the bank connection.** The database gate from 0025 is not loosened. Before two-step, narrow functions let an account set the address and units of its own empty building, and nothing else. This is stricter than the sheet: documents and maintenance also ask for two-step first.
+- **Someone joining by invite sets up two-step first,** because that building already holds other people's details.
+- **Remember this device for 30 days,** off by default. Bank connection, roles, invites and passwords still need a code from the last 15 minutes.
+- **The free trial is 30 days, once per account email.** Only a hash of the email is kept. Trials already running keep their date. The 14-day refund and 14-day payment grace are unchanged.
+- **Agreeing to the Terms is recorded** with the date and the version.
+- **Password typed once,** with an eye to show it. The rule against using your email name is gone; the 12-character minimum stays.
+
+## 64. Documents: drop files in, sort later (2026-12-24)
+
+**Decided by Doug** in the requirements sheet (v9, area 5).
+
+- **Nothing is required** to upload. Walkup suggests a category; the board confirms or changes it. A new file is seen by the board only until someone shares it.
+- **Extra files wait their turn** instead of being refused past ten. The 25 MB limit and the check of a file's real contents stay.
+- **An accountant no longer has to pick a category first.** The declaration and certificate are not a setup step.
+
+## 65. Taxes: two questions, and no one-click sign-off (2026-12-24)
+
+**Decided by Doug** in the requirements sheet (v9, area 6).
+
+- **Setup** asks the legal name and EIN, then the incorporation date. Both can be skipped, and no annual report date shows without the incorporation date.
+- **"Confirm all"** covers only lines copied from the building's own details (name, address, EIN, dates). Every money line is still confirmed one at a time.
+- **The paper or electronic 1099 question is gone.** Instructions for both are shown.
+
+## 66. Maintenance: report in a sentence, finish in a tap (2026-12-24)
+
+**Decided by Doug** in the requirements sheet (v9, area 7).
+
+- **Setup** is a ticked list of common upkeep jobs and one emergency contact.
+- **A report needs a few words or a photo.** Walkup writes the title. An owner's own unit is the default.
+- **Access notes are cleared** when a unit problem moves to shared areas, unless the board says to keep them.
+- **Mark fixed** needs no cost or note. A cost is never filled in for the board; the expected figure is offered.
+- **A W-9 is asked for** once a contractor is paid 75% of the year's reporting limit, not when they are added.
+- **Removed:** the star rating on a contractor's own record (reviews stay) and the "how did the visit go" form. Saved answers are kept.
+
+## 67. Insurance: an insurer and a renewal date are enough (2026-12-24)
+
+**Decided by Doug** in the requirements sheet (v9, area 8). Migration 0119.
+
+- **A policy can be saved with two facts.** Kind, start date and premium say "Not added yet" until they are. Status and reminders run on the renewal date alone.
+- **A missing premium is never counted as zero.** The yearly total says how many policies have none, and per-unit, share-of-dues and Budget figures wait until all are known.
+- **A policy whose kind is not known** is listed above the coverage table and does not count toward any check.
+- **A quote still needs its premium.** That is what a quote is for.
+- **Year built, stories, roof and construction** are changed in Insurance only. Building shows them.
+
+## 68. People, access and plans (2026-12-24)
+
+**Decided by Doug** in the requirements sheet (v9, areas 1 and 9); Doug says Plaid confirmed the access changes on 2026-12-22. Migration 0119. Changes #30, #43 and #44 where noted.
+
+- **Helpers who can only look** (attorney, observer) have no end date. A board admin can remove them any time. A property manager can make changes and an accountant can add documents, so both keep 90 days.
+- **The 90-day access review is gone** (changes #30). Past reviews stay readable. The daily job still ends access when a sale closes or an end date passes.
+- **Invites last 14 days for owners, 7 for everyone else.** "New link" replaces an old one, which stops working.
+- **Inviting a new owner saves their name and unit first,** so the link opens their own record. The name is shown to the invited person only when they sign in with the email on that record.
+- **Move out** ends an owner's units, board position and access together. Nothing is deleted, and the last board admin who can sign in can't be moved out.
+- **A board term needs no end date.**
+- **Any size building can subscribe** (changes #44): the Association plan plus $2.50 a month, or $25 a year, for each unit above 20. The total is shown before checkout. Checkout stays closed above 20 units until the Stripe price exists. Units added after a plan is bought are not billed by themselves yet.
+- **Changing roles, inviting and moving someone out still need a code from the last 15 minutes.**

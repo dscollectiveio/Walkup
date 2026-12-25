@@ -187,8 +187,8 @@ describe("update_my_profile", () => {
   it("is not callable signed out", async () => {
     const r = await one<{ anon: boolean; auth: boolean }>(
       null,
-      `select has_function_privilege('anon', 'public.update_my_profile(uuid, text, text)', 'execute') as anon,
-              has_function_privilege('authenticated', 'public.update_my_profile(uuid, text, text)', 'execute') as auth`,
+      `select has_function_privilege('anon', 'public.update_my_profile(uuid, text, text, text)', 'execute') as anon,
+              has_function_privilege('authenticated', 'public.update_my_profile(uuid, text, text, text)', 'execute') as auth`,
     );
     expect(r).toEqual({ anon: false, auth: true });
   });

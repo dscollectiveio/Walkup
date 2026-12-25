@@ -1,5 +1,6 @@
 "use server";
 
+import { byNewestStart } from "@/lib/insurance/status";
 import { todayIso } from "@/lib/dates";
 import { COVERAGE_TYPES, LINE_COVERAGE } from "@/lib/insurance/coverage";
 import { runCoverageCheck } from "@/lib/insurance/coverage-check";
@@ -96,7 +97,7 @@ export async function composeInsuranceEmail(input: {
   const policyById = new Map(policies.map((p) => [p.id, p]));
   const master = policies
     .filter((p) => p.status === "active" && p.coverage === "property")
-    .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0] ?? null;
+    .sort(byNewestStart)[0] ?? null;
 
   const values: TemplateValues = {
     association_name: association.legal_name?.trim() || association.display_name?.trim() || "our association",

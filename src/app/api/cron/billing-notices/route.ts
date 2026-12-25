@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { billingEnabled, priceIdFor } from "@/lib/billing/config";
+import { billingEnabled, extraUnits, priceIdFor } from "@/lib/billing/config";
 import { moveSubscriptionPriceAtRenewal } from "@/lib/billing/stripe";
 import { tierChangeNeeded, tierChangeReady } from "@/lib/billing/tier";
 import { factsFromRow } from "@/lib/billing/entitlement-rules";
@@ -116,7 +116,8 @@ export async function GET(request: NextRequest) {
           else if (opened.data) tierNotices += 1;
         }
         const ready = process.env.BILLING_TIER_AUTO === "1" ? tierChangeReady(facts, now) : null;
-        const priceId = ready ? priceIdFor(ready, t.billing_interval) : null;
+        // Above 20 units the extra-unit line has to be added by hand (docs/billing-setup-checklist.md).
+        const priceId = ready && extraUnits(t.unit_count) === 0 ? priceIdFor(ready, t.billing_interval) : null;
         if (ready && priceId) {
           try {
             await moveSubscriptionPriceAtRenewal(t.stripe_subscription_id, priceId);

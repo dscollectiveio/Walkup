@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { recordTermsAcceptance } from "@/lib/legal/terms-acceptance";
 import { safeNext } from "@/lib/security/safe-next";
 
 /**
@@ -31,7 +32,10 @@ export async function GET(request: NextRequest) {
 
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL(next, request.url));
+    if (!error) {
+      await recordTermsAcceptance(supabase);
+      return NextResponse.redirect(new URL(next, request.url));
+    }
     // Supabase has already confirmed the email by the time it sends a code;
     // the exchange fails when the link is opened in a different browser.
     // Signing in finishes the job.
@@ -42,7 +46,10 @@ export async function GET(request: NextRequest) {
 
   if (tokenHash && type) {
     const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
-    if (!error) return NextResponse.redirect(new URL(next, request.url));
+    if (!error) {
+      await recordTermsAcceptance(supabase);
+      return NextResponse.redirect(new URL(next, request.url));
+    }
   }
 
   const url = new URL("/login", request.url);

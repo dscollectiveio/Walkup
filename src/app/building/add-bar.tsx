@@ -83,7 +83,7 @@ export function AddOtherPerson({ canEditRoles }: { canEditRoles: boolean }) {
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={open ? active : primary}>
         Add someone not in a unit
       </button>
-      {open ? <AddPersonForm units={[]} canEditRoles={canEditRoles} onClose={() => setOpen(false)} /> : null}
+      {open ? <AddPersonForm canEditRoles={canEditRoles} onClose={() => setOpen(false)} /> : null}
     </div>
   );
 }

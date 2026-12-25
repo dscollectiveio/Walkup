@@ -79,7 +79,7 @@ function Draft({ d, editable }: { d: DraftView; editable: boolean }) {
             aria-describedby={`${noteId}-help`}
           />
           <p id={`${noteId}-help`} className="text-[12px] text-mute">
-            Shown in the email. No links or email addresses. {note.length} of {NOTE_MAX}.
+            Shown in the email. Links can go to Walkup only. {note.length} of {NOTE_MAX}.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={btnGhost} disabled={pending || note === d.note} onClick={save}>

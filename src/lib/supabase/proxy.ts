@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { PENDING_INVITE_COOKIE } from "@/lib/invite-cookie";
+import { VOUCHED_COOKIE } from "@/lib/security/trusted-device-cookies";
 import { ACTIVITY_COOKIE, decodeActivity, encodeActivity, idleDecision, isPrefetchRequest } from "@/lib/security/session-policy";
 
 // Set once we've seen this user's persons row, so later requests skip that
@@ -58,7 +59,12 @@ const MFA_EXEMPT_PATHS = ["/account/mfa", "/login/mfa-challenge"];
 
 // Reachable once AAL2 is satisfied but before the caller has a persons row
 // anywhere — creating a building, or redeeming an invite into one.
-const ONBOARDING_EXEMPT_PATHS = ["/onboarding", "/invite", "/api/address"];
+const ONBOARDING_EXEMPT_PATHS = ["/welcome", "/sample", "/onboarding", "/invite", "/api/address"];
+
+// What an account with no authenticator yet may open (docs/specs/two-step-at-bank.md): the sample building, which is
+// made up, and the setup of its own empty building, which goes through the 0118 setup functions. Everything else asks
+// for two-step first, and the database refuses it regardless.
+const BEFORE_TWO_STEP_PATHS = ["/welcome", "/sample", "/onboarding", "/setup/building", "/api/address"];
 
 // An unsubscribe link must work for anyone who opens it, including a person who
 // happens to be signed in at the first step of two-step sign-in, or signed in
@@ -95,7 +101,7 @@ function idleLoginUrl(request: NextRequest): URL {
 /**
  * Refreshes the auth token on every request and redirects unauthenticated
  * traffic to /login, signed-in-but-not-MFA'd traffic to enrollment or a
- * challenge, and MFA'd-but-association-less traffic to onboarding.
+ * challenge (except the few BEFORE_TWO_STEP_PATHS a new account may use), and MFA'd-but-association-less traffic to onboarding.
  *
  * The redirect is convenience, not security, for the auth check — every
  * table is behind RLS, so an unauthenticated request that slipped past this
@@ -196,7 +202,13 @@ export async function updateSession(request: NextRequest) {
 
   const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   const hasVerifiedFactor = aal?.nextLevel === "aal2";
-  const challengeCleared = aal?.currentLevel === "aal2";
+  let challengeCleared = aal?.currentLevel === "aal2";
+  // A remembered device (0118). The cookie only says it is worth asking; the database gives the answer.
+  if (hasVerifiedFactor && !challengeCleared && request.cookies.get(VOUCHED_COOKIE)) {
+    const { data: vouched } = await supabase.rpc("session_is_aal2");
+    challengeCleared = vouched === true;
+    if (vouched === false) response.cookies.delete(VOUCHED_COOKIE);
+  }
 
   const mfaTarget = !hasVerifiedFactor
     ? "/account/mfa"
@@ -208,8 +220,10 @@ export async function updateSession(request: NextRequest) {
   // someone who's about to be redirected to enrollment anyway. persons_select
   // already permits "my own row" at AAL1 (DECISIONS #26's one accepted gap),
   // so this read is always safe regardless of AAL, it's just wasted work here.
+  const beforeTwoStep = mfaTarget === "/account/mfa";
+  const pendingInvite = request.cookies.get(PENDING_INVITE_COOKIE)?.value;
   let needsOnboarding = false;
-  if (!mfaTarget && request.cookies.get(MEMBER_COOKIE)?.value !== user.id) {
+  if ((!mfaTarget || beforeTwoStep) && request.cookies.get(MEMBER_COOKIE)?.value !== user.id) {
     const { data: ownPerson } = await supabase
       .from("persons")
       .select("id")
@@ -230,8 +244,19 @@ export async function updateSession(request: NextRequest) {
   // A pending invite (set by signUp() in login/actions.ts) takes the place of
   // the generic "create a building" page — someone who signed up from an
   // invite link should redeem that invite, not start a new building.
-  const pendingInvite = request.cookies.get(PENDING_INVITE_COOKIE)?.value;
-  const onboardingTarget = pendingInvite ? `/invite/${pendingInvite}` : "/onboarding";
+  const onboardingTarget = pendingInvite ? `/invite/${pendingInvite}` : "/welcome";
+
+  // A new account: look around, or set up a building, before any authenticator. Someone joining by invite sets up
+  // two-step first, because that building already holds other people's details.
+  if (beforeTwoStep && !pendingInvite) {
+    if (BEFORE_TWO_STEP_PATHS.some((p) => path === p || path.startsWith(`${p}/`))) return response;
+    if (path === "/" || path === "/login" || path === "/signup" || path === "/forgot-password") {
+      const url = request.nextUrl.clone();
+      url.pathname = needsOnboarding ? "/welcome" : "/setup/building";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+  }
 
   if (path === "/login" || path === "/signup" || path === "/forgot-password") {
     const url = request.nextUrl.clone();
@@ -246,7 +271,7 @@ export async function updateSession(request: NextRequest) {
     url.pathname = mfaTarget;
     url.search = "";
     // A password reset needs the two-step code first; come back afterwards.
-    if (mfaTarget === "/login/mfa-challenge" && path === "/reset-password") url.searchParams.set("next", path);
+    if (path === "/reset-password" || (beforeTwoStep && (path.startsWith("/setup/") || path.startsWith("/invite/")))) url.searchParams.set("next", path);
     return NextResponse.redirect(url);
   }
 

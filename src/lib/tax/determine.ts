@@ -286,7 +286,7 @@ export function determineForms(input: DetermineInput): FormOutcome[] {
         reason:
           method === "paper" ? `Sent with your paper 1099s: ${who}.`
           : method === "electronic" ? "Not needed: you file 1099s electronically, and Form 1096 only goes with paper 1099s."
-          : `Only needed if you file 1099s on paper (${who}). Tell Walkup how you file 1099s with the IRS, or ask your CPA.`,
+          : `Only if you mail your 1099s on paper (${who}). File them online and you can skip this form.`,
         ...fromTemplate(input, "irs_1096", cy),
         warnings: [],
       });

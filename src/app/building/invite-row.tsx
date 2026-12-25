@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { deleteInvite } from "./actions";
+import { deleteInvite, renewInvite } from "./actions";
 import { ROLE_LABEL as ROLE_NAMES } from "@/lib/access/outside-roles";
 
 export interface InviteRecord {
@@ -28,6 +28,8 @@ export function InviteRow({ invite, canRevokeInvites = false }: { invite: Invite
   const [pending, startDelete] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [renewed, setRenewed] = useState<string | null>(null);
+  const [renewing, startRenew] = useTransition();
   const { label, className } = status(invite);
   // Only a board admin can revoke a pending invite (0075).
   const canRevoke = !invite.redeemedAt && canRevokeInvites;
@@ -60,6 +62,23 @@ export function InviteRow({ invite, canRevokeInvites = false }: { invite: Invite
             className="rounded-md border border-line-strong px-2.5 py-1 max-sm:min-h-[44px] text-[12px] sm:text-[11px] text-ink hover:bg-fill"
           >
             {copied ? "Copied" : "Copy link"}
+          </button>
+        ) : null}
+        {canRevoke && !confirming ? (
+          <button
+            type="button"
+            disabled={renewing}
+            onClick={() =>
+              startRenew(async () => {
+                setError(null);
+                const r = await renewInvite(invite.id);
+                if ("error" in r) setError(r.error);
+                else setRenewed(`${window.location.origin}/invite/${r.token}`);
+              })
+            }
+            className="rounded-md border border-line-strong px-2.5 py-1 max-sm:min-h-[44px] text-[12px] sm:text-[11px] text-ink hover:bg-fill disabled:opacity-50"
+          >
+            {renewing ? "Making…" : "New link"}
           </button>
         ) : null}
         {canRevoke ? (
@@ -99,6 +118,7 @@ export function InviteRow({ invite, canRevokeInvites = false }: { invite: Invite
           )
         ) : null}
       </div>
+      {renewed ? <p role="status" className="w-full break-all text-[12px] text-good-text">New link: {renewed}</p> : null}
       {error ? <p className="w-full text-[12px] sm:text-[11px] text-bad-text">{error}</p> : null}
     </li>
   );

@@ -25,6 +25,7 @@ import { TicketPhotoPicker, type HeldPhoto } from "@/components/repairs/ticket-p
 import { detectEmergency, type BuildingEmergencyInfo, type EmergencyKind } from "@/lib/repairs/emergency";
 import { PRIORITY_LABEL, type TicketPriority } from "@/lib/repairs/labels";
 import { PRIORITY_TONE } from "@/lib/repairs/priority-tone";
+import { titleFromReport } from "@/lib/repairs/title";
 import { uploadTicketPhotos } from "@/lib/repairs/photos";
 import { similarOpenTickets } from "@/lib/repairs/similar";
 
@@ -48,11 +49,11 @@ export function ReportForm(props: {
 }) {
   const router = useRouter();
   const ids = {
-    title: useId(),
     where: useId(),
     whereHint: useId(),
     detail: useId(),
     description: useId(),
+    describeHint: useId(),
     access: useId(),
     accessHint: useId(),
     urgencyHint: useId(),
@@ -61,8 +62,8 @@ export function ReportForm(props: {
   const [clientKey] = useState(() => crypto.randomUUID());
   const [now] = useState(() => new Date());
 
-  const [title, setTitle] = useState("");
-  const [where, setWhere] = useState<string>("shared");
+  // An owner starts in their own unit; the board in a shared area.
+  const [where, setWhere] = useState<string>(props.isBoard ? "shared" : (props.units[0]?.id ?? "shared"));
   const [detail, setDetail] = useState("");
   const [description, setDescription] = useState("");
   const [access, setAccess] = useState("");
@@ -74,13 +75,13 @@ export function ReportForm(props: {
   const [error, setError] = useState<string | null>(null);
   const [meToo, setMeToo] = useState<Record<string, "pending" | "done" | string>>({});
 
-  const rule = useMemo(() => detectEmergency(`${title} ${description} ${detail}`, now), [title, description, detail, now]);
+  const rule = useMemo(() => detectEmergency(`${description} ${detail}`, now), [description, detail, now]);
   const happeningNow = rule !== null && notNowFor !== rule.kind;
   const priority: TicketPriority = chosenPriority ?? (happeningNow ? "urgent" : "normal");
 
   const similar = useMemo(
-    () => (title.trim().length >= 4 ? similarOpenTickets({ title, where }, props.openTickets) : []),
-    [title, where, props.openTickets],
+    () => (description.trim().length >= 4 ? similarOpenTickets({ title: titleFromReport(description, where !== "shared"), where }, props.openTickets) : []),
+    [description, where, props.openTickets],
   );
 
   // Ask before leaving while photos are still uploading (the browser shows its own words).
@@ -96,18 +97,21 @@ export function ReportForm(props: {
   }, [progress]);
 
   const unitChosen = where !== "shared";
-  // An owner with one unit sees it second, right after "Shared area"; the board sees every unit.
   const unitOptions = props.units;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (description.trim().length < 4 && photos.length === 0) {
+      setError("Write a few words about it, or add a photo.");
+      return;
+    }
     setBusy(true);
     setError(null);
     const r = await createTicket({
       clientKey,
-      title,
       description,
+      hasPhotos: photos.length > 0,
       where,
       location_detail: detail,
       access_notes: access,
@@ -182,20 +186,33 @@ export function ReportForm(props: {
       </div>
 
       <div>
-        <label htmlFor={ids.title} className={labelClass}>
+        <label htmlFor={ids.description} className={labelClass}>
           What&rsquo;s wrong?
         </label>
-        <input
-          id={ids.title}
-          required
-          maxLength={120}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Water stain on the hallway ceiling"
-          className={inputClass}
+        <textarea
+          id={ids.description}
+          rows={3}
+          maxLength={4000}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Water stain on the hallway ceiling, getting bigger since Monday"
+          className={textareaClass}
           disabled={busy}
+          aria-describedby={ids.describeHint}
         />
+        <p id={ids.describeHint} className={hintClass}>
+          A few words or a photo is enough.
+        </p>
       </div>
+
+      <fieldset>
+        <legend className={labelClass}>
+          Photos
+        </legend>
+        <div className="mt-2">
+          <TicketPhotoPicker mode="hold" photos={photos} onChange={setPhotos} disabled={busy} />
+        </div>
+      </fieldset>
 
       <div>
         <label htmlFor={ids.where} className={labelClass}>
@@ -265,46 +282,6 @@ export function ReportForm(props: {
         </section>
       ) : null}
 
-      <div>
-        <label htmlFor={ids.detail} className={labelClass}>
-          Where exactly? <span className="font-normal text-mute">(optional)</span>
-        </label>
-        <input
-          id={ids.detail}
-          maxLength={200}
-          value={detail}
-          onChange={(e) => setDetail(e.target.value)}
-          placeholder="Back stairwell, 3rd floor landing"
-          className={inputClass}
-          disabled={busy}
-        />
-      </div>
-
-      <div>
-        <label htmlFor={ids.description} className={labelClass}>
-          Anything that would help <span className="font-normal text-mute">(optional)</span>
-        </label>
-        <textarea
-          id={ids.description}
-          rows={4}
-          maxLength={4000}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="When you first noticed it, whether it's getting worse, anything you've already tried."
-          className={textareaClass}
-          disabled={busy}
-        />
-      </div>
-
-      <fieldset>
-        <legend className={labelClass}>
-          Photos <span className="font-normal text-mute">(optional)</span>
-        </legend>
-        <div className="mt-2">
-          <TicketPhotoPicker mode="hold" photos={photos} onChange={setPhotos} disabled={busy} />
-        </div>
-      </fieldset>
-
       <fieldset aria-describedby={happeningNow && chosenPriority === null ? ids.urgencyHint : undefined}>
         <legend className={labelClass}>How urgent?</legend>
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
@@ -333,9 +310,27 @@ export function ReportForm(props: {
         ) : null}
       </fieldset>
 
+      <details className="rounded-lg border border-line px-4 py-2">
+        <summary className="flex min-h-[44px] cursor-pointer items-center text-[13px] font-medium text-ink">Add more details</summary>
+        <div className="space-y-5 pb-3 pt-2">
+      <div>
+        <label htmlFor={ids.detail} className={labelClass}>
+          Where exactly?
+        </label>
+        <input
+          id={ids.detail}
+          maxLength={200}
+          value={detail}
+          onChange={(e) => setDetail(e.target.value)}
+          placeholder="Back stairwell, 3rd floor landing"
+          className={inputClass}
+          disabled={busy}
+        />
+      </div>
+
       <div>
         <label htmlFor={ids.access} className={labelClass}>
-          Access and timing <span className="font-normal text-mute">(optional)</span>
+          Access and timing
         </label>
         <textarea
           id={ids.access}
@@ -352,6 +347,8 @@ export function ReportForm(props: {
           {unitChosen ? "Anyone who can see this problem can read this." : "Every owner in the building can read this."}
         </p>
       </div>
+        </div>
+      </details>
 
       <div className="-mx-4 sm:mx-0">
         <StickyActions>

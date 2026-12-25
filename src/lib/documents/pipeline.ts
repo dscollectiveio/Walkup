@@ -189,10 +189,11 @@ export async function runExtraction(
       ...(alreadyFiled
         ? {}
         : {
-            category_id: guessedId,
+            // A suggestion always waits for one yes. Unsure means unfiled, never a weak guess (6.004).
+            category_id: confident ? guessedId : null,
             tag_source: "auto",
             tag_confidence: e.confidence,
-            review_state: confident ? "ok" : "needs_review",
+            review_state: "needs_review",
           }),
     })
     .eq("id", documentId);
@@ -202,7 +203,7 @@ export async function runExtraction(
     detail: alreadyFiled
       ? "Read; the category you chose was left alone."
       : confident
-        ? `Filed as ${category?.label ?? e.category}.`
-        : `Guessed ${category?.label ?? e.category}, waiting for someone to confirm.`,
+        ? `Suggested ${category?.label ?? e.category}, waiting for someone to confirm.`
+        : "Read, but Walkup wasn't sure where to file it.",
   };
 }

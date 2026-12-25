@@ -1,5 +1,6 @@
 "use client";
 
+import { keepForm } from "@/lib/keep-form";
 import { useActionState, useState } from "react";
 import { addUnitWithPerson } from "./actions";
 import { PeopleFields } from "./people-fields";
@@ -36,7 +37,7 @@ export function AddUnitForm({
   }
 
   return (
-    <form action={action} className="space-y-6 rounded-xl border border-line bg-paper p-5">
+    <form onSubmit={keepForm(action)} className="space-y-6 rounded-xl border border-line bg-paper p-5">
       <section className="overflow-hidden rounded-lg border border-line">
         <h4 className={SECTION_HEADER}>The unit</h4>
         <div className="p-4">

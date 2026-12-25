@@ -4,7 +4,7 @@ import type { BillingView } from "@/lib/billing/entitlement";
 import { billingCopy, billingDate } from "@/lib/billing/copy";
 import { activeNotices } from "@/lib/billing/notices";
 import { BillingNotices } from "@/components/home/billing-notices";
-import { PLAN_TIERS, TOO_MANY_UNITS_MESSAGE, TRIAL_DAYS, planByKey, tierForUnits } from "@/lib/billing/config";
+import { PLAN_TIERS, TRIAL_DAYS, planByKey, tierForUnits } from "@/lib/billing/config";
 import { AutoRenewSwitch, ManageBillingButton, RefundRequest, UpgradeToYearly } from "@/app/billing/billing-buttons";
 import { PlanPicker } from "../plan-picker";
 import { Pill, dtClass, ddClass } from "./shared";
@@ -194,13 +194,9 @@ export function BillingTab({ viewer, view, checkout }: { viewer: Viewer; view: B
         <Card
           navy
           title={!enabled ? "Prices when paid plans start" : "Choose your plan"}
-          hint={!enabled ? "Nothing to choose yet. You'll get plenty of notice first." : "One flat price per building, set by its unit count."}
+          hint={!enabled ? "Nothing to choose yet. You'll get plenty of notice first." : "One price per building, set by its unit count. Yours is picked already."}
         >
-          {tier ? (
-            <PlanPicker tiers={PLAN_TIERS} fitKey={tier.key} unitCount={facts.unitCount} canChoose={canAct} chargeNote={chargeNote} />
-          ) : (
-            <p className="text-[13px] text-ink">{TOO_MANY_UNITS_MESSAGE}</p>
-          )}
+          <PlanPicker tiers={PLAN_TIERS} fitKey={tier.key} unitCount={facts.unitCount} canChoose={canAct} chargeNote={chargeNote} />
           {showPicker && !isAdmin ? <p className="mt-3 text-[12px] text-mute">A board admin chooses the plan.</p> : null}
         </Card>
       ) : null}

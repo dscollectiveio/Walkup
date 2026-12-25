@@ -8,8 +8,8 @@ import { TRIAL_DAYS } from "@/lib/billing/config";
 const now = new Date("2026-10-16T12:00:00Z");
 
 describe("choosing a plan during the free trial", () => {
-  it("is 14 days", () => {
-    expect(TRIAL_DAYS).toBe(14);
+  it("is 30 days", () => {
+    expect(TRIAL_DAYS).toBe(30);
   });
 
   it("keeps the free days: Stripe's first charge waits for the trial end", () => {

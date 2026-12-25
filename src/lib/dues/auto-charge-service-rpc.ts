@@ -2,12 +2,12 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 
 /**
- * The only place the service key is read for the dues automations (migrations 0101 and 0102). It can call two
+ * The only place the service key is read for the dues automations (migrations 0101 and 0102). It can call three
  * functions and nothing else: dues_run_auto_charge posts each plan installment on its due day, and
  * dues_run_auto_match applies deposits from payers already matched twice to one unit, each only for associations
- * whose board admin switched it on. No table can be read or written from here.
+ * whose board admin switched it on, and dues_run_payout_match (0117) records Stripe payouts that match a deposit exactly. No table can be read or written from here.
  */
-export const AUTO_CHARGE_SERVICE_RPC_ALLOWED = ["dues_run_auto_charge", "dues_run_auto_match"] as const;
+export const AUTO_CHARGE_SERVICE_RPC_ALLOWED = ["dues_run_auto_charge", "dues_run_auto_match", "dues_run_payout_match"] as const;
 
 export type AutoChargeRpcName = (typeof AUTO_CHARGE_SERVICE_RPC_ALLOWED)[number];
 

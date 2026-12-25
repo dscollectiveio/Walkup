@@ -82,9 +82,9 @@ export function premiumBillRetires(p: PremiumPolicy, successorStart: string | nu
   return premiumSchedule(p, todayIso).nextDueOn >= successorStart;
 }
 
-/** Sum of annual premiums, as money text. */
-export function premiumTotals(policies: { annual_premium: string }[]): string {
-  return fromCents(policies.reduce((sum, p) => sum + toCents(p.annual_premium), 0));
+/** Sum of the annual premiums on file, as money text. The caller says when some are not added yet. */
+export function premiumTotals(policies: { annual_premium: string | null }[]): string {
+  return fromCents(policies.reduce((sum, p) => sum + (p.annual_premium ? toCents(p.annual_premium) : 0), 0));
 }
 
 /** Per unit, a year and a month, rounded to the cent. Null when there are no units. */

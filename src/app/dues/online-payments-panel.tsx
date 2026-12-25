@@ -29,12 +29,12 @@ const STEPS = [
   "A board admin connects Stripe, once.",
   "Owners tap Pay and link their bank on Stripe's page.",
   "Money reaches your bank in about 4 business days.",
-  "A board member confirms each deposit in the bank feed.",
+  "Walkup records a deposit that matches exactly. Anything unclear waits for you in the bank feed.",
 ];
 
 /** Each is true of how the feature is built (DECISIONS #57). */
 const GOOD_TO_KNOW = [
-  "Owners always pay their full open balance.",
+  "Owners see their full balance filled in, and can pay part of it.",
   "No autopay. Owners press Pay each time.",
   "A failed payment counts as not paid.",
 ];
@@ -145,7 +145,7 @@ export function OnlinePaymentsPanel({
             status === "ready" ? "bg-good-tint text-good-text" : status === "pending" ? "bg-warning-tint text-warning-text" : "bg-fill text-mute"
           }`}
         >
-          {status === "ready" ? "On" : status === "pending" ? "Waiting on Stripe" : "Coming soon"}
+          {status === "ready" ? "On" : status === "pending" ? "Waiting on Stripe" : "Off"}
         </span>
       </SectionHeading>
 
@@ -161,7 +161,7 @@ export function OnlinePaymentsPanel({
           <div>
             {status === "off" ? (
               <>
-                <p className="text-[16px] font-semibold leading-snug text-ink">Soon, owners can pay dues by bank transfer right here.</p>
+                <p className="text-[16px] font-semibold leading-snug text-ink">Let owners pay dues by bank transfer right here.</p>
                 <p className="mt-1.5 max-w-prose text-[12px] text-mute">{FEE_LINE}</p>
               </>
             ) : null}

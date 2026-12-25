@@ -12,3 +12,9 @@ export function validateBoardContact(c: { name: string | null; email: string | n
   if (c.phone && c.phone.length > 40) return "The board contact's phone number must be 40 characters or fewer.";
   return null;
 }
+
+/** Which box the sentence above belongs under. */
+export function contactErrorField(c: { name: string | null; email: string | null; phone: string | null }): string {
+  if (c.name && c.name.length > 120) return "board_contact_name";
+  return validateBoardContact({ name: null, email: c.email, phone: null }) ? "board_contact_email" : "board_contact_phone";
+}

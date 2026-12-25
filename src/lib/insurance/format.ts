@@ -70,7 +70,8 @@ export function shortDay(iso: string): string {
 }
 
 /** "Mar 1, 2026 to Mar 1, 2027". */
-export function periodLabel(from: string, to: string): string {
+export function periodLabel(from: string | null, to: string): string {
+  if (!from) return `Renews ${shortDay(to)}`;
   return `${shortDay(from)} to ${shortDay(to)}`;
 }
 

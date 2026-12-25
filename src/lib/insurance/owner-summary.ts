@@ -19,7 +19,7 @@ export { COVERAGE_FORM_OWNER_WORDS, LEFT_TO_OWNERS, NO_AGENT_CERTIFICATE_INSTRUC
 export const ownerSummarySchema = z.object({
   version: z.literal(1),
   association_name: z.string(),
-  master: z.object({ carrier: z.string(), period_from: z.string(), period_to: z.string(),
+  master: z.object({ carrier: z.string(), period_from: z.string().nullable(), period_to: z.string(),
                      coverage_form: z.enum(["bare_walls", "single_entity", "all_in", "unknown"]) }).nullable(),
   deductibles: z.object({ all_perils: z.string().nullable(), water: z.string().nullable(),
                           wind_hail: z.string().nullable(), wind_hail_percent: z.string().nullable(),

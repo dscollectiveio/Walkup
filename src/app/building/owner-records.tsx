@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { isBeforeWalkup } from "@/lib/building/owner-since";
 import { deleteUnitOwner } from "./actions";
 
 /** One ownership record for a unit: a current or past owner and the dates. */
@@ -45,7 +46,7 @@ export function OwnerRecordsHistory({
               {u.records.map((r) => (
                 <li key={r.rowId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5 text-[12px]">
                   <span className="text-ink">
-                    {r.name} <span className="text-mute">· {r.from} to {r.to ?? "now"}</span>
+                    {r.name} <span className="text-mute">· {isBeforeWalkup(r.from) ? (r.to ? `Owner before Walkup, until ${r.to}` : "Owner before Walkup") : `${r.from} to ${r.to ?? "now"}`}</span>
                   </span>
                   {canDelete ? (
                     confirming === r.rowId ? (

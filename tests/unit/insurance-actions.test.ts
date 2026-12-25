@@ -288,7 +288,7 @@ describe("savePolicy", () => {
 
   it("returns field errors without calling the RPC", async () => {
     const r = await savePolicy(input({ values: { carrier_name: "Great American" } }));
-    expect(r).toMatchObject({ fieldErrors: { annual_premium: "Annual premium is needed to save." } });
+    expect(r).toMatchObject({ fieldErrors: { expires_on: expect.stringContaining("needed to save") } });
     expect(state.db.rpcs.some((x) => x.name === "save_insurance_policy")).toBe(false);
   });
 

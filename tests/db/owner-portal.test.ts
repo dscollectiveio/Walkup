@@ -575,6 +575,15 @@ describe("invites and profile", () => {
     expect((await pgError(q(f.zaraUser, `select public.update_my_profile($1::uuid, '1', '2')`, [f.damen]))).code).toBe("42501");
   });
 
+  it("35b. update_my_profile fixes the caller's own name, never the email, and refuses a bad one", async () => {
+    await q(f.adaUser, `select public.update_my_profile($1::uuid, null, null, '  Ada N. Okonkwo ')`, [f.damen]);
+    expect(await one(null, `select full_name, email from public.persons where id = $1::uuid`, [f.adaPerson])).toEqual({ full_name: "Ada N. Okonkwo", email: "ada@example.test" });
+    for (const bad of ["  ", "x".repeat(121), "Ada <a>", "ada@example.test", "Ada\nOkonkwo"]) {
+      expect((await pgError(q(f.adaUser, `select public.update_my_profile($1::uuid, null, null, $2)`, [f.damen, bad]))).code).toBe("22023");
+    }
+    expect(await one(null, `select full_name from public.persons where id = $1::uuid`, [f.boPerson])).toEqual({ full_name: "Bo Lindqvist" });
+  });
+
   it("36. board_roster lists live board grants to members only", async () => {
     await boBoard(db, f);
     await db.query(`insert into public.role_grants (association_id, person_id, role, granted_on, expires_on) values ($1::uuid, $2::uuid, 'board_member', '2020-01-01', '2021-01-01')`, [f.damen, f.vicPerson]);
@@ -626,9 +635,9 @@ describe("invites and profile", () => {
     expect(low.code).toBe("42501");
   });
 
-  it("39. the eleventh waiting report for a unit is refused; withdrawing one frees a slot", async () => {
+  it("39. the fifty-first waiting report for a unit is refused; withdrawing one frees a slot", async () => {
     const ids: string[] = [];
-    for (let i = 0; i < 10; i++) ids.push(await report(f.adaUser, f.unit1));
+    for (let i = 0; i < 50; i++) ids.push(await report(f.adaUser, f.unit1));
     const err = await pgError(report(f.adaUser, f.unit1));
     expect(err).toMatchObject({ code: "53400", hint: "report_cap" });
     // Another unit is unaffected.

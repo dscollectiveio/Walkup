@@ -13,7 +13,7 @@ export function RolePreview({ tabsByRole }: { tabsByRole: Record<string, string[
   const has = (role: string, hrefs: string[]) => (tabsByRole[role] ?? []).some((h) => hrefs.includes(h));
 
   return (
-    <div className="-mx-1 overflow-x-auto px-1">
+    <div className="relative -mx-1 overflow-x-auto px-1">
       <table className="w-full min-w-[640px] border-collapse text-[13px]">
         <caption className="sr-only">Which tabs each role gets, and what each role can do</caption>
         <thead>

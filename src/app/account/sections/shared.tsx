@@ -23,11 +23,11 @@ export const ROLE_WORDS: Record<ViewerRole, { name: string; what: string }> = {
   },
   attorney: {
     name: "Attorney",
-    what: "Read-only access to the legal notices, contracts and correspondence a board admin has shared with you, and to the collections standing and owner contact details for the units shared with you. Access ends on its own after 90 days unless a board admin renews it.",
+    what: "Read-only access to the legal notices, contracts and correspondence a board admin has shared with you, and to the collections standing and owner contact details for the units shared with you. A board admin can end it any time.",
   },
   observer: {
     name: "Observer",
-    what: "Sees what an owner sees (announcements, the budget plan, the insurance summary and shared documents) plus the association's finances summary. Read-only. Access ends on its own after 90 days unless a board admin renews it.",
+    what: "Sees what an owner sees (announcements, the budget plan, the insurance summary and shared documents) plus the association's finances summary. Read-only. A board admin can end it any time.",
   },
   owner: {
     name: "Owner",

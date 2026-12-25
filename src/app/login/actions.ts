@@ -7,6 +7,9 @@ import { createClient } from "@/lib/supabase/server";
 import { PENDING_INVITE_COOKIE } from "@/lib/invite-cookie";
 import { SUPPORT_EMAIL } from "@/lib/site-config";
 import { MIN_PASSWORD } from "@/lib/security/password";
+import { useRememberedDevice as checkRememberedDevice } from "@/lib/security/trusted-device";
+import { recordTermsAcceptance } from "@/lib/legal/terms-acceptance";
+import { TERMS_VERSION } from "@/lib/legal/terms-version";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { devAccount, isDevRole, type DevAccount } from "@/lib/dev/roles";
@@ -33,9 +36,10 @@ export async function signIn(_prev: unknown, formData: FormData) {
         unconfirmedEmail: email,
       };
     }
-    return { error: "Those credentials were not accepted." };
+    return { error: "That email and password don't match. Check both and try again." };
   }
 
+  await Promise.all([checkRememberedDevice(supabase), recordTermsAcceptance(supabase)]);
   revalidatePath("/", "layout");
   redirect("/");
 }
@@ -43,7 +47,7 @@ export async function signIn(_prev: unknown, formData: FormData) {
 /**
  * Creates a brand-new Supabase Auth account. Deliberately does not create
  * anything in `associations`/`persons`/`role_grants` — that only happens
- * once this account is signed in, MFA-verified, and lands on /onboarding
+ * once this account is signed in and chooses "Set up my building" on /welcome
  * (proxy.ts routes there automatically), which calls
  * create_association_and_owner(). Keeping "have a login" and "belong to a
  * building" as two separate steps is what makes the invite flow possible:
@@ -57,7 +61,6 @@ export async function signIn(_prev: unknown, formData: FormData) {
 export async function signUp(_prev: unknown, formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  const confirmPassword = String(formData.get("confirm_password") ?? "");
   // Present only when signing up from /invite/[token] — see that route.
   const inviteToken = String(formData.get("invite_token") ?? "").trim() || null;
   const privacyConsent = formData.get("privacy_consent") === "on";
@@ -70,12 +73,6 @@ export async function signUp(_prev: unknown, formData: FormData) {
   }
   if (password.length < MIN_PASSWORD) {
     return { error: `Password must be at least ${MIN_PASSWORD} characters. A few random words works well.` };
-  }
-  if (password.toLowerCase().includes(email.split("@")[0].toLowerCase()) && email.split("@")[0].length >= 4) {
-    return { error: "Don't use your email address in your password." };
-  }
-  if (password !== confirmPassword) {
-    return { error: "Those passwords don't match." };
   }
 
   const supabase = await createClient();
@@ -90,7 +87,8 @@ export async function signUp(_prev: unknown, formData: FormData) {
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: emailRedirectTo ? { emailRedirectTo } : undefined,
+    // Carried on the login until the first signed-in request records it (recordTermsAcceptance).
+    options: { ...(emailRedirectTo ? { emailRedirectTo } : {}), data: { terms_version: TERMS_VERSION } },
   });
 
   if (error) {
@@ -113,6 +111,7 @@ export async function signUp(_prev: unknown, formData: FormData) {
   }
 
   if (data.session) {
+    await recordTermsAcceptance(supabase);
     // Confirm-email is off in this environment — already signed in.
     revalidatePath("/", "layout");
     redirect(inviteToken ? `/invite/${encodeURIComponent(inviteToken)}` : "/");
@@ -165,9 +164,7 @@ export async function requestPasswordReset(_prev: unknown, formData: FormData) {
 /** Sets a new password for the signed-in account (after a reset link, or any time). */
 export async function updatePassword(_prev: unknown, formData: FormData) {
   const password = String(formData.get("password") ?? "");
-  const confirm = String(formData.get("confirm_password") ?? "");
   if (password.length < MIN_PASSWORD) return { error: `Password must be at least ${MIN_PASSWORD} characters. A few random words works well.` };
-  if (password !== confirm) return { error: "Those passwords don't match." };
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
@@ -203,7 +200,7 @@ function describeAuthError(error: { message?: string; status?: number; code?: st
     return "That email address doesn't look valid. Check it for typos and try again.";
   }
   if (error.code === "weak_password") {
-    return "That password is too easy to guess. Use at least 8 characters, ideally a mix of words, numbers and symbols.";
+    return `That password is easy to guess or has appeared in a data breach. Choose another, at least ${MIN_PASSWORD} characters.`;
   }
   if (error.code === "signup_disabled") {
     return `New sign-ups are switched off right now. Email ${SUPPORT_EMAIL} and we'll get you set up.`;

@@ -49,11 +49,16 @@ export function Composer({
   units,
   ownersByUnit,
   documents,
+  pinsFull,
+  todayIso,
 }: {
   initial: ComposerInitial | null;
   units: ComposerUnit[];
   ownersByUnit: Record<string, string[]>;
   documents: AttachableDocument[];
+  /** Three other posts are pinned already. */
+  pinsFull: boolean;
+  todayIso: string;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -289,17 +294,17 @@ export function Composer({
 
       <div>
         <label className={choiceRow}>
-          <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
+          <input type="checkbox" checked={pinned} disabled={pinsFull && !pinned} onChange={(e) => setPinned(e.target.checked)} />
           Pin it to the top
         </label>
-        <p className={hintClass}>Up to three at a time. Pinned posts stay above newer ones. A pin takes effect when you post.</p>
+        <p className={hintClass}>{pinsFull && !pinned ? "Three posts are pinned already. Unpin one first." : "Up to three at a time. Pinned posts stay above newer ones. A pin takes effect when you post."}</p>
       </div>
 
       <div>
         <label htmlFor="an-until" className={labelClass}>
           Show until <span className="font-normal text-mute">(optional)</span>
         </label>
-        <input id="an-until" type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} className={`${inputClass} sm:max-w-[220px]`} />
+        <input id="an-until" type="date" min={todayIso} value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} className={`${inputClass} sm:max-w-[220px]`} />
         <p className={hintClass}>After this day owners no longer see it. Leave empty to keep it up.</p>
         {errors.expiresOn ? <p className={errorClass}>{errors.expiresOn}</p> : null}
       </div>

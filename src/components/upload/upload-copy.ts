@@ -40,16 +40,12 @@ export const UPLOAD_COPY = {
 } as const;
 
 /** The help line under the button. A category's default visibility changes who will see the files. */
-export function documentHelp(category: { label: string; defaultVisibility: string } | null): string {
-  const base = "PDFs, photos, Word, Excel and text files, up to 25 MB each.";
-  if (category?.defaultVisibility === "all_owners") {
-    return `${base} Filed as ${category.label}, so every owner can see them.`;
-  }
-  return `${base} Only your board can see them unless you share them.`;
+export function documentHelp(): string {
+  return "PDFs, photos, Word, Excel and text files, up to 25 MB each. Only your board can see them unless you share them.";
 }
 
 export function defaultHelp(purpose: UploadPurpose): string {
-  return purpose === "ticket_photo" ? UPLOAD_COPY.photoHelp : documentHelp(null);
+  return purpose === "ticket_photo" ? UPLOAD_COPY.photoHelp : documentHelp();
 }
 
 export function tooManyFiles(n: number): string {

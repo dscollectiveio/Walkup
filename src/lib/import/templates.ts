@@ -53,7 +53,7 @@ export const READ_ME: Record<ImportKind, string[]> = {
     "One row per owner. A unit with two owners has two rows with the same Unit. Ownership % must add up to 100 across all your units, or be left empty for all of them. Dues amount sets the unit's dues plan; nothing is charged until you charge it on the HOA Dues page.",
   ],
   transactions: [
-    "One row per bank transaction. Do not include transfers between your own accounts. Do not include anything on or before the date of your opening balance. You will choose which of your accounts each category belongs to; Walkup will not guess.",
+    "One row per bank transaction. Do not include transfers between your own accounts. Do not include anything on or before the date of your opening balance. Category can be blank: those rows wait on the Bank page for you to sort. Walkup matches the obvious categories and asks you about the rest.",
     "Amount: money in is positive, money out is negative. A file with separate Deposits and Withdrawals columns works too: match those instead.",
   ],
   opening_accounts: [

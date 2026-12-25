@@ -1,7 +1,9 @@
 "use client";
 
+import { keepForm } from "@/lib/keep-form";
 import { useActionState, useState, useTransition } from "react";
 import { deleteFormerMember, extendAccountantAccess, redactPerson, updatePerson } from "./actions";
+import { MoveOutButton, MoveOutForm } from "./move-out";
 import { PhoneInput } from "@/components/phone-input";
 import { InviteToSignIn } from "./invite-to-sign-in";
 import { AddressInput } from "@/components/address-input";
@@ -19,7 +21,7 @@ export interface PersonRecord {
 const ROLE_LABEL: Record<string, string> = ROLE_NAMES;
 
 // The four original roles and the three outside roles (property manager, attorney, observer), highest first.
-// The outside roles and the accountant end after 90 days unless a board admin renews them (0080).
+// The accountant and the property manager end after 90 days unless a board admin renews them (0119).
 export const ROLE_OPTIONS: { value: string; label: string; hint: string }[] = APP_ROLES.map((value) => ({
   value,
   label: ROLE_NAMES[value],
@@ -31,6 +33,7 @@ export function PersonRow({
   roles,
   canEdit,
   canEditRoles,
+  canMoveOut = false,
   canRedact = false,
   canDeleteFormer = false,
   invite = null,
@@ -40,6 +43,8 @@ export function PersonRow({
   roles: string[];
   canEdit: boolean;
   canEditRoles: boolean;
+  /** Board admin viewing another person who owns a unit: ends ownership and access in one step. */
+  canMoveOut?: boolean;
   /** Board admin viewing someone with no access and no current unit. */
   canRedact?: boolean;
   /** Board admin viewing a "Former member" (details already removed): the row itself can be deleted. */
@@ -58,6 +63,7 @@ export function PersonRow({
   const [extending, startExtend] = useTransition();
   const [extendError, setExtendError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [movingOut, setMovingOut] = useState(false);
   const [confirmingRedact, setConfirmingRedact] = useState(false);
   const [redacting, startRedact] = useTransition();
   const [redactError, setRedactError] = useState<string | null>(null);
@@ -73,7 +79,7 @@ export function PersonRow({
   if (editing) {
     return (
       <li className="py-3">
-        <form action={action} className="space-y-3">
+        <form onSubmit={keepForm(action)} className="space-y-3">
           <input type="hidden" name="person_id" value={person.id} />
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -231,6 +237,7 @@ export function PersonRow({
             Edit
           </button>
         ) : null}
+        {canMoveOut && !movingOut ? <MoveOutButton onClick={() => setMovingOut(true)} /> : null}
         {canRedact ? (
           confirmingRedact ? (
             <span className="flex flex-wrap items-center gap-2">
@@ -304,6 +311,7 @@ export function PersonRow({
         {deleteError ? <p className="max-w-[16rem] text-right text-[12px] sm:text-[11px] text-bad-text">{deleteError}</p> : null}
         {redactError ? <p className="max-w-[16rem] text-right text-[12px] sm:text-[11px] text-bad-text">{redactError}</p> : null}
       </div>
+      {movingOut ? <MoveOutForm personId={person.id} fullName={person.full_name} onClose={() => setMovingOut(false)} /> : null}
     </li>
   );
 }

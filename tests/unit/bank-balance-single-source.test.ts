@@ -34,6 +34,6 @@ describe("the bank balance has one connection", () => {
     ]);
   });
   it("every screen reads the stored figure from the one table", () => {
-    expect(using(/from\("bank_account_balances"\)/)).toEqual(["app/bank-feed/balances.tsx", "app/bank-feed/page.tsx", "lib/bank/position.ts"]);
+    expect(using(/from\("bank_account_balances"\)/)).toEqual(["app/bank-feed/balances.tsx", "app/bank-feed/page.tsx", "app/setup/bank/actions.ts", "app/setup/bank/page.tsx", "lib/bank/position.ts"]);
   });
 });

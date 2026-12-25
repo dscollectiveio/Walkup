@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useOptimistic, useState, useTransition } from "react";
-import { Check, ChevronRight } from "lucide-react";
-import type { SetupStep } from "@/lib/home/setup-guide";
+import { Check } from "lucide-react";
 import { addBoardTask, toggleBoardTask } from "@/app/home-actions";
 
 export interface ManualTask {
@@ -30,29 +28,13 @@ function byUrgency(a: ManualTask, b: ManualTask): number {
   return 0;
 }
 
-function formatDone(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-/**
- * The checklist. Two kinds of rows, deliberately different:
- * - Derived rows are the setup guide's still-open steps. They tick themselves
- *   from actual state and are not toggleable — completing one happens by
- *   doing the thing, so the row links there. Finished steps aren't listed
- *   (the full guide shows them), but they count toward the progress bar.
- * - Manual rows persist to board_tasks and toggle optimistically, then
- *   reconcile with the server response.
- */
+/** The board's own checklist: rows persist to board_tasks and toggle optimistically, then reconcile with the server. */
 export function YourList({
-  derived,
-  derivedDoneCount,
   manual,
   persons,
   canAdd = true,
   todayIso,
 }: {
-  derived: SetupStep[];
-  derivedDoneCount: number;
   manual: ManualTask[];
   persons: { id: string; full_name: string }[];
   /** Only the board adds to the list; the accountant reads it. */
@@ -77,8 +59,8 @@ export function YourList({
   if (addState?.ok && adding) setAdding(false);
 
   const sortedManual = [...optimisticManual].sort(byUrgency);
-  const done = derivedDoneCount + optimisticManual.filter((t) => t.completedAt).length;
-  const total = derivedDoneCount + derived.length + optimisticManual.length;
+  const done = optimisticManual.filter((t) => t.completedAt).length;
+  const total = optimisticManual.length;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
   function toggle(id: string, completed: boolean) {
@@ -106,38 +88,6 @@ export function YourList({
       </header>
 
       <ul className="divide-y divide-line px-5">
-        {derived.map((task) => (
-          <li key={task.key} className="flex items-center gap-3 py-3">
-            <span
-              aria-hidden="true"
-              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                task.done ? "border-moss bg-moss text-paper" : "border-line-strong bg-fill"
-              }`}
-            >
-              {task.done ? <Check size={11} strokeWidth={2.5} /> : null}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className={`block text-[13px] ${task.done ? "text-mute-soft line-through" : "font-medium text-ink"}`}>
-                {task.name}
-              </span>
-              <span className="mt-0.5 block text-[11px] text-mute-soft">{task.detail}</span>
-            </span>
-            {task.done ? (
-              <span className="shrink-0 rounded-full border border-good-line bg-good-tint px-2 py-0.5 text-[11px] text-good-text">
-                Done{task.doneOn ? ` ${formatDone(task.doneOn)}` : ""}
-              </span>
-            ) : (
-              <Link
-                href={task.href}
-                aria-label={`Open ${task.name}`}
-                className="shrink-0 text-mute-soft hover:text-ink"
-              >
-                <ChevronRight size={15} strokeWidth={1.6} aria-hidden="true" />
-              </Link>
-            )}
-          </li>
-        ))}
-
         {sortedManual.map((task) => (
           <li key={task.id} className="flex items-center gap-3 py-3">
             <button

@@ -11,7 +11,6 @@
 export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024; // bucket cap (0019)
 export const MAX_PHOTO_BYTES = 15 * 1024 * 1024; // attach_ticket_photo cap
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/heic"] as const;
-export const MAX_DOCUMENTS_PER_BATCH = 10;
 export const MAX_PHOTOS_PER_BATCH = 6;
 export const MAX_PHOTOS_PER_TICKET = 20;
 export const MAX_PENDING_PHOTO_UPLOADS = 30; // per person per building per day (SQL)

@@ -53,16 +53,20 @@ export default async function InvitePage({
       <div className="mx-auto max-w-sm py-16">
         <Lockup />
         <h1 className="mt-4 text-[20px] font-bold tracking-tight text-ink">
-          This account already belongs to a building
+          This email is already used with another building
         </h1>
         <p className="mt-2 text-mute">
-          Walkup only supports one building per login right now. Sign in with
-          a different account to accept this invite, or ask whoever sent it
-          to add you to your existing building instead.
+          Each Walkup login is tied to one building for now. Sign up with a
+          different email to accept this invite, or ask whoever sent it to add
+          you to your existing building instead.
         </p>
       </div>
     );
   }
+
+  // The name the board has on file, only when this login's email is the one on that record (my_invite, 0119).
+  const { data: mine } = await supabase.rpc("my_invite", { p_token: token });
+  const knownName = (mine as { full_name?: string } | null)?.full_name?.trim() || null;
 
   return (
     <div className="mx-auto max-w-sm py-16">
@@ -70,8 +74,8 @@ export default async function InvitePage({
       <h1 className="mt-4 text-[20px] font-bold tracking-tight text-ink">
         Join this building
       </h1>
-      <p className="mt-2 text-mute">One more step: confirm your name.</p>
-      <RedeemInviteForm token={token} />
+      <p className="mt-2 text-mute">{knownName ? "The board already has your details." : "One more step: confirm your name."}</p>
+      <RedeemInviteForm token={token} knownName={knownName} />
     </div>
   );
 }

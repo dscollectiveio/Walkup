@@ -78,6 +78,7 @@ export async function syncOneConnection(
   let pages = 0;
   let restarts = 0;
   let more = false;
+  let historyComplete = false;
   // Balances are NOT taken from this call. The bank balance has one connection to Plaid, src/lib/plaid/refresh-balances.ts
   // (the six-hourly run and the "Refresh balances" button); every screen reads what it stored.
 
@@ -148,6 +149,9 @@ export async function syncOneConnection(
       .neq("status", "disconnected");
     if (cursorError) return { error: cursorError.message };
 
+    // Plaid sends the last month first and the older history later; only this status means all of it is there.
+    historyComplete = data.transactions_update_status === "HISTORICAL_UPDATE_COMPLETE";
+
     pages += 1;
     if (!data.has_more) break;
     if (pages >= maxPages) {
@@ -162,6 +166,13 @@ export async function syncOneConnection(
     .update({ last_synced_at: new Date().toISOString(), status: "active" })
     .eq("id", connection.id)
     .neq("status", "disconnected");
+  if (historyComplete && !more) {
+    await supabase
+      .from("bank_connections")
+      .update({ history_complete_at: new Date().toISOString() })
+      .eq("id", connection.id)
+      .is("history_complete_at", null);
+  }
 
   return {
     count: seen.size,

@@ -50,7 +50,7 @@ export const USAGE_TIPS: readonly UsageTip[] = [
   },
   {
     title: "Access for outside helpers ends on its own",
-    body: "Accountants, property managers, attorneys and observers get access for 90 days at a time, so someone who has moved on never keeps a key.",
+    body: "Accountants and property managers get access for 90 days at a time. Attorneys and observers can only look, and a board admin can remove them any time.",
   },
   {
     title: "Set a reserve target and watch it fill",
@@ -105,11 +105,11 @@ export const USAGE_TIPS: readonly UsageTip[] = [
   },
   {
     title: "See exactly who has access",
-    body: "People & Access shows the board who can see what, and lets a board admin record the access review. Changes need a fresh two-step code.",
+    body: "People & Access shows the board who can see what. Changes need a fresh two-step code.",
   },
   {
     title: "Two-step sign-in protects every account",
-    body: "Everyone signs in with a password and a code from an authenticator app, so a stolen password alone gets nobody in.",
+    body: "Your password and a code from an authenticator app work together, so a stolen password alone does not open your building.",
   },
   {
     title: "Contractors who still owe you a W-9 are listed",

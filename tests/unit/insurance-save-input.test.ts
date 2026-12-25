@@ -45,7 +45,7 @@ describe("prepareFieldValues (savePolicy steps 1 to 3, 5, 7)", () => {
     const missing = prepareFieldValues({ mode: "policy", coverage: "directors_officers", includedSections: [], isEdit: false, meta: {}, values: {} });
     expect(missing.ok).toBe(false);
     if (!missing.ok) {
-      expect(Object.keys(missing.fieldErrors).sort()).toEqual(["annual_premium", "carrier_name", "effective_on", "expires_on"]);
+      expect(Object.keys(missing.fieldErrors).sort()).toEqual(["carrier_name", "expires_on"]);
       expect(missing.fieldErrors.carrier_name).toBe("Insurer is needed to save.");
     }
     const backwards = prepareFieldValues({

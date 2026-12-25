@@ -55,6 +55,12 @@ export interface ImportSummary {
   dues_plans: number;
   dues_plans_skipped_no_fund: number;
   percent_total: string | null;
+  /** Some units had a percentage and some did not, so none is recorded. */
+  percent_left_out?: boolean;
+  /** Rows left out because of their category (transfers, what owners owe). */
+  left_out?: number;
+  /** Ready rows with no category yet: they wait in the bank feed. */
+  unsorted?: number;
   created?: number;
   amendment_id?: string;
 }
