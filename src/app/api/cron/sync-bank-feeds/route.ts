@@ -63,6 +63,12 @@ export async function GET(request: NextRequest) {
   const results = [];
   for (const connection of connections ?? []) {
     try {
+      // A read-only building gets no new transactions; they come in once it has a plan (0120). Balances still refresh.
+      const { data: paused } = await supabase.rpc("building_is_read_only", { p_association_id: connection.association_id });
+      if (paused === true) {
+        results.push({ connectionId: connection.id, skipped: "read-only" });
+        continue;
+      }
       const { data: secretRow, error: secretError } = await supabase
         .from("bank_connection_secrets")
         .select("plaid_access_token")

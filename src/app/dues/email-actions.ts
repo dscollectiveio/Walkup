@@ -380,6 +380,7 @@ export async function previewRuleRecipients(input: Pick<RuleInput, "kind" | "day
       behind: data.units,
       units: data.rawUnits,
       charges: data.charges,
+      credits: data.credits,
       owners: data.owners,
       suppressed: data.suppressed,
       optedOutPersonIds: data.optedOutPersonIds,

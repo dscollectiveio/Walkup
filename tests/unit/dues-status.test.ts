@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   lateFeeProposals,
+  netAging,
+  netOfCredit,
   nextDueOn,
   standingFor,
   suggestUnitForDeposit,
@@ -31,6 +33,7 @@ describe("standingFor", () => {
       overdueCents: 45000,
       dueSoonCents: 0,
       dueSoonOn: null,
+      creditCents: 0,
     });
   });
   it("splits unpaid charges into past due and due soon, and the grace period moves the line", () => {
@@ -130,5 +133,38 @@ describe("suggestUnitForDeposit", () => {
     );
     expect(r).toMatchObject({ unit_id: "u3", confidence: "high" });
     expect(r?.reason).toContain("reported");
+  });
+});
+
+describe("unused credit comes off past due, oldest charge first (DECISIONS #69)", () => {
+  const today = "2026-10-15";
+  const two = [
+    charge({ id: "b", due_on: "2026-10-01", balanceCents: 35000, days_overdue: 14 }),
+    charge({ id: "a", due_on: "2026-09-01", period_start: "2026-09-01", balanceCents: 35000, days_overdue: 44 }),
+  ];
+  it("shows $450 past due for $700 of charges and $250 of credit", () => {
+    const s = standingFor(two, 25000, today);
+    expect([s.standing, s.overdueCents, s.owedCents, s.creditCents]).toEqual(["behind", 45000, 45000, 0]);
+    expect(netOfCredit(two, 25000).charges.map((c) => c.balanceCents)).toEqual([35000, 10000]);
+  });
+  it("is not behind when credit covers everything, and keeps only the rest as credit", () => {
+    const s = standingFor(two, 80000, today);
+    expect([s.standing, s.overdueCents, s.creditCents]).toEqual(["ahead", 0, 10000]);
+    expect(standingFor(two, 70000, today).standing).toBe("current");
+  });
+  it("comes off what is late before what is due soon", () => {
+    const s = standingFor([charge({ id: "z", due_on: "2026-11-01", balanceCents: 10000 }), two[0]], 40000, today);
+    expect([s.overdueCents, s.dueSoonCents, s.standing]).toEqual([0, 5000, "current"]);
+  });
+  it("suggests no late fee on a charge the credit covers", () => {
+    const rule = { amountCents: 2500, graceDays: 10 };
+    expect(lateFeeProposals(two, rule)).toHaveLength(2);
+    expect(lateFeeProposals(netOfCredit(two, 35000).charges, rule).map((f) => f.charge_id)).toEqual(["b"]);
+  });
+  it("nets the dashboard's aging buckets the same way, one unit at a time", () => {
+    const row = (unit_id: string) => ({ unit_id, days_1_30: "350.00", days_31_60: "350.00", days_60_plus: "0.00" });
+    const [u1, u2] = netAging([row("u1"), row("u2")], new Map([["u1", 45000]]));
+    expect([u1.days_1_30, u1.days_31_60, u1.days_60_plus]).toEqual([250, 0, 0]);
+    expect([u2.days_1_30, u2.days_31_60]).toEqual([350, 350]);
   });
 });

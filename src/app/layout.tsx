@@ -9,6 +9,8 @@ import { AccessEnded } from "@/components/access-ended";
 import Link from "next/link";
 import { Sidebar } from "@/components/sidebar/sidebar";
 import { AppFrame } from "@/components/app-frame";
+import { ReadOnlyBanner } from "@/components/read-only-banner";
+import { READ_ONLY_COOKIE } from "@/lib/billing/read-only-paths";
 import { DropdownDismiss } from "@/components/dropdown-dismiss";
 import { TopBar } from "@/components/sidebar/top-bar";
 import { AppTour } from "@/components/tour/app-tour";
@@ -81,6 +83,7 @@ export default async function RootLayout({
   let tourRole: TourRole | null = null;
   let accessEnded = false;
   let platformAdmin = false;
+  let readOnly = false;
 
   if (showChrome && user) {
     // Lightweight queries the sidebar needs on every page: the association
@@ -122,10 +125,14 @@ export default async function RootLayout({
     accessEnded = ended && (claimsData?.claims?.aal === "aal2" || (await supabase.rpc("session_is_aal2")).data === true);
     const associationId = (associations?.[0]?.id as string | undefined) ?? null;
     if (associationId && tourRole) {
-      const [counts, repairs] = await Promise.all([
+      const works = tourRole !== "owner";
+      const [counts, repairs, paused] = await Promise.all([
         loadPortalCounts(supabase, associationId, tourRole),
         loadRepairsCount(supabase, associationId, tourRole, (me?.[0]?.id as string | undefined) ?? null, user.id),
+        // Read-only mode (0120). An error reads as "not read-only".
+        works ? supabase.rpc("write_is_paused", { p_association_id: associationId }) : Promise.resolve(null),
       ]);
+      readOnly = paused?.data === true && !paused.error;
       announcementsCount = counts.announcements;
       ownsUnit = counts.ownsUnit;
       ownerFinances = counts.ownerFinances;
@@ -194,6 +201,7 @@ export default async function RootLayout({
           </footer>
           }
         >
+          {readOnly && !accessEnded ? <ReadOnlyBanner canChoosePlan={tourRole === "board_admin"} refusedAt={(await cookies()).get(READ_ONLY_COOKIE)?.value ?? null} /> : null}
           {accessEnded ? <AccessEnded signOutAction={signOut} /> : children}
         </AppFrame>
       </body>

@@ -2556,3 +2556,22 @@ Doug moved Bills from Repairs & Upkeep to Budget & Spending, showed it as "Comin
 - **A board term needs no end date.**
 - **Any size building can subscribe** (changes #44): the Association plan plus $2.50 a month, or $25 a year, for each unit above 20. The total is shown before checkout. Checkout stays closed above 20 units until the Stripe price exists. Units added after a plan is bought are not billed by themselves yet.
 - **Changing roles, inviting and moving someone out still need a code from the last 15 minutes.**
+
+## 69. Unused credit comes off "past due" everywhere (2026-12-25)
+
+**Decided by Doug.** Money a unit has paid that is not applied to a charge yet comes off its oldest charges first, wherever the app says what is past due: Dues, Collections, late fee suggestions and the dashboard. The reminder emails, statements and the owner's page already did this.
+
+- **Nothing in the books changes.** This is only what is shown. The board still applies the payment.
+- **The oldest unpaid charge keeps its date** in reminders, because it is still open in the books.
+- **The aging report** still lists open charges in full, as the ledger has them.
+
+## 70. Read-only mode blocks in the database, switched off for now (2026-12-25)
+
+**Decided by Doug** (approved `docs/specs/multi-building-and-read-only.md`, Part A first). Migration 0120. Builds what #44 promised.
+
+- **One answer.** `building_is_read_only()` decides, with the 14 days of grace and an email at least 7 days before about that same lapse. If anything can't be read, the building stays open.
+- **Who is stopped:** the board, an accountant and a property manager. Owners are not affected: they can pay dues, report repairs and use their own pages.
+- **What always works:** viewing, downloading, choosing a plan, inviting and removing people, privacy requests, emergency info, the daily bank balance, disconnecting a bank and recording payments Stripe has taken.
+- **Automatic work pauses too:** new bank transactions, deposit matching, automatic dues charges and scheduled reminders and statements, because the board can't switch them off meanwhile. Missed charges are added once a plan is chosen.
+- **The switch** is `BILLING_ENFORCE`, copied to the database by the daily billing run.
+- **Part B (more than one building) also approved:** built next, in its own order. In it, a person may be a board admin in one building and an owner in another.

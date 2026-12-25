@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { READ_ONLY_COOKIE, isReadOnlyRefusal } from "@/lib/billing/read-only-paths";
 
 /**
  * Supabase client for Server Components and Server Actions.
@@ -21,6 +22,19 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: {
+        // When the database refuses a change because the building is read-only (0120), tell the banner, whatever words the
+        // screen itself uses. A page that is only being read can't set a cookie, and doesn't need to.
+        fetch: async (input, init) => {
+          const res = await fetch(input, init);
+          if (res.status >= 400 && isReadOnlyRefusal(await res.clone().text().catch(() => ""))) {
+            try {
+              cookieStore.set(READ_ONLY_COOKIE, String(Date.now()), { maxAge: 1, httpOnly: true, sameSite: "lax", path: "/" });
+            } catch {}
+          }
+          return res;
+        },
+      },
       cookies: {
         getAll() {
           return cookieStore.getAll();

@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { billingEnabled, extraUnits, priceIdFor } from "@/lib/billing/config";
+import { billingEnabled, billingEnforced, extraUnits, priceIdFor } from "@/lib/billing/config";
 import { moveSubscriptionPriceAtRenewal } from "@/lib/billing/stripe";
 import { tierChangeNeeded, tierChangeReady } from "@/lib/billing/tier";
 import { factsFromRow } from "@/lib/billing/entitlement-rules";
@@ -66,6 +66,10 @@ export async function GET(request: NextRequest) {
 
   const now = new Date();
   const today = buildingTodayIso(now);
+
+  // The database does the blocking, so it needs the switch too (0120). Off, unless both switches are on.
+  const enforce = await billingServiceRpc("set_read_only_enforced", { p_on: billingEnforced() });
+  if (enforce.error) console.error("[walkup-billing] enforce_switch_failed", enforce.error.code ?? "-");
 
   const comp = await billingServiceRpc<number>("billing_generate_comp_notices", { p_today: today });
   if (comp.error) console.error("[walkup-billing] comp_notices_failed", comp.error.code ?? "-");

@@ -37,9 +37,47 @@ export function isPastDue(dueOn: string, todayIso: string, graceDays = 0): boole
   return addDaysIso(dueOn, graceDays) < todayIso;
 }
 
+/**
+ * The net rule (DECISIONS #69), the same one the statement and the dues emails use: money a unit has paid that is not
+ * applied to a charge yet comes off its oldest charges first. Returns the same charges with what is left on each, and
+ * any credit left over. For showing what is owed only; it applies nothing in the books.
+ */
+export function netOfCredit<T extends { id: string; due_on: string; balanceCents: number }>(
+  charges: T[],
+  creditCents: number,
+): { charges: T[]; leftCents: number } {
+  let left = Math.max(0, creditCents);
+  const used = new Map<string, number>();
+  for (const c of [...charges].sort((a, b) => a.due_on.localeCompare(b.due_on) || a.id.localeCompare(b.id))) {
+    const take = Math.min(left, Math.max(0, c.balanceCents));
+    if (take > 0) used.set(c.id, take);
+    left -= take;
+  }
+  return { charges: charges.map((c) => (used.has(c.id) ? { ...c, balanceCents: c.balanceCents - used.get(c.id)! } : c)), leftCents: left };
+}
+
+/** The same rule on the aging view's buckets: credit comes off the oldest bucket first. Units with nothing late are kept at zero. */
+export function netAging<T extends { unit_id: string; days_1_30: string | number; days_31_60: string | number; days_60_plus: string | number }>(
+  rows: T[],
+  credits: Map<string, number>,
+): T[] {
+  return rows.map((r) => {
+    let left = credits.get(r.unit_id) ?? 0;
+    const take = (v: string | number) => {
+      const cents = Math.round(Number(v ?? 0) * 100);
+      const used = Math.min(Math.max(0, left), cents);
+      left -= used;
+      return (cents - used) / 100;
+    };
+    const days_60_plus = take(r.days_60_plus);
+    const days_31_60 = take(r.days_31_60);
+    return { ...r, days_60_plus, days_31_60, days_1_30: take(r.days_1_30) };
+  });
+}
+
 export interface UnitBuckets {
   standing: UnitStanding;
-  /** Past due plus due soon: every unpaid charge. */
+  /** Past due plus due soon: every unpaid charge, after the unit's unused credit. */
   owedCents: number;
   /** Unpaid charges whose due date plus the grace period has passed. */
   overdueCents: number;
@@ -47,12 +85,15 @@ export interface UnitBuckets {
   dueSoonCents: number;
   /** The earliest due date among the due-soon charges. */
   dueSoonOn: string | null;
+  /** Credit left once it has covered what is owed. */
+  creditCents: number;
 }
 
 /**
  * Two buckets, used everywhere on the Dues page. Past due: billed, not fully
  * paid, and the due date plus the grace period has passed. Due soon: billed,
- * not fully paid, not past due yet. A unit is behind when anything is past
+ * not fully paid, not past due yet. Unused credit comes off both, oldest
+ * charge first. A unit is behind when anything is past
  * due; ahead when it has an unapplied credit and owes nothing; "not charged
  * yet" when it has never been billed at all.
  */
@@ -62,17 +103,19 @@ export function standingFor(
   todayIso: string,
   graceDays = 0,
 ): UnitBuckets {
-  const unpaid = charges.filter((c) => (c.status === "open" || c.status === "partial") && c.balanceCents > 0);
+  const open = charges.filter((c) => (c.status === "open" || c.status === "partial") && c.balanceCents > 0);
+  const net = netOfCredit(open, unappliedCents);
+  const unpaid = net.charges.filter((c) => c.balanceCents > 0);
   const pastDue = unpaid.filter((c) => isPastDue(c.due_on, todayIso, graceDays));
   const soon = unpaid.filter((c) => !isPastDue(c.due_on, todayIso, graceDays));
   const sum = (xs: ChargeLine[]) => xs.reduce((t, c) => t + c.balanceCents, 0);
   const overdue = sum(pastDue);
   const dueSoon = sum(soon);
   const dueSoonOn = soon.map((c) => c.due_on).sort()[0] ?? null;
-  const base = { owedCents: overdue + dueSoon, overdueCents: overdue, dueSoonCents: dueSoon, dueSoonOn };
+  const base = { owedCents: overdue + dueSoon, overdueCents: overdue, dueSoonCents: dueSoon, dueSoonOn, creditCents: net.leftCents };
   if (charges.length === 0) return { standing: "not_charged", ...base };
   if (overdue > 0) return { standing: "behind", ...base };
-  if (base.owedCents === 0 && unappliedCents > 0) return { standing: "ahead", ...base };
+  if (base.owedCents === 0 && net.leftCents > 0) return { standing: "ahead", ...base };
   return { standing: "current", ...base };
 }
 
@@ -118,7 +161,7 @@ export interface LateFeeProposal {
 
 /**
  * One fee per overdue assessment per period, never a fee on a fee, never
- * twice for the same period. Only proposed — a person confirms each one.
+ * twice for the same period, and none on a charge with nothing left to pay. Only proposed — a person confirms each one.
  */
 export function lateFeeProposals(charges: ChargeLine[], rule: LateFeeRule): LateFeeProposal[] {
   if (!rule.amountCents || rule.amountCents <= 0 || rule.graceDays === null) return [];
@@ -130,6 +173,7 @@ export function lateFeeProposals(charges: ChargeLine[], rule: LateFeeRule): Late
       (c) =>
         (c.charge_type === "assessment" || c.charge_type === "special_assessment") &&
         (c.status === "open" || c.status === "partial") &&
+        c.balanceCents > 0 &&
         c.days_overdue > (rule.graceDays ?? 0) &&
         !existingFees.has(`${c.unit_id}:${c.period_start}`),
     )

@@ -585,3 +585,9 @@ body {
 }
 .hero-float { animation: hero-float var(--dur, 22s) ease-in-out var(--delay, 0s) infinite; transform: rotate(var(--r0, 0deg)); will-change: transform; }
 @media (prefers-reduced-motion: reduce) { .hero-float { animation: none; } }
+
+/* Read-only mode (0120): buttons that would save something look switched off. The banner says why. */
+[data-read-only] main form:not([method="get"]) :is(button:not([type="button"]), input[type="submit"]) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

@@ -101,11 +101,11 @@ key is refused anywhere except `VERCEL_ENV=production`.
 - [ ] Before setting `BILLING_ENFORCE=1`, look at `/admin/billing` for buildings
       whose trial already ended while billing was off (anyone who signed up
       since 0062). Extend their trial or comp them first.
-- [ ] Wire `assertCanWrite()` (`src/lib/billing/entitlement.ts`) into the write
-      server actions, with the static test from plan 2.7. Not done yet on
-      purpose: it touches about 270 actions and should land with enforcement.
-- [ ] Then set `BILLING_ENFORCE=1`. Turning either switch off again is an
-      instant rollback.
+- [x] The database refuses changes for a read-only building (migration 0120).
+- [ ] Then set `BILLING_ENFORCE=1` and redeploy. The daily billing run (15:30 UTC)
+      copies the switch into the database, so it takes effect at the next run.
+      Turning it off works the same way. To turn it off at once, run
+      `select public.set_read_only_enforced(false);` in the Supabase SQL editor.
 
 ## Open decisions (plan Part 3) and the defaults used
 

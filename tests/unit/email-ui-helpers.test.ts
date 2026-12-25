@@ -151,6 +151,13 @@ describe("rule preview", () => {
     expect(previewRule({ ...overdue, days: 3 }, input).labels.sort()).toEqual(["Unit 1", "Unit 2"]);
     expect(previewRule({ ...overdue, days: 60 }, input).labels).toEqual([]);
   });
+  it("leaves out a unit whose unused credit covers what is late", () => {
+    const credits = new Map([["u1", 50000], ["u3", 30000]]);
+    const net = buildCollections({ todayIso: TODAY, units, charges, credits, owners, messages: [], suppressed: new Map(), optedOutPersonIds: new Set() });
+    expect(net.map((u) => u.label)).toEqual(["Unit 2"]);
+    expect(previewRule({ ...overdue, days: 3 }, { ...input, behind: net, credits }).labels).toEqual(["Unit 2"]);
+    expect(previewRule({ ...overdue, kind: "dues_upcoming" }, { ...input, behind: net, credits }).labels).toEqual([]);
+  });
   it("respects the minimum amount, opt-outs, blocks and the weekly window", () => {
     expect(previewRule({ ...overdue, minAmountCents: 60000 }, input).labels).toEqual([]);
     expect(previewRule(overdue, { ...input, optedOutPersonIds: new Set(["p-u1"]) }).labels).toEqual([]);

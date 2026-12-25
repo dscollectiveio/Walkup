@@ -13,6 +13,7 @@ export interface CollectionsData {
   units: CollectionUnit[];
   rawUnits: { id: string; label: string }[];
   charges: RawCharge[];
+  credits: Map<string, number>;
   owners: RawOwner[];
   messages: RawMessage[];
   suppressed: Map<string, "bounce" | "complaint">;
@@ -22,12 +23,13 @@ export interface CollectionsData {
 }
 
 export async function loadCollections(supabase: Supabase, associationId: string, todayIso: string, opts: { board: boolean; graceDays?: number }): Promise<CollectionsData | null> {
-  const [unitsRes, chargesRes, ownersRes, managersRes] = await Promise.all([
+  const [unitsRes, chargesRes, creditsRes, ownersRes, managersRes] = await Promise.all([
     supabase.from("units").select("id, label, sort_order").order("sort_order"),
     supabase
       .from("charge_balances")
       .select("id, unit_id, charge_type, due_on, balance, status")
       .in("status", ["open", "partial"]),
+    supabase.from("payment_unapplied").select("unit_id, amount_unapplied").gt("amount_unapplied", 0),
     supabase
       .from("unit_owners")
       .select("unit_id, person_id, effective_to, persons(full_name, email)")
@@ -38,8 +40,8 @@ export async function loadCollections(supabase: Supabase, associationId: string,
       .select("unit_id, person_id, persons(full_name, email)")
       .eq("main_contact", "manager"),
   ]);
-  if (unitsRes.error || chargesRes.error) {
-    console.error("[collections] load", unitsRes.error?.code ?? chargesRes.error?.code ?? "-");
+  if (unitsRes.error || chargesRes.error || creditsRes.error) {
+    console.error("[collections] load", unitsRes.error?.code ?? chargesRes.error?.code ?? creditsRes.error?.code ?? "-");
     return null;
   }
 
@@ -51,6 +53,10 @@ export async function loadCollections(supabase: Supabase, associationId: string,
     due_on: c.due_on as string,
     balanceCents: centsFromNumeric(c.balance as number | string),
   }));
+  const credits = new Map<string, number>();
+  for (const c of creditsRes.data ?? []) {
+    if (c.unit_id) credits.set(c.unit_id, (credits.get(c.unit_id) ?? 0) + centsFromNumeric(c.amount_unapplied));
+  }
   // The accountant sees the Treasurer's and the President's address and "on file" for everyone else (DECISIONS #52).
   const officers = opts.board ? new Set<string>() : await officerEmails(supabase);
   const mask = (email: string | null) => maskEmail(email, { seesAll: opts.board, officers });
@@ -100,11 +106,12 @@ export async function loadCollections(supabase: Supabase, associationId: string,
     }
   }
 
-  const units = buildCollections({ todayIso, units: rawUnits, charges, owners, messages, suppressed, optedOutPersonIds, graceDays: opts.graceDays });
+  const units = buildCollections({ todayIso, units: rawUnits, charges, credits, owners, messages, suppressed, optedOutPersonIds, graceDays: opts.graceDays });
   return {
     units,
     rawUnits,
     charges,
+    credits,
     owners,
     messages,
     suppressed,

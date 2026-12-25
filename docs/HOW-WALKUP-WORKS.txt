@@ -469,11 +469,10 @@ Within each group, most important first.
 ----------------------------------------------------------------------
 A. DOES THE WRONG THING OR CONTRADICTS WHAT THE SCREEN SAYS
 ----------------------------------------------------------------------
- 1. WRONG: Read-only mode does nothing. The function that blocks edits for a
-    lapsed building (assertCanWrite) is never called by any action. The Terms
-    promise read-only behavior. Turning BILLING_ENFORCE on today would change
-    notices only. (src/lib/billing/entitlement.ts; checklist says about 270
-    actions would need it.)
+ 1. FIXED, SWITCHED OFF: Read-only mode now blocks in the database
+    (migration 0120) once BILLING_ENFORCE is on. The board, accountant and
+    property manager can't add, change or delete records; viewing, downloads,
+    choosing a plan, access changes and owners' payments keep working.
  2. WRONG: Plan size does not change at renewal. The screens and Terms say a
     building moves to the plan for its unit count at renewal. The only
     subscription change in code is monthly to yearly. A building that signs up

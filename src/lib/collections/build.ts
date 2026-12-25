@@ -1,3 +1,4 @@
+import { netOfCredit } from "@/lib/dues/status";
 import { suggest, type CollectionUnit, type LastResult } from "./suggest";
 
 /**
@@ -41,6 +42,8 @@ export interface CollectionsInput {
   todayIso: string;
   units: { id: string; label: string }[];
   charges: RawCharge[];
+  /** Money paid but not applied to a charge yet, by unit. It comes off the oldest charges first. */
+  credits?: Map<string, number>;
   owners: RawOwner[];
   messages: RawMessage[];
   /** Lower-case addresses on the association's block list, with why. */
@@ -84,7 +87,9 @@ export function buildCollections(input: CollectionsInput): CollectionUnit[] {
     let owed = 0;
     let overdue = 0;
     let oldest: string | null = null;
-    for (const c of charges) {
+    // The oldest unpaid charge keeps its date even when credit covers it: the reminder rule counts days from it too.
+    for (const c of charges) if (daysBetween(c.due_on, todayIso) > (input.graceDays ?? 0) && (oldest === null || c.due_on < oldest)) oldest = c.due_on;
+    for (const c of netOfCredit(charges, input.credits?.get(unit.id) ?? 0).charges) {
       const d = Math.max(0, daysBetween(c.due_on, todayIso) - (input.graceDays ?? 0));
       owed += c.balanceCents;
       if (d === 0) aging.current += c.balanceCents;
@@ -93,7 +98,6 @@ export function buildCollections(input: CollectionsInput): CollectionUnit[] {
         if (d <= 30) aging.d1_30 += c.balanceCents;
         else if (d <= 60) aging.d31_60 += c.balanceCents;
         else aging.d60plus += c.balanceCents;
-        if (oldest === null || c.due_on < oldest) oldest = c.due_on;
       }
     }
     if (overdue <= 0) continue; // the page lists units that are behind

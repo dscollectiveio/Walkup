@@ -52,6 +52,7 @@ import {
 } from "@/lib/dues/period";
 import {
   lateFeeProposals,
+  netOfCredit,
   nextDueOn,
   standingFor,
   suggestUnitForDeposit,
@@ -860,7 +861,15 @@ export default async function DuesPage() {
         note: r.note,
       });
     }
-    const fees = lateFeeProposals(chargeLines, {
+    // No fee is suggested on a charge the unit's unused credit already covers.
+    const feeLines = unitList.flatMap((u) => {
+      const mine = chargeLines.filter((c) => c.unit_id === u.id);
+      return [
+        ...netOfCredit(mine.filter((c) => c.due_on <= todayKey), creditByUnit.get(u.id) ?? 0).charges,
+        ...mine.filter((c) => c.due_on > todayKey),
+      ];
+    });
+    const fees = lateFeeProposals(feeLines, {
       amountCents:
         association.dues_late_fee_amount === null
           ? null
@@ -999,7 +1008,7 @@ export default async function DuesPage() {
   const behindCount = [...standingByUnit.values()].filter(
     (s) => s.standing === "behind",
   ).length;
-  // The two buckets, summed over every unit: past due plus due soon is every unpaid charge.
+  // The two buckets, summed over every unit: past due plus due soon is every unpaid charge, after unused credit.
   const pastDueCents = [...standingByUnit.values()].reduce(
     (t, v) => t + v.overdueCents,
     0,
@@ -1114,7 +1123,7 @@ export default async function DuesPage() {
                 return {
                   id: u.id,
                   label: u.label,
-                  owed: Math.max(0, (standingByUnit.get(u.id)?.owedCents ?? 0) - (creditByUnit.get(u.id) ?? 0)) / 100,
+                  owed: (standingByUnit.get(u.id)?.owedCents ?? 0) / 100,
                   pledgeLeft: pledge
                     ? Math.max(0, pledge - (yearPaidByUnit.get(u.id)?.contributedCents ?? 0)) / 100
                     : null,
@@ -1215,7 +1224,7 @@ export default async function DuesPage() {
                 dueLabel: s.dueSoonOn
                   ? shortDate(s.dueSoonOn, todayKey)
                   : "soon",
-                creditCents: credit,
+                creditCents: s.creditCents,
                 setUp,
                 unchargedInstallments: plan?.unchargedCount ?? 0,
                 pendingCents: pendingByUnit.get(u.id) ?? 0,

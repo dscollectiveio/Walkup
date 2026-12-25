@@ -1,6 +1,6 @@
 # Plan: more than one building per login, and real read-only mode
 
-Rows 1.032, 1.037 and 9.006. **Nothing here is built. It needs Doug's approval first.**
+Rows 1.032, 1.037 and 9.006. **Approved by Doug on 2026-12-25, all three questions yes. Part A is built and switched off (migration 0120, DECISIONS #70). Part B is not built.**
 
 ## Why this is its own project
 

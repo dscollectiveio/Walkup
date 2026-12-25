@@ -49,6 +49,7 @@ import { possibleEmergency } from "@/lib/repairs/today";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getViewer } from "@/lib/owner/viewer";
+import { netAging } from "@/lib/dues/status";
 import { SHARE_DESCRIPTION, SHARE_TITLE, SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site-config";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -127,7 +128,8 @@ export default async function HomePage() {
     { count: uncategorizedCount },
     { data: bills },
     { data: futureCharges },
-    { data: aging },
+    { data: agingRows },
+    { data: unappliedRows },
     { data: persons },
     { data: boardTasks },
     { data: cashActivity },
@@ -199,7 +201,8 @@ export default async function HomePage() {
       .limit(50),
     supabase
       .from("delinquency_aging")
-      .select("label, days_1_30, days_31_60, days_60_plus, total_owed"),
+      .select("unit_id, label, days_1_30, days_31_60, days_60_plus, total_owed"),
+    supabase.from("payment_unapplied").select("unit_id, amount_unapplied").gt("amount_unapplied", 0),
     supabase.from("persons").select("id, full_name, auth_user_id"),
     supabase
       .from("board_tasks")
@@ -289,11 +292,17 @@ export default async function HomePage() {
   }
   const ownerName = new Map([...ownerNames].map(([unitId, names]) => [unitId, names.join(" & ")]));
 
+  // Unused credit comes off the oldest dues first, as on the Dues page (DECISIONS #69).
+  const creditByUnit = new Map<string, number>();
+  for (const c of unappliedRows ?? []) {
+    if (c.unit_id) creditByUnit.set(c.unit_id, (creditByUnit.get(c.unit_id) ?? 0) + looseCents(c.amount_unapplied));
+  }
+  const aging = netAging(agingRows ?? [], creditByUnit);
   // What is actually past due, by unit, from the aging buckets. The unit
   // balances also count charges entered ahead of their due date, which aren't
   // late yet and must not make a unit "behind".
   const overdueByLabel = new Map(
-    (aging ?? []).map((a) => [
+    aging.map((a) => [
       a.label as string,
       looseCents(a.days_1_30 ?? 0) + looseCents(a.days_31_60 ?? 0) + looseCents(a.days_60_plus ?? 0),
     ]),
@@ -496,7 +505,7 @@ export default async function HomePage() {
   const urgent = urgentItems({
     booksVisible,
     booksBalance: booksBalanced,
-    aging: aging ?? [],
+    aging,
     vendorsMissingW9: taxHome.contractorsMissingW9,
     // The 1099 deadline when one is in play (verified or estimated); the
     // general January 31 otherwise, so the W-9 nudge keeps its six-month lead.

@@ -20,7 +20,7 @@ export default function TermsPage() {
   return (
     <PolicyPage
       title="Terms of Service"
-      subtitle="Last updated 2026-11-13."
+      subtitle="Last updated 2026-12-25."
       intro={
         <>
           These terms are the agreement between you and {operatorName} (&ldquo;Walkup&rdquo;, &ldquo;we&rdquo;) about
@@ -159,10 +159,10 @@ export default function TermsPage() {
               items={[
                 "Who is who. The association is the payee and the merchant. Stripe, Inc. and its affiliates process the payment. Walkup supplies the software that starts the payment and shows its status. Walkup is not the payee, is not a party to the payment, does not collect dues for the association, and does not hold, receive, transmit or settle the funds. The payment goes from the owner's bank to the association's own Stripe account and from there to the association's bank.",
                 "The association's Stripe account. The board administrator connects the association's own Stripe account to Walkup. By doing so, the association accepts Stripe's terms for that account, including Stripe's services agreement, and is responsible for keeping the account in good standing, for the information Stripe asks for, for the bank account that receives the payouts, and for any tax forms Stripe issues. Walkup keeps only the account's reference number, not its credentials.",
-                "Fees. Stripe charges its fee to the association. Stripe sets and may change the fee, and the association's Stripe account shows it. Walkup adds no fee and takes no share of any payment. Whether to charge an owner anything beyond the dues, and whether that is allowed, is up to the association and its governing documents and the law. The Pay button asks only for the owner's full open balance.",
+                "Fees. Stripe charges its fee to the association. Stripe sets and may change the fee, and the association's Stripe account shows it. Walkup adds no fee and takes no share of any payment. Whether to charge an owner anything beyond the dues, and whether that is allowed, is up to the association and its governing documents and the law. The Pay button asks for the owner's open balance, or a smaller amount the owner chooses, never more than is owed.",
                 "The owner's authorization. When an owner presses Pay, they go to Stripe's own page, link their bank account there, and authorize Stripe to debit the account for the amount shown. The owner confirms they are authorized to use that bank account and that it holds enough to cover the payment. Every payment starts only when an owner presses Pay. Walkup does not set up automatic or repeating debits.",
                 "Timing, failure and return. A bank transfer usually takes about 4 business days to clear. It can fail or be returned later, for example for insufficient funds, a closed account, or a dispute with the owner's bank. Until it clears it shows as pending, never as paid. A failed or returned payment counts as not paid, and the owner still owes what the association's records say is owed.",
-                "Records. A payment's status in Walkup is information from Stripe. It is not the association's official book or a receipt, and it does not change the ledger by itself. A board member records a payout in the books by confirming the matching deposit in the bank feed. If Stripe's records, the bank's records and Walkup's differ, Stripe's and the bank's records control, and the board is responsible for reconciling them.",
+                "Records. A payment's status in Walkup is information from Stripe. It is not the association's official book or a receipt, and it does not change the ledger by itself. When a Stripe payout exactly matches a deposit from the bank, Walkup records it in the books. Any other payout waits for a board member to confirm the matching deposit in the bank feed. If Stripe's records, the bank's records and Walkup's differ, Stripe's and the bank's records control, and the board is responsible for reconciling them.",
                 "Refunds, returns and disputes. Walkup cannot refund, reverse, or dispute a payment. The association handles refunds in its Stripe account, and the association and its owners deal with each other and with Stripe about returned payments, chargebacks and disputes. Stripe may take returned amounts, disputed amounts and fees from the association's Stripe balance or bank account. Walkup is not responsible for any of that.",
                 "Holds and closures. Stripe may delay, hold, limit or refuse a payment or a payout, or close an account, under its own rules. Walkup has no control over those decisions and is not liable for them.",
                 "The association's own compliance. The association is responsible for making sure that taking dues electronically, and how it applies, posts and reports them, follows its declaration, bylaws, board resolutions and the law. Questions about whether an owner owes something go to the board, not to Walkup.",
@@ -372,7 +372,9 @@ export default function TermsPage() {
         (sent to board-chosen addresses, not in the reminder log), automatic
         searches with a daily limit, and bodily-injury and property-damage
         carve-outs. Confirm each with counsel, and whether an entity-level
-        insurance policy (general liability, E&O, cyber) should be in place.
+        insurance policy (general liability, E&O, cyber) should be in place. (6)
+        Added 2026-12-25: section 5 now says an owner may pay part of the balance,
+        and that a payout exactly matching a bank deposit is recorded automatically.
       */}
       <PolicySection title="17. General terms">
         <PolicyList

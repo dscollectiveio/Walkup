@@ -28,6 +28,8 @@ export function previewRule(
     behind: CollectionUnit[];
     units: { id: string; label: string }[];
     charges: RawCharge[];
+    /** Money paid but not applied to a charge yet, by unit. */
+    credits?: Map<string, number>;
     owners: RawOwner[];
     suppressed: Map<string, "bounce" | "complaint">;
     optedOutPersonIds: Set<string>;
@@ -65,7 +67,7 @@ export function previewRule(
   for (const unit of input.units) {
     if (behindIds.has(unit.id)) continue;
     const open = input.charges.filter((c) => c.unit_id === unit.id && c.balanceCents > 0);
-    const owed = open.reduce((s, c) => s + c.balanceCents, 0);
+    const owed = Math.max(0, open.reduce((s, c) => s + c.balanceCents, 0) - (input.credits?.get(unit.id) ?? 0));
     const upcoming = open.filter((c) => c.due_on >= todayIso).map((c) => c.due_on).sort()[0];
     if (!upcoming || owed < rule.minAmountCents) continue;
     if (daysBetween(todayIso, upcoming) > rule.days) continue;

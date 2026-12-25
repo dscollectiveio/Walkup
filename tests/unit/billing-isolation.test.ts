@@ -69,7 +69,7 @@ describe("billing stays away from the association's money", () => {
 });
 
 describe("billingServiceRpc", () => {
-  it("allows exactly the sixteen billing functions", () => {
+  it("allows exactly the seventeen billing functions", () => {
     expect([...BILLING_SERVICE_RPC_ALLOWED].sort()).toEqual([
       "billing_apply_subscription",
       "billing_claim_event",
@@ -87,6 +87,7 @@ describe("billingServiceRpc", () => {
       "platform_health_core",
       "platform_signup_alert_mark",
       "platform_signup_alerts_claim",
+      "set_read_only_enforced",
     ]);
   });
 
